@@ -50,7 +50,12 @@ const orderOf = (slug: string) =>
   JSON.parse(genba('order', slug, '--json')) as {
     order: { status: string; prUrl: string | null };
     steps: { stationId: string; status: string; attemptsUsed: number }[];
-    jobs: { stationId: string; status: string; tier: string | null }[];
+    jobs: {
+      stationId: string;
+      status: string;
+      tier: string | null;
+      summary: string | null;
+    }[];
   };
 
 const settled = async (slug: string) => {
@@ -185,7 +190,10 @@ describe('standalone genba on a fresh non-Bun repo', () => {
         title: 'feat(app): add greeting',
         draft: false,
       });
-      expect(pr!.body).toContain('`make test`');
+      const tested = git(origin, 'rev-parse', 'genba/add-greeting').slice(0, 7);
+      expect(pr!.body).toContain(`\`make test\` passed at \`${tested}\``);
+      expect(pr!.body).toContain(`Audit verdict: pass at \`${tested}\``);
+      expect(pr!.body).toContain('<summary>Audit output</summary>');
       expect(order.prUrl).toBe(pr!.url);
       expect(forge().issues).toEqual([]);
       expect(git(origin, 'show', 'genba/add-greeting:greeting.txt')).toContain(
@@ -213,6 +221,49 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       ]) {
         expect(timeline).toContain(`"action":"${action}"`);
       }
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'keeps a hand-written pull request body and warns while delivery passes',
+    async () => {
+      const handBody = 'Written by hand, no genba markers.';
+      writeFileSync(
+        forgeState,
+        JSON.stringify({
+          ...forge(),
+          prs: [
+            ...forge().prs,
+            {
+              number: 90,
+              url: 'https://forge.example.invalid/shop/pull/90',
+              state: 'open',
+              title: 'feat(app): hand title',
+              body: handBody,
+              branch: 'genba/hand-edited',
+              baseBranch: 'main',
+              draft: false,
+            },
+          ],
+        } satisfies FakeForgeState),
+      );
+      genba('import', addOrder('hand-edited', 'Add a greeting file.'));
+      genba('start', '1');
+
+      const { order, jobs } = await settled('hand-edited');
+
+      expect(order.status).toBe('delivered');
+      expect(
+        forge().prs.find((pr) => pr.branch === 'genba/hand-edited'),
+      ).toMatchObject({
+        title: 'feat(app): hand title',
+        body: handBody,
+        draft: false,
+      });
+      expect(
+        jobs.find((job) => job.stationId === 'deliver')?.summary,
+      ).toContain('warning: genba markers are missing or broken');
     },
     SETTLE_MS,
   );

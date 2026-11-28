@@ -9,7 +9,7 @@ const SHORT_SHA = 7;
 const WHITESPACE_RUN = /(\s+)/;
 const CELL_PATH = /\.cell\/[^\s`]*/g;
 const OBJECTIVE_HEADING = /^##\s+Objective\s*$/im;
-const NEXT_HEADING = /^##\s/m;
+const NEXT_HEADING = /^#{1,2}\s/m;
 const FRONTMATTER_KEYS = 40;
 
 export type CheckRun = { command: string; commit: string };
@@ -145,6 +145,7 @@ export const deliverySections = (facts: DeliveryFacts): Section[] => {
     {
       heading: 'Summary',
       text: insertable(summaryOf(facts.objective, facts.title)),
+      shrink: 7,
     },
     ...present(
       changes === ''
@@ -205,7 +206,11 @@ export const escalationSections = (facts: EscalationFacts): Section[] => [
     heading: `genba stopped on order \`${facts.slug}\``,
     text: `- Reason: \`${facts.reason}\`\n- Station: \`${facts.stationId ?? 'unknown'}\``,
   },
-  { heading: 'Failure', text: insertable(facts.summary.trim() || NONE) },
+  {
+    heading: 'Failure',
+    text: insertable(facts.summary.trim() || NONE),
+    shrink: 7,
+  },
   {
     heading: 'Diagnosis',
     text: insertable(facts.diagnosis?.trim() || NONE),

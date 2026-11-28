@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliverySections } from '../domain/pr-body.ts';
+import { deliverySections, escalationSections } from '../domain/pr-body.ts';
 import type { DeliveryFacts } from '../domain/pr-body.ts';
 import { detectForgeRemote } from '../adapters/forge/detect.ts';
 import { createGhForge } from '../adapters/forge/gh.ts';
@@ -300,6 +300,39 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(body).not.toMatch(/^# Injected$/m);
     });
 
+    it('neutralises setext, HTML, quoted and listed headings in inserted text', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          objective: [
+            'Let people log in.',
+            '',
+            'Fake heading',
+            '---',
+            '',
+            '<h2>Raw</h2>',
+            '',
+            '> ## quoted',
+            '',
+            '- ## in list',
+            '',
+            'Other heading',
+            '===',
+          ].join('\n'),
+        }),
+      });
+
+      const lines = fake.read().prs[0]!.body.split('\n');
+      expect(
+        lines.filter((line) => /^[\s>*+\-\d.)]*#{1,6}\s/.test(line)),
+      ).toEqual(['## Summary', '## Changes', '## Verification']);
+      expect(lines).not.toContain('---');
+      expect(lines).not.toContain('===');
+      expect(lines.join('\n')).not.toContain('<h2>');
+    });
+
     it('keeps the section order when the audit output is also present', async () => {
       const { fake, port, pr } = setup(forge);
 
@@ -377,6 +410,27 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(fake.read().prs[0]!.title).toBe('my own title');
     });
 
+    it('replaces a genba title that contains two dashes', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr({ ...pr, title: 'feat(cli): add --json flag' });
+
+      await port.publishPr({ ...pr, title: 'feat(cli): new' });
+
+      expect(fake.read().prs[0]!.title).toBe('feat(cli): new');
+    });
+
+    it('keeps a hand-edited title when genba title contained two dashes', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr({ ...pr, title: 'feat(cli): add --json flag' });
+      fake.update((state) => {
+        state.prs[0]!.title = 'feat(cli): reviewed --json flag';
+      });
+
+      await port.publishPr({ ...pr, title: 'feat(cli): new' });
+
+      expect(fake.read().prs[0]!.title).toBe('feat(cli): reviewed --json flag');
+    });
+
     it('replaces a WIP title on delivery', async () => {
       const { fake, port, pr } = setup(forge);
       await port.publishPr({
@@ -431,6 +485,49 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(body).toContain('`make test` passed at `abcdef1`');
       expect(body).toContain(GENBA_START);
       expect(body).toContain(GENBA_END);
+    });
+
+    it('shortens a summary that is one huge paragraph instead of failing', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          objective: 'o'.repeat(140_000),
+          checks: [{ command: 'make test', commit: 'abcdef1234567' }],
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(
+        forge.binary === 'gh' ? 65_536 : 131_000,
+      );
+      expect(body).toContain('## Summary');
+      expect(body).toContain('_Shortened to fit the forge limit._');
+      expect(body).toContain('`make test` passed at `abcdef1`');
+    });
+
+    it('shortens a huge andon failure and keeps its marker', async () => {
+      const { fake, port, andon } = setup(forge);
+
+      await port.upsertAndonIssue({
+        ...andon,
+        body: escalationSections({
+          slug: 'add-login',
+          reason: 'step_retries_exhausted',
+          stationId: 'quality-gate',
+          summary: 'f'.repeat(140_000),
+          diagnosis: null,
+          draftPrUrl: null,
+        }),
+      });
+
+      const body = fake.read().issues[0]!.body;
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(
+        forge.binary === 'gh' ? 65_536 : 131_000,
+      );
+      expect(body).toContain('## Failure');
+      expect(body).toContain('<!-- genba:andon:add-login -->');
     });
 
     it('shortens a title longer than the forge allows', async () => {

@@ -5,10 +5,12 @@ const SHORTENED_MARGIN = 4;
 const TITLE_LIMIT = 255;
 const MARKERS_WARNING =
   'genba markers are missing or broken: kept the description as it is and did not publish genba text';
-const HEADING_LINE = /^(\s{0,3})(#{1,6}(?=\s|$))/;
-const FENCE_LINE = /^(\s{0,3})(`{3,}|~{3,})/;
-const HTML_TAG = /<(\/?(?:details|summary)\b|!--)/gi;
-const TITLE_RECORD = /<!-- genba:title: (.*) -->/;
+// Quotes, list items and indentation may sit in front of a heading or fence.
+const HEADING_LINE = /^([\s>*+\-\d.)]*)(#{1,6}(?=\s|$))/;
+const FENCE_LINE = /^([\s>*+\-\d.)]*)(`{3,}|~{3,})/;
+const UNDERLINE_LINE = /^(\s*)(=+|-+)\s*$/;
+const HTML_TAG = /<(\/?(?:details|summary|h[1-6])\b|!--)/gi;
+const TITLE_RECORD = /<!-- genba:title: (\S*) -->/;
 
 export type Section = {
   /** rendered as `## heading`; empty when the section has none */
@@ -16,7 +18,7 @@ export type Section = {
   text: string;
   /** when set, the text sits in a collapsed block with this label */
   details?: string;
-  /** shorter sections are cut first; a section without a rank is never cut */
+  /** lower ranks are cut first; a section without a rank is never cut */
   shrink?: number;
 };
 
@@ -88,9 +90,20 @@ const cutToFit = (sections: readonly Section[], budget: number): Section[] => {
 const compose = (before: string, after: string, genba: string): string =>
   `${before}${START}\n${genba}\n${END}${after}`;
 
-// `--` cannot appear in an HTML comment body, so a title with it is stored with a space.
+// An HTML comment cannot hold `--`, so the title is percent-encoded with `-` escaped and decoded back.
+const encodedTitleOf = (title: string): string =>
+  encodeURIComponent(title).replaceAll('-', '%2D');
+
 const titleRecordOf = (title: string): string =>
-  `<!-- genba:title: ${title.replaceAll('--', '- -')} -->`;
+  `<!-- genba:title: ${encodedTitleOf(title)} -->`;
+
+const decodedTitleOf = (encoded: string): string | null => {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+};
 
 /** Makes inserted text (order, report, logs) unable to break the layout or the markers. */
 export const insertable = (text: string): string =>
@@ -98,7 +111,10 @@ export const insertable = (text: string): string =>
     .replace(HTML_TAG, '&lt;$1')
     .split('\n')
     .map((line) =>
-      line.replace(HEADING_LINE, '$1\\$2').replace(FENCE_LINE, '$1\\$2'),
+      line
+        .replace(HEADING_LINE, '$1\\$2')
+        .replace(FENCE_LINE, '$1\\$2')
+        .replace(UNDERLINE_LINE, '$1\\$2'),
     )
     .join('\n');
 
@@ -107,7 +123,8 @@ export const recordedTitleOf = (body: string | null): string | null => {
   const start = body?.indexOf(START) ?? -1;
   const end = body?.indexOf(END) ?? -1;
   if (body === null || start === -1 || end < start) return null;
-  return TITLE_RECORD.exec(body.slice(start, end))?.[1] ?? null;
+  const encoded = TITLE_RECORD.exec(body.slice(start, end))?.[1];
+  return encoded === undefined ? null : decodedTitleOf(encoded);
 };
 
 export const composeDescription = ({

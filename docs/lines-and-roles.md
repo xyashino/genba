@@ -164,7 +164,7 @@ Sections, in order:
 - `Decision`: path, summary and why of each new `decisions/` entry. Omitted when none.
 - `Verification`: each gate command that passed, with the commit it passed at. Audit verdict when the Line has an audit station. `No checks ran: nothing was verified automatically.` when nothing has a recorded run. Never shown as passed without a recorded run: evidence is stored per step and cleared when the step goes back to pending.
 - Collapsed, in shortening order: `Audit output` (`audit.md`), `Work order`, `Builder report` (no `.cell/` paths), `Stations`.
-- Inserted text (order, report, audit, commit body) cannot add headings, code fences, `<details>` or genba markers.
+- Inserted text (order, report, audit, commit body) cannot add headings (ATX, setext, `<h1>`-`<h6>`, quoted or listed), code fences, `<details>` or genba markers.
 
 Human edits:
 
@@ -177,7 +177,7 @@ Human edits:
 Size:
 
 - Limits: GitHub body 65536 characters; GitLab 1 MB; one process argument at most 128 KiB on Linux, so every body stays under 131000 bytes. Title at most 255 characters.
-- Over limit: collapsed sections shortened first, then Changes and Decision; each shortened text says so. Markers, `Summary` and `Verification` survive.
+- Over limit: collapsed sections shortened first, then Changes and Decision, then `Summary` (and the andon `Failure`); each shortened text says so. Markers, `Summary` and `Verification` survive.
 
 Secrets:
 

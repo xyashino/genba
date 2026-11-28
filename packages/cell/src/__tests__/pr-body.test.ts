@@ -14,6 +14,13 @@ describe('delivery summary', () => {
     expect(summaryOf(objective, 'Add login')).toBe('Let users sign in.');
   });
 
+  it('stops the Objective section at the next top-level heading', () => {
+    const objective =
+      '# Add login\n\n## Objective\n\nLet users sign in.\n\n# Notes\n\nNot a summary.';
+
+    expect(summaryOf(objective, 'Add login')).toBe('Let users sign in.');
+  });
+
   it('falls back to the first paragraph, then to the title', () => {
     expect(summaryOf('# Add login\n\nLet users sign in.', 'Add login')).toBe(
       'Let users sign in.',
