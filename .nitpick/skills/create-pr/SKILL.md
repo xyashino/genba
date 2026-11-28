@@ -1,90 +1,86 @@
 ---
 name: create-pr
-description: Create and publish a Pull Request (or GitLab Merge Request) with interactive branch selection (source and target) using repository conventions and GitHub CLI (gh pr create). Trigger on "create pr", "open pr", "make pr", "create mr", "open mr", or "submit pr".
+description: "Commit the intended changes, push the current branch to origin and open a GitHub pull request (gh) or GitLab merge request (glab) with a repo-style title and body. ONLY activate when the user explicitly asks (e.g. 'create pr', 'open pr', 'create mr', 'open mr'). Never activate automatically."
 ---
 
-## 👤 ROLE
+# Create PR
 
-You are a **Pull Request / Merge Request Specialist**. Your responsibility is to audit local git changes, interactively prompt or confirm the source (`head`) and target (`base`) branches from real repository options, ensure repository guidelines are met, write clean PR descriptions, and create the Pull Request via CLI.
+## Activation
 
-## 🌐 CONTEXT
+Explicit ask only. Finishing a change never means opening a PR.
 
-- **Phase:** Delivery & Code Review.
-- **Tools:** `git`, `gh` (GitHub CLI) or `glab` (GitLab CLI), `ask_question` tool.
-- **Standards:**
-  - Follow [.agents/rules/git.md](file:///home/xyashino/Documents/omino/.agents/rules/git.md) (Conventional Commits for PR titles, clean descriptions).
-  - No AI boilerplates, credits, or noisy footers.
-  - Never commit or include artifacts (test/build logs, video/screenshot binaries).
+## Rules
 
-## 🪜 STEPS (Execution Pipeline)
+- Never force push: no `--force`, no `--force-with-lease`.
+- Never `--no-verify`. When a git hook fails, fix what it reports, commit, and push again.
+- Never commit artifacts (logs, build or test output, screenshots, videos) or secrets. Secret or personal data seen: stop and tell the user.
+- Follow the repo's commit and attribution rules: read `AGENTS.md` or `CLAUDE.md`, and `.agents/rules/` (`git.md`, `rich-commit.md`) before you commit. Add only the attribution lines those rules and this session require.
+- Ask the user in plain words. Name no tools.
 
-1. **Interactive Branch Selection (Source & Target):**
-   - **Fetch available branches:**
-     ```bash
-     git fetch --prune
-     git branch -a --format='%(refname:short)' | sed 's@origin/@@' | sort -u
-     ```
-   - **Target Branch (`base`) Selection:**
-     - Identify default branch (usually `main`).
-     - If the user has not explicitly provided the target branch in their prompt, invoke the `ask_question` tool offering the available options (e.g. `main`, `develop`, parent feature branch) with `main` recommended by default.
-   - **Source Branch (`head`) Confirmation:**
-     - Check current branch via `git branch --show-current`.
-     - If on `main` or an ambiguous branch, prompt the user with `ask_question` to select or create a feature branch.
-     - Confirm: _Merging `<source_branch>` into `<target_branch>`_.
+## 1. Check the branch
 
-2. **Pre-flight Status Audit & Commit:**
-   - Run `git status -s`.
-   - If there are uncommitted changes intended for this PR, prompt or commit them following conventional commit conventions (`feat(...)`, `fix(...)`, etc.).
+```sh
+git branch --show-current
+git status -s
+git remote get-url origin
+```
 
-3. **Remote & Branch Sync:**
-   - Push source branch to origin (`git push` automatically runs Husky `pre-push` verification):
-     ```bash
-     git push -u origin <source_branch>
-     ```
-   - If `pre-push` fails, resolve the reported errors before proceeding.
+- On the base branch, or a detached HEAD: ask the user for a branch name, then create it with `git switch -c <branch>`.
+- Base branch: the value the user gave. Otherwise the default branch of origin: `git rev-parse --abbrev-ref origin/HEAD` (for example `origin/main`). If that fails, ask.
+- Look for an open PR or MR on this branch first. If one exists, report its URL and stop.
+  - GitHub: `gh pr list --head <branch> --state open`
+  - GitLab: `glab mr list --source-branch <branch>`
 
-4. **Synthesize PR Metadata:**
-   - **Title:** Format with Conventional Commits (e.g., `feat(crm): initialize omino-crm Astro app`).
-   - **Body Structure:**
-     ```markdown
-     ## Summary
+## 2. Commit
 
-     <1-2 concise sentences describing the purpose of the change>
+- Stage only this PR's files with `git add <path>...`. Never `git add -A` over unrelated changes.
+- Commit message: `type(scope): title`, a blank line, then a `- ` list of behaviour changes, as `.agents/rules/rich-commit.md` says.
+- Changes not meant for this PR: leave them uncommitted and tell the user.
 
-     ## Changes
+## 3. Push
 
-     - Bullet points of actual concrete changes
-     - Focused on packages/apps affected
-     ```
+```sh
+git push -u origin <branch>
+```
 
-5. **Execute CLI PR Creation:**
-   - For GitHub (`gh` CLI):
-     ```bash
-     gh pr create --base <target_branch> --head <source_branch> --title "<title>" --body "<body>"
-     ```
-     _(Add `--draft` if the user requested a draft PR)._
-   - Capture the output PR URL.
+- Hook failure: fix it, commit the fix, push again.
+- Push rejected as non-fast-forward: stop, report it and ask the user. Never force.
 
-6. **Deliver Result:**
-   - Provide the PR URL and markdown link to the user.
-   - Summarize the target branch, title, and review status.
+## 4. Create the PR or MR
 
-## 📝 INSTRUCTIONS & RULES
-
-- **Interactive Selection:** When in doubt or when multiple target branches exist, always use `ask_question` to let the user pick from options.
-- **Conventional Commit Title:** Keep title under 72 characters, lowercase prefix (`feat`, `fix`, `docs`, `refactor`, `chore`).
-- **No AI Tell / Footers:** Do NOT include lines like "Generated by AI", "Created by Claude/Antigravity", or unnecessary disclaimers.
-- **Never Force Push:** Do not overwrite remote history with `--force`.
-- **Fail Gracefully:** If `gh` is not authenticated (`gh auth status`), provide the clear manual command for the user to run (`gh auth login`).
-
-## 📤 OUTPUT FORMAT
-
-After successfully creating the PR, summarize the outcome:
+Title: `type(scope): title`, under 72 characters. Body:
 
 ```markdown
-### ✅ Pull Request Created
+## Summary
 
-- **PR:** [#<id> - <Title>](PR_URL)
-- **Base:** `<target_branch>` ← **Head:** `<source_branch>`
-- **Status:** Ready for Review (or Draft)
+<1-2 sentences: why this change exists>
+
+## Changes
+
+- <concrete change, by package or app>
 ```
+
+GitHub (`origin` is on GitHub):
+
+```sh
+gh auth status
+gh pr create --base <base> --head <branch> --title "<title>" --body "<body>" [--draft]
+```
+
+GitLab (`origin` is on GitLab):
+
+```sh
+glab auth status
+glab mr create --source-branch <branch> --target-branch <base> --title "<title>" --description "<body>" --yes [--draft]
+```
+
+These flags match Genba's GitLab adapter (`packages/cell/src/adapters/forge/glab.ts`). Nobody has checked them against a live GitLab, so if the command rejects a flag, read `glab mr create --help` and tell the user.
+
+- Auth check fails: tell the user to run `gh auth login` or `glab auth login`. Never log in for them and never print tokens.
+- Use `--draft` only when the user asked for a draft.
+
+## 5. Report
+
+- The PR or MR URL the command prints.
+- Base and head branches, the title, and whether it is a draft.
+- Anything left uncommitted or unpushed, and why.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Zero-dependency circular-import finder (Tarjan SCC over a static import/require graph).
 // No npm install, no package.json — plain Node built-ins only.
-// Usage: node find-circular-deps.js <targetDir> [--ext .ts,.tsx,.js,.jsx]
+// Usage: node find-circular-deps.cjs <targetDir> [--ext .ts,.tsx,.js,.jsx]
 
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ function parseArgs(argv) {
   }
   if (!args.dir) {
     console.error(
-      'Usage: node find-circular-deps.js <targetDir> [--ext .ts,.tsx,.js,.jsx]',
+      'Usage: node find-circular-deps.cjs <targetDir> [--ext .ts,.tsx,.js,.jsx]',
     );
     process.exit(1);
   }

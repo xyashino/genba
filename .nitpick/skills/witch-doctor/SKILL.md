@@ -21,17 +21,17 @@ Audit module across 4 category: dependency architecture, module organization, de
 2. **Resolve rules.** Ask if ADR doc exists (path) w/ arch rules for this module/repo. Given? Read it, treat as ground truth — its rules override the built-in heuristics below, note any conflict as an issue itself. Not given? Fall back to **Built-in Heuristics** section.
 3. **Resolve output.** Ask (unless already stated) report location + format (`json` or `markdown`). Default location if user has no preference: `reports/quality-audit-<module-slug>-<yyyy-mm-dd>.<ext>` in repo root.
 4. **Resolve auto-fix.** Initial prompt already asked for fix/auto-fix/apply? Set `autoFix.requested = true`, skip asking again at step 8 — do it. Not mentioned? Ask at step 8 instead.
-5. **Gather data.** Run `node scripts/find-circular-deps.js <module>` for cycles. Read module files (Grep/Read/Explore for larger modules). Check every metric in the table below against ADR rules (if given) or Built-in Heuristics (if not).
+5. **Gather data.** Run `node <skill>/scripts/find-circular-deps.cjs <module>` for cycles. Search and read files in the module (search first for larger modules). Check every metric in the table below against ADR rules (if given) or Built-in Heuristics (if not).
 6. **Score.** Rate each of 4 category 1-10 per rubric below. `overallScore = round(avg(4 category scores), 1)`.
 7. **Build issue list.** Per issue: `category`, `metric`, `severity` (high/medium/low), `file`, `line`, one-sentence `summary`, `story` (1-2 sentence, format below), one-sentence `fix`.
-8. **Auto-fix (conditional).** `autoFix.requested` false? Ask user now, yes/no. Either path yes? Spawn `Agent` (isolation: `worktree`) — prompt = exact issue+fix list, scope pinned to "apply only these listed fixes, no extra refactor." Record outcome in `autoFix.applied` / `autoFix.appliedIssueIds`. Tell user the worktree path/branch to review — never push or merge yourself.
+8. **Auto-fix (conditional).** `autoFix.requested` false? Ask user now, yes/no. Either path yes? Spawn a subagent in a separate git worktree — prompt = exact issue+fix list, scope pinned to "apply only these listed fixes, no extra refactor." No subagent support: apply the listed fixes yourself in a new worktree. Record outcome in `autoFix.applied` / `autoFix.appliedIssueIds`. Tell user the worktree path/branch to review — never push or merge yourself.
 9. **Write report** to location + format from step 3. `json` = schema below verbatim. `markdown` = same data, category headings + issue table.
 
 ## Categories & Metrics
 
 | Category                | Metric                  | #   | Detection                                                                                                                                |
 | ----------------------- | ----------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Dependency Architecture | Circular deps           | 1   | `scripts/find-circular-deps.js`                                                                                                          |
+| Dependency Architecture | Circular deps           | 1   | `<skill>/scripts/find-circular-deps.cjs`                                                                                                          |
 | Dependency Architecture | Layering violations     | 2   | infer layers from folder names, flag imports going "backwards" (low layer → high layer)                                                  |
 | Dependency Architecture | Coupling                | 3   | count distinct external modules a file reaches into; flag concrete-only imports w/o abstraction                                          |
 | Dependency Architecture | Cross-boundary refs     | 5   | module reaching into unrelated feature/domain folder, bypassing shared/packages                                                          |
@@ -138,10 +138,10 @@ Markdown format = same fields, one `##` heading per category (score in heading),
 
 ## Circular-Dep Script
 
-`scripts/find-circular-deps.js` — zero-dependency Node script (no `npm install`, no `package.json` change), Tarjan SCC over a static import/require graph.
+`<skill>` is this skill's folder. `<skill>/scripts/find-circular-deps.cjs` is a zero-dependency Node script (no `npm install`, no `package.json` change), Tarjan SCC over a static import/require graph. It ends in `.cjs`: the repo root is an ES module (`"type": "module"`), so a `.js` file would fail with `require is not defined`.
 
 ```
-node scripts/find-circular-deps.js <targetDir> [--ext .ts,.tsx,.js,.jsx]
+node <skill>/scripts/find-circular-deps.cjs <targetDir> [--ext .ts,.tsx,.js,.jsx]
 ```
 
 Outputs JSON: `{ root, filesScanned, cyclesFound, cycles: [[file,file,...], ...] }`. Only resolves relative (`./`, `../`) specifiers — bare/aliased imports (`@/...`, package names) skipped by design, note as a limitation in the report if module relies heavily on path aliases.
