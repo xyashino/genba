@@ -11,8 +11,6 @@ export const ANDON_LABEL = {
   description: 'Genba escalation waiting for a human',
 } as const;
 
-export const ANDON_TITLE = /^genba andon: /;
-
 // One process argument may not exceed 128 KiB on Linux; a longer body never reaches the CLI.
 export const ARG_BYTES_LIMIT = 131_000;
 
@@ -40,6 +38,10 @@ export const runForgeCli = async (
   }
   return result.stdout;
 };
+
+// Omitting the flag keeps the forge's current description.
+export const bodyArgs = (flag: string, body: string | null): string[] =>
+  body === null ? [] : [flag, body];
 
 export const parseForgeJson = <T>(
   schema: z.ZodType<T>,

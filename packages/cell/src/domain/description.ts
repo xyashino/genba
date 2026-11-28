@@ -5,10 +5,12 @@ const SHORTENED_MARGIN = 4;
 const TITLE_LIMIT = 255;
 const MARKERS_WARNING =
   'genba markers are missing or broken: kept the description as it is and did not publish genba text';
+const SIZE_WARNING =
+  'description is too large for the forge limit: kept the description as it is and did not publish genba text';
 // Quotes, list items and indentation may sit in front of a heading or fence.
 const HEADING_LINE = /^([\s>*+\-\d.)]*)(#{1,6}(?=\s|$))/;
 const FENCE_LINE = /^([\s>*+\-\d.)]*)(`{3,}|~{3,})/;
-const UNDERLINE_LINE = /^(\s*)(=+|-+)\s*$/;
+const UNDERLINE_LINE = /^([\s>]*)(=+|-+)\s*$/;
 const HTML_TAG = /<(\/?(?:details|summary|h[1-6])\b|!--)/gi;
 const TITLE_RECORD = /<!-- genba:title: (\S*) -->/;
 
@@ -22,7 +24,8 @@ export type Section = {
   shrink?: number;
 };
 
-export type Description = { body: string; warnings: string[] };
+/** `body` null: keep the forge's description and send none. */
+export type Description = { body: string | null; warnings: string[] };
 
 type Human = { before: string; after: string } | 'broken';
 
@@ -141,11 +144,14 @@ export const composeDescription = ({
 }): Description => {
   const human = humanOf(existing);
   if (human === 'broken') {
-    return { body: existing!, warnings: [MARKERS_WARNING] };
+    return { body: null, warnings: [MARKERS_WARNING] };
   }
   const { before, after } = human;
   const record = titleRecordOf(title);
   const budget = limit - sizeOf(compose(before, after, record)) - 1;
+  if (budget <= 0) {
+    return { body: null, warnings: [SIZE_WARNING] };
+  }
   const blocks = blocksOf(
     cutToFit(
       sections.filter((section) => section.text.trim() !== ''),
@@ -153,7 +159,7 @@ export const composeDescription = ({
     ),
   );
   if (sizeOf(blocks) > budget) {
-    throw new Error('the description does not fit the forge limit');
+    return { body: null, warnings: [SIZE_WARNING] };
   }
   return {
     body: compose(before, after, `${record}\n${blocks}`),
@@ -162,7 +168,7 @@ export const composeDescription = ({
 };
 
 /**
- * A title genba wrote gives way: a WIP title always, any other only while the
+ * A title genba wrote gives way: a WIP title always (when `genbaTitle` is given), any other only while the
  * person has not edited it since genba set it. A title a person wrote stays.
  */
 export const titleFor = ({
@@ -175,12 +181,12 @@ export const titleFor = ({
   existing: string | null;
   wanted: string;
   recorded: string | null;
-  genbaTitle: RegExp;
+  genbaTitle?: RegExp;
   bare?: (title: string) => string;
 }): string => {
   if (existing === null) return wanted;
   const current = bare(existing);
-  if (genbaTitle.test(current)) return wanted;
+  if (genbaTitle?.test(current)) return wanted;
   if (recorded !== null && bare(recorded) === current) return wanted;
   return current;
 };

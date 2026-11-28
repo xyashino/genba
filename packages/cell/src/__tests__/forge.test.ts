@@ -333,6 +333,33 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(lines.join('\n')).not.toContain('<h2>');
     });
 
+    it('neutralises setext underlines inside quotes and lists', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          objective: [
+            'Let people log in.',
+            '',
+            '> Quoted',
+            '> ---',
+            '',
+            '- Listed',
+            '  ===',
+            '',
+            '> Other',
+            '> ===',
+          ].join('\n'),
+        }),
+      });
+
+      const lines = fake.read().prs[0]!.body.split('\n');
+      expect(lines.filter((line) => /^[\s>]*(=+|-+)\s*$/.test(line))).toEqual(
+        [],
+      );
+    });
+
     it('keeps the section order when the audit output is also present', async () => {
       const { fake, port, pr } = setup(forge);
 
@@ -461,6 +488,35 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
       expect(fake.read().issues[0]!.body.startsWith('Owner: Ana')).toBe(true);
     });
+
+    it('keeps an andon title a person edited, even with the genba prefix', async () => {
+      const { fake, port, andon } = setup(forge);
+      await port.upsertAndonIssue(andon);
+      fake.update((state) => {
+        state.issues[0]!.title = 'genba andon: Add login (Ana is on it)';
+      });
+
+      await port.upsertAndonIssue({
+        ...andon,
+        title: 'genba andon: Add login again',
+      });
+
+      expect(fake.read().issues[0]!.title).toBe(
+        'genba andon: Add login (Ana is on it)',
+      );
+    });
+
+    it('replaces an andon title genba set while nobody edited it', async () => {
+      const { fake, port, andon } = setup(forge);
+      await port.upsertAndonIssue(andon);
+
+      await port.upsertAndonIssue({
+        ...andon,
+        title: 'genba andon: Add login again',
+      });
+
+      expect(fake.read().issues[0]!.title).toBe('genba andon: Add login again');
+    });
   });
 
   describe('size', () => {
@@ -529,6 +585,31 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(body).toContain('## Failure');
       expect(body).toContain('<!-- genba:andon:add-login -->');
     });
+
+    it.each([
+      ['markers are broken', 'h'.repeat(140_000)],
+      [
+        'human text fills the limit',
+        `${'h'.repeat(140_000)}\n\n${GENBA_START}\nold\n${GENBA_END}`,
+      ],
+    ])(
+      'keeps a description too large to fit when %s, sends no body and warns',
+      async (_, description) => {
+        const { fake, port, pr } = setup(forge);
+        await port.publishPr(pr);
+        fake.update((state) => {
+          state.prs[0]!.body = description;
+        });
+
+        const ref = await port.publishPr({
+          ...pr,
+          body: [{ heading: 'Summary', text: 'New' }],
+        });
+
+        expect(fake.read().prs[0]!.body).toBe(description);
+        expect(ref.warnings).toHaveLength(1);
+      },
+    );
 
     it('shortens a title longer than the forge allows', async () => {
       const { fake, port, pr } = setup(forge);

@@ -10,10 +10,10 @@ import type { ForgePort, PublishPrSpec } from '../../ports/forge.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import {
   ANDON_LABEL,
-  ANDON_TITLE,
   ARG_BYTES_LIMIT,
   andonMarkerOf,
   andonSectionsOf,
+  bodyArgs,
   createdRefOf,
   parseForgeJson,
   runForgeCli,
@@ -103,7 +103,7 @@ const createForge = (
           [
             ...['mr', 'create', '--source-branch', branch],
             ...['--target-branch', baseBranch],
-            ...['--title', next, '--description', composed.body],
+            ...['--title', next, ...bodyArgs('--description', composed.body)],
             ...['--yes'],
             ...(draft ? ['--draft'] : []),
           ],
@@ -135,7 +135,8 @@ const createForge = (
         [
           ...['mr', 'update', String(open.iid), '--target-branch', baseBranch],
           ...['--title', shown],
-          ...['--description', composed.body, '--yes'],
+          ...bodyArgs('--description', composed.body),
+          ...['--yes'],
           ...draftArgs,
         ],
         cwd,
@@ -154,7 +155,6 @@ const createForge = (
           existing: existing.title,
           wanted: fitTitle(title),
           recorded: recordedTitleOf(existing.description),
-          genbaTitle: ANDON_TITLE,
         });
         const composed = composeDescription({
           existing: existing.description ?? '',
@@ -165,7 +165,7 @@ const createForge = (
         await glab(
           [
             ...['issue', 'update', String(existing.iid)],
-            ...['--title', next, '--description', composed.body],
+            ...['--title', next, ...bodyArgs('--description', composed.body)],
           ],
           cwd,
         );
@@ -195,7 +195,7 @@ const createForge = (
       const created = await glab(
         [
           ...['issue', 'create', '--label', ANDON_LABEL.name],
-          ...['--title', next, '--description', composed.body],
+          ...['--title', next, ...bodyArgs('--description', composed.body)],
           ...['--yes'],
         ],
         cwd,

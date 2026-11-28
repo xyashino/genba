@@ -268,6 +268,41 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     SETTLE_MS,
   );
 
+  it(
+    'shows the delivery warning in the one-off run output',
+    () => {
+      writeFileSync(
+        forgeState,
+        JSON.stringify({
+          ...forge(),
+          prs: [
+            ...forge().prs,
+            {
+              number: 91,
+              url: 'https://forge.example.invalid/shop/pull/91',
+              state: 'open',
+              title: 'feat(app): hand title',
+              body: 'Written by hand, no genba markers.',
+              branch: 'genba/hand-once',
+              baseBranch: 'main',
+              draft: false,
+            },
+          ],
+        } satisfies FakeForgeState),
+      );
+
+      const output = genba(
+        'run',
+        addOrder('hand-once', 'Add a greeting file.'),
+        '--once',
+      );
+
+      expect(output).toContain('hand-once: delivered https://');
+      expect(output).toContain('warning: genba markers are missing or broken');
+    },
+    SETTLE_MS,
+  );
+
   it('holds the live agent to its role and hides genba secrets from it', () => {
     const events = agentEvents();
 

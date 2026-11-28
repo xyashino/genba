@@ -44,6 +44,17 @@ export type LoopDeps = Omit<CellDeps, 'note'> & {
 // A Cell that cannot report would leave its job running forever; exiting makes the daemon requeue it.
 class ReportLost extends Error {}
 
+const withWarning = (
+  result: string,
+  warning: string | null | undefined,
+): string => {
+  if (!warning) return result;
+  return result === ''
+    ? `warning: ${warning}`
+    : `${result}; warning: ${warning}`;
+};
+
+// The warning goes into the timeline with the result, so `genba run` shows it.
 const reasonOf = (outcome: StationRun['outcome']): string => {
   switch (outcome.kind) {
     case 'failed':
@@ -55,9 +66,12 @@ const reasonOf = (outcome: StationRun['outcome']): string => {
     case 'resolved':
       return outcome.resolution;
     case 'passed':
-      return outcome.prUrl ?? outcome.summary ?? '';
+      return withWarning(
+        outcome.prUrl ?? outcome.summary ?? '',
+        outcome.warning,
+      );
     case 'escalated':
-      return outcome.issueUrl ?? outcome.warning ?? '';
+      return withWarning(outcome.issueUrl ?? '', outcome.warning);
   }
 };
 
