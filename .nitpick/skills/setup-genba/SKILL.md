@@ -11,7 +11,7 @@ Explicit ask only. Never start setup on your own, even when a repo has no `.genb
 
 ## Rules
 
-- Ask before you overwrite anything: an existing `genba` binary, `.genba/config.json`, or the lines and roles that `genba init --force` replaces.
+- Ask before you overwrite anything: an existing `genba` binary, `.genba/config.json`, or the lines in `.genba/lines/` that `genba init --force` replaces.
 - Never log in for the user (`gh auth login`, `glab auth login`). Tell them to run it.
 - Never print tokens or auth details. Report login status as pass or fail only.
 - Never edit runner trust or permission settings. The user answers those prompts themselves.
@@ -48,7 +48,8 @@ node scripts/install.mjs --prefix <dir>  # copies to <dir>/bin/genba
 ```
 
 - `scripts/install.mjs` overwrites an existing `genba` without asking. If one exists, ask the user first.
-- `PREFIX` and `DESTDIR` set the same target as `--prefix`.
+- `PREFIX=<dir>` is the same as `--prefix <dir>`; the flag wins when both are set.
+- `DESTDIR` is a staging root, not a second prefix: the script puts the bin dir under it. `DESTDIR=/x` with the default dir installs to `/x/home/<user>/.local/bin/genba`. Leave it unset for a normal install.
 - If the install directory is not on `PATH`, the script says so. Tell the user.
 - Do not run `scripts/install-release.sh`: there are no published releases.
 - Verify with `genba --help`.
@@ -57,11 +58,12 @@ node scripts/install.mjs --prefix <dir>  # copies to <dir>/bin/genba
 
 ```sh
 cd <repo>
-genba init        # writes .genba/ config, lines and roles
+genba init        # writes .genba/config.json and the lines in .genba/lines/
 genba doctor      # checks config, runners, forge login and daemon
 ```
 
-- `init` refuses to run over an existing config. `genba init --force` replaces the config, lines and roles: ask first.
+- Roles are built in. Only `.genba/roles/` holds overrides, and `init` never writes there.
+- `init` refuses to run over an existing config. `genba init --force` replaces `.genba/config.json` and the lines; `.genba/roles/` is left alone. Ask first.
 - `doctor` exits 1 when a check fails. Fix each `fail` line, and report each `warn`.
 - Do not run `genba run`, `genba start` or `genba stop` here unless the user asks.
 

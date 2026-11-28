@@ -31,7 +31,10 @@ Run `genba --help` for the full list. These are the ones you use:
 | History of a Cell or an order   | `genba watch --full [--cell <name>] [--order <slug>]`                                   |
 | Queue one order and follow it   | `genba run <order.md>` (blocks until the order settles)                                 |
 
-`import` and `run` start the daemon when it is down. The other commands fail with "run `genba start`". Before you import, run `genba queue`: if the daemon is down, ask the user before running `genba start [cells]`.
+- Needs a running daemon: `queue`, `order`, `order cancel`, `incident`, `incident resolve`, `watch`, `scale`. Without one they fail with "run `genba start`".
+- Starts the daemon when it is down: `import` (no scaling, so queued orders wait for cells) and `run`. `run` also scales to one cell when none are wanted.
+- `watch --full` reads the history files and needs no daemon.
+- If `genba queue` fails because the daemon is down, ask the user before you run `genba import`, `genba run` or `genba start [cells]`.
 
 Resolutions: `retry_step`, `restart_from_step`, `restart_from_scratch`, `escalate`, `cancel`.
 
@@ -56,14 +59,14 @@ Resolutions: `retry_step`, `restart_from_step`, `restart_from_scratch`, `escalat
 
 1. `genba incident`: read the reason, owner, issue and draft PR columns.
 2. Owner `mechanic`: an agent is triaging it. Do nothing; check again later with `genba incident`.
-3. Owner `supervisor`: you decide. Pick the narrowest resolution that clears the cause:
+3. Owner `supervisor`: you decide. Resolve only when `genba order <slug>` shows `blocked`. While the order is `running`, the CLI refuses with "genba is still working on it". Pick the narrowest resolution that clears the cause:
    - `retry_step`: run the failed station again (`--step <station>`).
    - `restart_from_step`: restart from a station (`--step <station>`).
    - `restart_from_scratch`: start the order over.
-   - `escalate`: hand it to a human. Use it when you cannot tell the cause.
+   - `escalate`: re-runs the escalate station. The incident stays open with owner `supervisor`, and the order goes `running`, then `blocked` again. It does not close the incident or hand it to anyone.
    - `cancel`: stop the order. Only when the user asked for it.
 4. Record a short reason: `--diagnosis "<text>"`.
-5. A human decision is needed, a secret is missing, or the cause is unclear: resolve with `escalate` (or leave it open) and report it. Do not guess.
+5. A human decision is needed, a secret is missing, or the cause is unclear: do not guess. Leave the incident open and report it with its reason. Do not count it as resolved.
 
 ### 4. Report
 
@@ -81,4 +84,4 @@ When you stop, report:
 - Never read or print secrets: `.env*`, key files, tokens, `gh` or `glab` auth data. A missing secret is an escalation, not a hunt.
 - Personal or sensitive data seen anywhere: stop everything and tell the user.
 - Never commit anything from the run: no logs (`.genba-local/`), worktrees or evidence.
-- Do not run `genba start`, `genba scale` or `genba stop` unless the user asks.
+- Do not run `genba start`, `genba scale`, `genba stop` or `genba run` unless the user asks.
