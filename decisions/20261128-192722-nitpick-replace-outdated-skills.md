@@ -14,6 +14,7 @@ date: 2026-11-28
   - `DESTDIR` is a staging root prepended to the bin dir; only `PREFIX` equals `--prefix`
 - Rewrite `create-pr`: branch check, commit intended files, `git push -u origin`, `gh` or `glab`, no force push, report the URL; drops the `ask_question` tool and the `file:///` link
   - Base branch strips `origin/` from the `origin/HEAD` result
+  - Existing PR check prints the URL: `gh pr list --json number,url`, `glab mr list --output json` (`web_url`)
 - `sloth`: `TodoWrite` becomes a plain todo list
 - `witch-doctor`: `find-circular-deps.js` renamed to `.cjs` (the `.js` file failed with `require is not defined` under the root `"type": "module"`); paths and tool names made generic
 - `evidence`: `rules/ui.md` and `rules/security.md` now point at repo rules and `.agents/rules/security.md`
