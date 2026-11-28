@@ -9,6 +9,7 @@ date: 2026-11-28
 - Replace `boss-factory` with `supervise-orders`: uses only the `genba` CLI (queue, watch, incident, resolve, report); never skips stations, escalates only when a human is needed, never reads secrets
   - Resolve only when the order is `blocked`; `escalate` re-runs the escalate station and leaves the incident open
   - `watch --full` needs no daemon; `import` and `run` start the daemon, `run` also scales to one cell
+  - `watch` and `watch --full` run until Ctrl+C, so the skill polls `queue` and `order`; at 0 cells it asks before `start` or `scale`
 - Replace `factory-install` with `setup-genba`: explicit activation, prerequisites, build, `scripts/install.mjs`, `genba init`, `genba doctor`; never logs in or edits runner trust
   - `init` writes config and lines only; `--force` leaves `.genba/roles/` alone
   - `DESTDIR` is a staging root prepended to the bin dir; only `PREFIX` equals `--prefix`
