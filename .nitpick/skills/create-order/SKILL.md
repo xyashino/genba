@@ -11,7 +11,7 @@ Explicit only. Run when the user asks for an order file or names this skill. Nev
 
 ## What an order is
 
-One work order in `orders/<slug>.md`. The user imports it with `genba import <file|dir>`. Genba queues it and a builder agent runs the body on a line. The builder sees the body only, not this chat. So the file stands alone: no "as discussed", no "see above", no chat references.
+One work order in `orders/<slug>.md`. The user imports it with `genba orders import`. Genba queues it and a builder agent runs the body on a line. The builder sees the body only, not this chat. So the file stands alone: no "as discussed", no "see above", no chat references.
 
 ## Format
 
