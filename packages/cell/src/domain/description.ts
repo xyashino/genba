@@ -168,8 +168,8 @@ export const composeDescription = ({
 };
 
 /**
- * A title genba wrote gives way: a WIP title always (when `genbaTitle` is given), any other only while the
- * person has not edited it since genba set it. A title a person wrote stays.
+ * A title genba wrote gives way while the person has not edited it since genba set it. Without a record,
+ * a title matching `genbaTitle` (the WIP prefix) is taken as genba's. A title a person wrote stays.
  */
 export const titleFor = ({
   existing,
@@ -186,8 +186,8 @@ export const titleFor = ({
 }): string => {
   if (existing === null) return wanted;
   const current = bare(existing);
+  if (recorded !== null) return bare(recorded) === current ? wanted : current;
   if (genbaTitle?.test(current)) return wanted;
-  if (recorded !== null && bare(recorded) === current) return wanted;
   return current;
 };
 

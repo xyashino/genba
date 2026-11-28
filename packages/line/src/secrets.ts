@@ -7,23 +7,26 @@ const SECRET_PATTERNS = [
   },
   {
     kind: 'GitHub token',
-    pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/g,
+    // No word boundaries: a token may follow a JSON-escaped `\n` or a `_`, and both count as word characters.
+    pattern: /(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})/g,
   },
   {
     kind: 'GitLab token',
-    pattern: /\bglpat-[A-Za-z0-9_-]{20,}/g,
+    pattern: /glpat-[A-Za-z0-9_-]{20,}/g,
   },
   {
     kind: 'AWS access key',
-    pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    pattern: /(?:AKIA|ASIA)[0-9A-Z]{16}/g,
   },
   {
     kind: 'Anthropic API key',
-    pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+    pattern: /sk-ant-[A-Za-z0-9_-]{20,}/g,
   },
   {
     kind: 'OpenAI API key',
-    pattern: /\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g,
+    // Legacy keys have no prefix and no dashes: a dashed CSS class or slug must not match.
+    pattern:
+      /sk-(?!ant-)(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})/g,
   },
 ] as const;
 

@@ -284,6 +284,35 @@ describe.each(FORGES)('$binary forge', (forge) => {
       expect(fake.read().prs[0]!.body).not.toContain('.cell/');
     });
 
+    it('shows each new decision and collapses the builder report', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          decisions: [
+            {
+              path: 'decisions/20261128-120000-genba-add-login.md',
+              summary: 'Add login form',
+              why: 'Users need accounts',
+            },
+          ],
+          report: 'Built the form in `src/login.ts`.',
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(headingsOf(body)).toContain('## Decision');
+      expect(body).toContain(
+        '- `decisions/20261128-120000-genba-add-login.md`\n  - Add login form\n  - why: Users need accounts',
+      );
+      expect(body).toContain('<summary>Builder report</summary>');
+      expect(body).toContain('Built the form in `src/login.ts`.');
+      expect(body.indexOf('## Decision')).toBeLessThan(
+        body.indexOf('<summary>Builder report</summary>'),
+      );
+    });
+
     it('contains injected headings, fences and markers in inserted text', async () => {
       const { fake, port, pr } = setup(forge);
 
@@ -456,6 +485,24 @@ describe.each(FORGES)('$binary forge', (forge) => {
       await port.publishPr({ ...pr, title: 'feat(cli): new' });
 
       expect(fake.read().prs[0]!.title).toBe('feat(cli): reviewed --json flag');
+    });
+
+    it('keeps a WIP title a person edited after genba set it', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr({
+        ...pr,
+        title: 'chore(genba): WIP add login',
+        draft: true,
+      });
+      fake.update((state) => {
+        state.prs[0]!.title = 'chore(genba): WIP add login - Ana is on it';
+      });
+
+      await port.publishPr({ ...pr, title: 'feat(auth): add login' });
+
+      expect(fake.read().prs[0]!.title).toBe(
+        'chore(genba): WIP add login - Ana is on it',
+      );
     });
 
     it('replaces a WIP title on delivery', async () => {

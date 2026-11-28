@@ -37,6 +37,39 @@ describe('secret filter', () => {
     expect(findings).toEqual([{ kind, location: 'PR body' }]);
   });
 
+  it('finds a token that follows a JSON-escaped newline or an underscore', () => {
+    const json = JSON.stringify({ content: 'out:\n' + fake.github });
+
+    expect(findSecrets('run log', json)).toEqual([
+      { kind: 'GitHub token', location: 'run log' },
+    ]);
+    expect(findSecrets('run log', `TOKEN_${fake.aws}`)).toEqual([
+      { kind: 'AWS access key', location: 'run log' },
+    ]);
+  });
+
+  it('redacts a token after a JSON-escaped newline', () => {
+    const json = JSON.stringify({ content: 'out:\n' + fake.aws });
+
+    const redacted = redactSecrets(json);
+
+    expect(redacted).not.toContain(fake.aws);
+    expect(redacted).toContain('[redacted AWS access key]');
+  });
+
+  it('finds a GitHub token followed by an underscore', () => {
+    const findings = findSecrets('PR body', `${fake.github}_tail`);
+
+    expect(findings).toEqual([{ kind: 'GitHub token', location: 'PR body' }]);
+  });
+
+  it('passes a dashed CSS class that starts with sk-', () => {
+    const text =
+      'class="sk-circle-fade-dot-wrapper" data-slug=sk-login-form-card';
+
+    expect(findSecrets('PR body', text)).toEqual([]);
+  });
+
   it('redacts each token and the whole key block', () => {
     const text = `a ${fake.aws} b\n${fake.keyBlock}\nc`;
 

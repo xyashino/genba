@@ -170,7 +170,7 @@ Human edits:
 
 - genba text sits between `<!-- genba:start -->` and `<!-- genba:end -->`. Republish replaces only that text; text a person wrote outside it stays.
 - Markers missing, duplicated or reversed: description kept as it is, no body sent, warning shown to whoever runs genba, delivery still passes, genba text not published.
-- Title: a WIP title is replaced on delivery. A title genba set is replaced on republish until a person edits it (genba records the title it set inside its block). A title a person wrote stays, including an andon title with the `genba andon:` prefix.
+- Title: a title genba set, WIP or not, is replaced on republish until a person edits it (genba records the title it set inside its block). A hand-edited WIP title stays. A title a person wrote stays, including an andon title with the `genba andon:` prefix.
 - Andon issue: same rules for title and body.
 - Warnings reach the timeline with the result, so `genba run` prints them.
 - Only the open PR/MR is reused.
