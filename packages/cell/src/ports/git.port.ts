@@ -1,3 +1,13 @@
+import type { ScannedLine } from '@repo/line/secrets';
+
+/** One commit since a base: what it says and what it adds, whether or not a later commit removed it. */
+export type CommitRecord = {
+  sha: string;
+  message: string;
+  paths: string[];
+  added: ScannedLine[];
+};
+
 export type GitPort = {
   currentBranch(cwd: string): Promise<string>;
   isClean(cwd: string): Promise<boolean>;
@@ -33,6 +43,8 @@ export type GitPort = {
   addedPaths(cwd: string, sinceSha: string, dir: string): Promise<string[]>;
   diffSince(cwd: string, sha: string): Promise<string>;
   commitCountSince(cwd: string, sha: string): Promise<number>;
+  /** every commit in `sha..HEAD`, oldest first, with its full diff text */
+  commitsSince(cwd: string, sha: string): Promise<CommitRecord[]>;
   commitAll(cwd: string, message: string, allowEmpty?: boolean): Promise<void>;
   /** commit of a local branch, or null when there is none */
   branchHead(repoRoot: string, branch: string): Promise<string | null>;

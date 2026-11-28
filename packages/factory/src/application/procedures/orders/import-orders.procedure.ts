@@ -1,13 +1,28 @@
 import { importOrdersContract } from '@repo/contracts/orders.contract';
 import type { z } from 'zod';
 import { resolveOrderDag } from '@repo/line/order';
+import { describeFindings, findSecrets } from '@repo/line/secrets';
 import { initialSteps } from '../../../domain/schedule.ts';
 import type { FactoryContext } from '../../core/context.ts';
 import { nowOf } from '../../core/context.ts';
-import { InvalidOrderGraph } from '../../core/error-handling.ts';
+import { InvalidOrderGraph, SecretFound } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
 
 type ImportInput = z.output<typeof importOrdersContract.in.body>;
+
+// An order is stored and later printed into prompts and PR bodies, so a secret stops the whole batch.
+const refuseSecrets = (orders: ImportInput['orders']): void => {
+  const findings = orders.flatMap((order) => [
+    ...findSecrets(`order ${order.slug} slug`, order.slug),
+    ...findSecrets(`order ${order.slug} title`, order.title),
+    ...findSecrets(`order ${order.slug} body`, order.body),
+  ]);
+  if (findings.length > 0) {
+    throw new SecretFound(
+      `secret found, nothing imported: ${describeFindings(findings)}`,
+    );
+  }
+};
 
 const orderedOf = (
   incoming: ImportInput['orders'],
@@ -39,6 +54,7 @@ const importOrders = (
 ): { imported: number; skipped: number } => {
   const known = new Set(context.store.listOrders().map((order) => order.slug));
   const incoming = orders.filter((order) => !known.has(order.slug));
+  refuseSecrets(incoming);
   const ordered = orderedOf(incoming, known).map((order) => ({
     order,
     steps: initialSteps(context.lineOf(order.line)),
@@ -66,6 +82,7 @@ const importOrders = (
           ...step,
           id: context.newId('step'),
           orderId: id,
+          evidence: null,
           startedAt: null,
           finishedAt: null,
         })),

@@ -682,4 +682,63 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     },
     SETTLE_MS,
   );
+
+  it(
+    'stops a delivery that would publish a secret and keeps its value out of every record',
+    async () => {
+      // Built at runtime so the repo's own scans never see a whole token in source.
+      const token = 'ghp_' + 'e'.repeat(36);
+      genba('import', addOrder('leak-token', 'Add a note. LEAK_SECRET'));
+      genba('start', '1');
+
+      const { order } = await settled('leak-token');
+
+      expect(order.status).toBe('blocked');
+      expect(forge().prs.some((pr) => pr.branch === 'genba/leak-token')).toBe(
+        false,
+      );
+      expect(git(origin, 'branch', '--list', 'genba/leak-token')).toBe('');
+      const incident = (
+        JSON.parse(genba('incident', '--json')) as {
+          reason: string;
+          summary: string;
+        }[]
+      ).find((entry) => entry.summary.includes('GitHub token in PR body'));
+      expect(incident).toMatchObject({ reason: 'env_error' });
+      const recorded = [
+        genba('order', 'leak-token', '--json'),
+        genba('incident', '--json'),
+        readFileSync(
+          join(repo, '.genba-local', 'cells', 'cell-1', 'events.jsonl'),
+          'utf8',
+        ),
+      ];
+      const files = [
+        join(repo, '.genba-local', 'runs'),
+        join(repo, '.genba-local', 'logs'),
+      ].flatMap((dir) =>
+        readdirSync(dir, { recursive: true }).map((name) =>
+          join(dir, String(name)),
+        ),
+      );
+      for (const file of files) {
+        try {
+          recorded.push(readFileSync(file, 'utf8'));
+        } catch {
+          // A directory has no text of its own.
+        }
+      }
+      for (const name of ['genba.db', 'genba.db-wal']) {
+        const path = join(repo, '.genba-local', name);
+        if (existsSync(path)) recorded.push(readFileSync(path, 'latin1'));
+      }
+      for (const text of recorded) {
+        expect(text).not.toContain(token);
+      }
+      expect(
+        recorded.some((text) => text.includes('[redacted GitHub token]')),
+      ).toBe(true);
+    },
+    SETTLE_MS,
+  );
 });

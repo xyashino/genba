@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { EXIT } from '../../../domain/exit-codes.ts';
+import { outgoingFindings } from '@repo/cell/domain/outgoing';
 import { WORKTREES_DIR } from '@repo/line/runtime-paths';
+import { describeFindings } from '@repo/line/secrets';
 import type { CliDeps } from '../context.ts';
 import { CliError, manifestOf, repoRootOf } from '../context.ts';
 
@@ -32,14 +34,24 @@ export const runTestPr = async (
   await deps.git.excludeLocally(root, `${WORKTREES_DIR}/`);
   await deps.git.worktreeAdd(root, worktree, branch, manifest.git.baseBranch);
   try {
+    const base = await deps.git.headSha(worktree);
     await deps.git.commitAll(worktree, TEST_PR_TITLE, true);
+    const findings = outgoingFindings(
+      await deps.git.commitsSince(worktree, base),
+      [],
+    );
+    if (findings.length > 0) {
+      throw new CliError(
+        `secret found, nothing pushed: ${describeFindings(findings)}`,
+      );
+    }
     await deps.git.push(worktree, branch);
     const pr = await deps.forgeOf(manifest).publishPr({
       cwd: worktree,
       branch,
       baseBranch: manifest.git.baseBranch,
       title: TEST_PR_TITLE,
-      body: testPrBodyOf(branch),
+      body: [{ heading: '', text: testPrBodyOf(branch) }],
       draft: false,
     });
     deps.out(

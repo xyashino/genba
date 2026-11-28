@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { deliverySections } from '../domain/pr-body.ts';
+import type { DeliveryFacts } from '../domain/pr-body.ts';
 import { detectForgeRemote } from '../adapters/forge/detect.ts';
 import { createGhForge } from '../adapters/forge/gh.ts';
 import { createGlabForge } from '../adapters/forge/glab.ts';
@@ -16,6 +18,11 @@ const FORGES = [
   },
 ] as const;
 
+// Built at runtime so the repo's own scans never see a whole token in source.
+const FAKE_GITHUB_TOKEN = 'ghp_' + 'a'.repeat(36);
+const GENBA_START = '<!-- genba:start -->';
+const GENBA_END = '<!-- genba:end -->';
+
 const setup = (forge: (typeof FORGES)[number]) => {
   const fake = createFakeForge(forge.binary);
   const port = forge.create(fake.process);
@@ -24,17 +31,33 @@ const setup = (forge: (typeof FORGES)[number]) => {
     branch: 'genba/add-login',
     baseBranch: 'main',
     title: 'feat(auth): add login',
-    body: '## Changes\n- "quoted" $HOME `ticks`',
+    body: [{ heading: 'Summary', text: 'Adds login. $HOME `ticks` "quotes"' }],
     draft: false,
   };
   const andon = {
     cwd: fake.cwd,
     orderSlug: 'add-login',
-    title: 'Andon: add-login',
-    body: 'quality gate failed',
+    title: 'genba andon: Add login',
+    body: [{ heading: 'Failure', text: 'quality gate failed' }],
   };
   return { fake, port, pr, andon };
 };
+
+const delivery = (overrides: Partial<DeliveryFacts> = {}) =>
+  deliverySections({
+    title: 'feat(auth): add login',
+    objective: 'Let people log in.',
+    changes: '- Adds the login form',
+    decisions: [],
+    report: 'Built the form.',
+    checks: [],
+    audit: null,
+    stations: [],
+    ...overrides,
+  });
+
+const headingsOf = (body: string): string[] =>
+  body.split('\n').filter((line) => /^## /.test(line));
 
 describe.each(FORGES)('$binary forge', (forge) => {
   it('opens a ready PR and returns its URL and number', async () => {
@@ -45,9 +68,15 @@ describe.each(FORGES)('$binary forge', (forge) => {
     expect(ref).toEqual({
       url: expect.stringContaining(`/${forge.mr}/1`),
       number: 1,
+      warnings: [],
     });
     expect(fake.read().prs).toMatchObject([
-      { draft: false, baseBranch: 'main', title: pr.title, body: pr.body },
+      {
+        draft: false,
+        baseBranch: 'main',
+        title: pr.title,
+        body: expect.stringContaining('Adds login. $HOME `ticks` "quotes"'),
+      },
     ]);
   });
 
@@ -119,7 +148,10 @@ describe.each(FORGES)('$binary forge', (forge) => {
     const { fake, port, andon } = setup(forge);
     const first = await port.upsertAndonIssue(andon);
 
-    const again = await port.upsertAndonIssue({ ...andon, body: 'still red' });
+    const again = await port.upsertAndonIssue({
+      ...andon,
+      body: [{ heading: 'Failure', text: 'still red' }],
+    });
 
     expect(again).toEqual(first);
     expect(fake.read().issues).toMatchObject([{ label: 'genba:andon' }]);
@@ -178,6 +210,327 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
     expect([signedIn, signedOut]).toEqual([true, false]);
   });
+
+  describe('layout', () => {
+    it('shows summary, changes and verification before the collapsed blocks', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({ ...pr, body: delivery() });
+
+      const body = fake.read().prs[0]!.body;
+      expect(headingsOf(body)).toEqual([
+        '## Summary',
+        '## Changes',
+        '## Verification',
+      ]);
+      expect(body.indexOf('## Verification')).toBeLessThan(
+        body.indexOf('<details>'),
+      );
+    });
+
+    it('says nothing ran when no check has a recorded run', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({ ...pr, body: delivery({ checks: [] }) });
+
+      const body = fake.read().prs[0]!.body;
+      expect(body).toContain(
+        'No checks ran: nothing was verified automatically.',
+      );
+      expect(body).not.toContain('passed at');
+    });
+
+    it('lists each recorded check with the commit it passed at', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          checks: [{ command: 'make test', commit: 'abcdef1234567' }],
+        }),
+      });
+
+      expect(fake.read().prs[0]!.body).toContain(
+        '`make test` passed at `abcdef1`',
+      );
+    });
+
+    it('shows the audit verdict and collapses the audit output', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          audit: { commit: 'abcdef1234567', output: 'Scope matches.' },
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(body).toContain('Audit verdict: pass at `abcdef1`');
+      expect(body).toContain('<summary>Audit output</summary>');
+      expect(body).toContain('Scope matches.');
+    });
+
+    it('strips internal .cell paths from the builder report', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          report: 'See .cell/build/report.md and `.cell/build/commit.txt`.',
+        }),
+      });
+
+      expect(fake.read().prs[0]!.body).not.toContain('.cell/');
+    });
+
+    it('contains injected headings, fences and markers in inserted text', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          objective: `Let people log in.\n\n# Injected\n\n\`\`\`\n${GENBA_END}\n## Fake`,
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(body.split(GENBA_END)).toHaveLength(2);
+      expect(headingsOf(body)).not.toContain('## Fake');
+      expect(body).not.toMatch(/^# Injected$/m);
+    });
+
+    it('keeps the section order when the audit output is also present', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          checks: [{ command: 'make test', commit: 'abcdef1234567' }],
+          audit: { commit: 'abcdef1234567', output: 'ok' },
+          stations: [{ stationId: 'build', status: 'passed', attemptsUsed: 1 }],
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      const order = [
+        '## Summary',
+        '## Changes',
+        '## Verification',
+        '<summary>Audit output</summary>',
+        '<summary>Work order</summary>',
+        '<summary>Stations</summary>',
+      ].map((marker) => body.indexOf(marker));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+  });
+
+  describe('human edits', () => {
+    it('keeps text a person wrote outside the genba markers', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr(pr);
+      fake.update((state) => {
+        state.prs[0]!.body = `Reviewer note: check the form.\n\n${state.prs[0]!.body}`;
+      });
+
+      await port.publishPr({
+        ...pr,
+        body: [{ heading: 'Summary', text: 'New' }],
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(body.startsWith('Reviewer note: check the form.')).toBe(true);
+      expect(body).toContain('New');
+    });
+
+    it.each([
+      ['missing', 'a description written by hand'],
+      ['reversed', `${GENBA_END}\nhand written\n${GENBA_START}`],
+    ])(
+      'keeps the description and warns when the markers are %s',
+      async (_, description) => {
+        const { fake, port, pr } = setup(forge);
+        await port.publishPr(pr);
+        fake.update((state) => {
+          state.prs[0]!.body = description;
+        });
+
+        const ref = await port.publishPr({
+          ...pr,
+          body: [{ heading: '', text: 'fresh' }],
+        });
+
+        expect(fake.read().prs[0]!.body).toBe(description);
+        expect(ref.warnings).toEqual([expect.stringContaining('markers')]);
+      },
+    );
+
+    it('keeps a title a person wrote by hand', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr(pr);
+      fake.update((state) => {
+        state.prs[0]!.title = 'my own title';
+      });
+
+      await port.publishPr({ ...pr, title: 'feat(auth): finish login' });
+
+      expect(fake.read().prs[0]!.title).toBe('my own title');
+    });
+
+    it('replaces a WIP title on delivery', async () => {
+      const { fake, port, pr } = setup(forge);
+      await port.publishPr({
+        ...pr,
+        title: 'chore(genba): WIP add login',
+        draft: true,
+      });
+
+      await port.publishPr({ ...pr, title: 'feat(auth): add login' });
+
+      expect(fake.read().prs[0]).toMatchObject({
+        title: 'feat(auth): add login',
+        draft: false,
+      });
+    });
+
+    it('keeps a hand-edited andon issue text outside the markers', async () => {
+      const { fake, port, andon } = setup(forge);
+      await port.upsertAndonIssue(andon);
+      fake.update((state) => {
+        state.issues[0]!.body = `Owner: Ana\n\n${state.issues[0]!.body}`;
+      });
+
+      await port.upsertAndonIssue({
+        ...andon,
+        body: [{ heading: '', text: 'still red' }],
+      });
+
+      expect(fake.read().issues[0]!.body.startsWith('Owner: Ana')).toBe(true);
+    });
+  });
+
+  describe('size', () => {
+    it('fits a huge report and order within the forge limit, keeping summary and verification', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({
+        ...pr,
+        body: delivery({
+          objective: `Ship the login.\n\n${'o'.repeat(300_000)}`,
+          report: 'r'.repeat(300_000),
+          checks: [{ command: 'make test', commit: 'abcdef1234567' }],
+        }),
+      });
+
+      const body = fake.read().prs[0]!.body;
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(
+        forge.binary === 'gh' ? 65_536 : 131_000,
+      );
+      expect(body).toContain('_Shortened to fit the forge limit._');
+      expect(body).toContain('Ship the login.');
+      expect(body).toContain('`make test` passed at `abcdef1`');
+      expect(body).toContain(GENBA_START);
+      expect(body).toContain(GENBA_END);
+    });
+
+    it('shortens a title longer than the forge allows', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      await port.publishPr({ ...pr, title: `feat: ${'t'.repeat(400)}` });
+
+      expect(fake.read().prs[0]!.title.length).toBeLessThanOrEqual(255);
+    });
+  });
+
+  describe('secrets', () => {
+    it('refuses a PR title with a secret and makes no CLI call', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      const error = await port
+        .publishPr({ ...pr, title: `feat: ${FAKE_GITHUB_TOKEN}` })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ForgeError);
+      expect((error as Error).message).toContain('GitHub token in PR title');
+      expect((error as Error).message).not.toContain(FAKE_GITHUB_TOKEN);
+      expect(fake.read().calls).toEqual([]);
+    });
+
+    it('refuses a PR body with a secret and makes no CLI call', async () => {
+      const { fake, port, pr } = setup(forge);
+
+      const error = await port
+        .publishPr({
+          ...pr,
+          body: [{ heading: 'Report', text: `token ${FAKE_GITHUB_TOKEN}` }],
+        })
+        .catch((caught: unknown) => caught);
+
+      expect((error as Error).message).toContain('GitHub token in PR body');
+      expect((error as Error).message).not.toContain(FAKE_GITHUB_TOKEN);
+      expect(fake.read().calls).toEqual([]);
+    });
+
+    it('refuses an issue body with a secret and makes no CLI call', async () => {
+      const { fake, port, andon } = setup(forge);
+
+      const error = await port
+        .upsertAndonIssue({
+          ...andon,
+          body: [{ heading: 'Diagnosis', text: FAKE_GITHUB_TOKEN }],
+        })
+        .catch((caught: unknown) => caught);
+
+      expect((error as Error).message).toContain('GitHub token in issue body');
+      expect((error as Error).message).not.toContain(FAKE_GITHUB_TOKEN);
+      expect(fake.read().calls).toEqual([]);
+    });
+  });
+});
+
+describe('gitlab draft prefix', () => {
+  it('marks a draft merge request ready without the Draft prefix', async () => {
+    const fake = createFakeForge('glab');
+    const port = createGlabForge(fake.process);
+    const pr = {
+      cwd: fake.cwd,
+      branch: 'genba/add-login',
+      baseBranch: 'main',
+      title: 'feat(auth): add login',
+      body: [{ heading: 'Summary', text: 'Adds login.' }],
+      draft: true,
+    };
+    await port.publishPr(pr);
+
+    await port.publishPr({ ...pr, draft: false });
+
+    expect(fake.read().prs).toMatchObject([
+      { draft: false, title: 'feat(auth): add login' },
+    ]);
+  });
+
+  it('keeps a draft merge request a draft when its title was edited', async () => {
+    const fake = createFakeForge('glab');
+    const port = createGlabForge(fake.process);
+    const pr = {
+      cwd: fake.cwd,
+      branch: 'genba/add-login',
+      baseBranch: 'main',
+      title: 'feat(auth): add login',
+      body: [{ heading: 'Summary', text: 'Adds login.' }],
+      draft: true,
+    };
+    await port.publishPr(pr);
+    fake.update((state) => {
+      state.prs[0]!.title = 'my own title';
+    });
+
+    await port.publishPr({ ...pr, title: 'feat(auth): finish login' });
+
+    expect(fake.read().prs).toMatchObject([
+      { draft: true, title: 'my own title' },
+    ]);
+  });
 });
 
 describe('forge remote detection', () => {
@@ -205,7 +558,7 @@ describe('forge router', () => {
     branch: 'genba/a',
     baseBranch: 'main',
     title: 'a',
-    body: 'a',
+    body: [{ heading: '', text: 'a' }],
     draft: false,
   });
 

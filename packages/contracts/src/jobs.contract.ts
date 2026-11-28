@@ -8,7 +8,11 @@ import {
   jobStatusSchema,
   modelTierSchema,
 } from './enums.ts';
-import { orderStepSchema, workOrderSchema } from './orders.contract.ts';
+import {
+  evidenceSchema,
+  orderStepSchema,
+  workOrderSchema,
+} from './orders.contract.ts';
 
 export const jobSchema = z.object({
   id: z.string().min(1),
@@ -49,7 +53,9 @@ export const runnerQuotaSchema = z.object({
 export const jobAssignmentSchema = z.object({
   job: jobSchema,
   order: workOrderSchema,
-  steps: z.array(orderStepSchema),
+  steps: z.array(
+    orderStepSchema.extend({ evidence: z.array(evidenceSchema).nullable() }),
+  ),
   /** parent order branch to stack on; null means the repo base branch */
   parentBranch: z.string().min(1).nullable(),
   /** drop the existing worktree and branch before starting */
@@ -73,6 +79,8 @@ export const jobOutcomeSchema = z.discriminatedUnion('kind', [
     summary: z.string().optional(),
     prUrl: z.url().optional(),
     prNumber: z.number().int().positive().optional(),
+    evidence: z.array(evidenceSchema).optional(),
+    warning: z.string().optional(),
   }),
   z.object({ kind: z.literal('failed'), feedback: z.string().min(1) }),
   z.object({ kind: z.literal('blocked'), reason: z.string().min(1) }),

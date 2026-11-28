@@ -116,6 +116,21 @@ describe('genba database', () => {
     );
   });
 
+  it('round-trips the evidence a passed step recorded', () => {
+    const db = seeded();
+    const evidence = [
+      { kind: 'check' as const, name: 'make test', commit: 'abc1234' },
+      { kind: 'audit' as const, name: 'audit', commit: 'abc1234' },
+    ];
+
+    db.update(orderSteps)
+      .set({ evidence })
+      .where(eq(orderSteps.id, 's1'))
+      .run();
+
+    expect(db.select().from(orderSteps).get()?.evidence).toEqual(evidence);
+  });
+
   it('round-trips job runner details', () => {
     const db = seeded();
 

@@ -1,0 +1,172 @@
+const START = '<!-- genba:start -->';
+const END = '<!-- genba:end -->';
+const SHORTENED = '_Shortened to fit the forge limit._';
+const SHORTENED_MARGIN = 4;
+const TITLE_LIMIT = 255;
+const MARKERS_WARNING =
+  'genba markers are missing or broken: kept the description as it is and did not publish genba text';
+const HEADING_LINE = /^(\s{0,3})(#{1,6}(?=\s|$))/;
+const FENCE_LINE = /^(\s{0,3})(`{3,}|~{3,})/;
+const HTML_TAG = /<(\/?(?:details|summary)\b|!--)/gi;
+const TITLE_RECORD = /<!-- genba:title: (.*) -->/;
+
+export type Section = {
+  /** rendered as `## heading`; empty when the section has none */
+  heading: string;
+  text: string;
+  /** when set, the text sits in a collapsed block with this label */
+  details?: string;
+  /** shorter sections are cut first; a section without a rank is never cut */
+  shrink?: number;
+};
+
+export type Description = { body: string; warnings: string[] };
+
+type Human = { before: string; after: string } | 'broken';
+
+const sizeOf = (text: string): number => new TextEncoder().encode(text).length;
+
+const indicesOf = (text: string, marker: string): number[] => {
+  const found: number[] = [];
+  for (let at = text.indexOf(marker); at !== -1;) {
+    found.push(at);
+    at = text.indexOf(marker, at + marker.length);
+  }
+  return found;
+};
+
+const humanOf = (existing: string | null): Human => {
+  if (existing === null || existing.trim() === '') {
+    return { before: '', after: '' };
+  }
+  const starts = indicesOf(existing, START);
+  const ends = indicesOf(existing, END);
+  if (starts.length !== 1 || ends.length !== 1 || starts[0]! >= ends[0]!) {
+    return 'broken';
+  }
+  return {
+    before: existing.slice(0, starts[0]!),
+    after: existing.slice(ends[0]! + END.length),
+  };
+};
+
+const markdownOf = ({ heading, text, details }: Section): string => {
+  const body = text.trim();
+  if (details !== undefined) {
+    return `<details>\n<summary>${details}</summary>\n\n${body}\n\n</details>`;
+  }
+  return heading === '' ? body : `## ${heading}\n\n${body}`;
+};
+
+const blocksOf = (sections: readonly Section[]): string =>
+  sections.map(markdownOf).join('\n\n');
+
+const cutToFit = (sections: readonly Section[], budget: number): Section[] => {
+  const result = [...sections];
+  const shrinkable = result
+    .flatMap((section, index) =>
+      section.shrink === undefined ? [] : [{ index, rank: section.shrink }],
+    )
+    .sort((left, right) => left.rank - right.rank);
+  for (const { index } of shrinkable) {
+    if (sizeOf(blocksOf(result)) <= budget) break;
+    const section = result[index]!;
+    const excess = sizeOf(blocksOf(result)) - budget;
+    const kept = Math.max(
+      0,
+      section.text.length - excess - SHORTENED.length - SHORTENED_MARGIN,
+    );
+    const body = section.text.slice(0, kept).trimEnd();
+    result[index] = {
+      ...section,
+      text: body === '' ? SHORTENED : `${body}\n\n${SHORTENED}`,
+    };
+  }
+  return result;
+};
+
+const compose = (before: string, after: string, genba: string): string =>
+  `${before}${START}\n${genba}\n${END}${after}`;
+
+// `--` cannot appear in an HTML comment body, so a title with it is stored with a space.
+const titleRecordOf = (title: string): string =>
+  `<!-- genba:title: ${title.replaceAll('--', '- -')} -->`;
+
+/** Makes inserted text (order, report, logs) unable to break the layout or the markers. */
+export const insertable = (text: string): string =>
+  text
+    .replace(HTML_TAG, '&lt;$1')
+    .split('\n')
+    .map((line) =>
+      line.replace(HEADING_LINE, '$1\\$2').replace(FENCE_LINE, '$1\\$2'),
+    )
+    .join('\n');
+
+/** The title genba last set, kept inside its block so a later publish can tell a human edit apart. */
+export const recordedTitleOf = (body: string | null): string | null => {
+  const start = body?.indexOf(START) ?? -1;
+  const end = body?.indexOf(END) ?? -1;
+  if (body === null || start === -1 || end < start) return null;
+  return TITLE_RECORD.exec(body.slice(start, end))?.[1] ?? null;
+};
+
+export const composeDescription = ({
+  existing,
+  sections,
+  title,
+  limit,
+}: {
+  existing: string | null;
+  sections: readonly Section[];
+  /** the title genba sets on the forge with this body */
+  title: string;
+  limit: number;
+}): Description => {
+  const human = humanOf(existing);
+  if (human === 'broken') {
+    return { body: existing!, warnings: [MARKERS_WARNING] };
+  }
+  const { before, after } = human;
+  const record = titleRecordOf(title);
+  const budget = limit - sizeOf(compose(before, after, record)) - 1;
+  const blocks = blocksOf(
+    cutToFit(
+      sections.filter((section) => section.text.trim() !== ''),
+      budget,
+    ),
+  );
+  if (sizeOf(blocks) > budget) {
+    throw new Error('the description does not fit the forge limit');
+  }
+  return {
+    body: compose(before, after, `${record}\n${blocks}`),
+    warnings: [],
+  };
+};
+
+/**
+ * A title genba wrote gives way: a WIP title always, any other only while the
+ * person has not edited it since genba set it. A title a person wrote stays.
+ */
+export const titleFor = ({
+  existing,
+  wanted,
+  recorded,
+  genbaTitle,
+  bare = (title: string) => title,
+}: {
+  existing: string | null;
+  wanted: string;
+  recorded: string | null;
+  genbaTitle: RegExp;
+  bare?: (title: string) => string;
+}): string => {
+  if (existing === null) return wanted;
+  const current = bare(existing);
+  if (genbaTitle.test(current)) return wanted;
+  if (recorded !== null && bare(recorded) === current) return wanted;
+  return current;
+};
+
+export const fitTitle = (title: string): string =>
+  title.length <= TITLE_LIMIT ? title : `${title.slice(0, TITLE_LIMIT - 3)}...`;

@@ -2,6 +2,8 @@ import type { z } from 'zod';
 import { ForgeError } from '../../ports/forge.port.ts';
 import type { ForgeRef } from '../../ports/forge.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
+import type { Section } from '../../domain/description.ts';
+import { redactSecrets } from '@repo/line/secrets';
 
 export const ANDON_LABEL = {
   name: 'genba:andon',
@@ -9,12 +11,19 @@ export const ANDON_LABEL = {
   description: 'Genba escalation waiting for a human',
 } as const;
 
+export const ANDON_TITLE = /^genba andon: /;
+
+// One process argument may not exceed 128 KiB on Linux; a longer body never reaches the CLI.
+export const ARG_BYTES_LIMIT = 131_000;
+
 // Hidden in the issue body so a later escalation of the same order finds its issue.
 export const andonMarkerOf = (orderSlug: string): string =>
   `<!-- genba:andon:${orderSlug} -->`;
 
-export const andonBodyOf = (orderSlug: string, body: string): string =>
-  `${body}\n\n${andonMarkerOf(orderSlug)}`;
+export const andonSectionsOf = (
+  orderSlug: string,
+  body: readonly Section[],
+): Section[] => [...body, { heading: '', text: andonMarkerOf(orderSlug) }];
 
 export const runForgeCli = async (
   process: ProcessPort,
@@ -26,7 +35,7 @@ export const runForgeCli = async (
   if (result.exitCode !== 0) {
     // Only the subcommand is named: the full argv carries whole PR and issue bodies.
     throw new ForgeError(
-      `${binary} ${args.slice(0, 2).join(' ')} failed: ${result.stderr.trim()}`,
+      `${binary} ${args.slice(0, 2).join(' ')} failed: ${redactSecrets(result.stderr.trim())}`,
     );
   }
   return result.stdout;

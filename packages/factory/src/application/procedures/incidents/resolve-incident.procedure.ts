@@ -1,6 +1,7 @@
 import { resolveIncidentContract } from '@repo/contracts/incidents.contract';
 import type { IncidentResolution } from '@repo/contracts/enums';
 import type { Incident } from '@repo/contracts/incidents.contract';
+import { redactSecrets } from '@repo/line/secrets';
 import { applyResolution } from '../../../domain/schedule.ts';
 import type { FactoryContext } from '../../core/context.ts';
 import {
@@ -21,9 +22,11 @@ export type Resolution = {
 const resolveIncident = (
   context: FactoryContext,
   incidentId: string,
-  { resolution, stepId, diagnosis }: Resolution,
+  { resolution, stepId, diagnosis: written }: Resolution,
 ): Incident =>
   context.store.transaction(() => {
+    const diagnosis =
+      written === undefined ? undefined : redactSecrets(written);
     const incident = context.store.findIncident(incidentId);
     if (incident === undefined) {
       throw new NotFound(`incident ${incidentId} missing`);

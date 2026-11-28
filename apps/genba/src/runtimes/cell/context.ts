@@ -24,6 +24,7 @@ import type {
   RunSpec,
 } from '@repo/cell/ports/runner.port';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
+import { redactSecrets } from '@repo/line/secrets';
 
 const TAIL_CHARS = 4_000;
 
@@ -106,7 +107,9 @@ const raceEnd = async (
   }
 };
 
-export const tailOf = (text: string): string => text.slice(-TAIL_CHARS);
+// Redacted before the cut: a token sliced in half would no longer match the filter.
+export const tailOf = (text: string): string =>
+  redactSecrets(text).slice(-TAIL_CHARS);
 
 export const loadManifest = async (
   fs: FsPort,

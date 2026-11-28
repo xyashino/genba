@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { runDirOf, timelinePathOf } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
+import { redactSecrets, redactStrings } from '@repo/line/secrets';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import {
   ApiError,
@@ -74,7 +75,7 @@ const noteFor =
           station: job.stationId,
           job: job.id,
           action,
-          detail,
+          detail: detail === undefined ? undefined : redactSecrets(detail),
         }),
       );
     } catch (error) {
@@ -99,7 +100,7 @@ const archive = async (
     if (/\.sh(\.|$)/.test(file)) continue;
     await deps.fs.writeText(
       join(target, basename(file)),
-      await deps.fs.readText(file),
+      redactSecrets(await deps.fs.readText(file)),
       0o600,
     );
   }
@@ -185,12 +186,16 @@ const runJob = async (
     durationMs: Math.max(deps.clock.now() - started, 0),
     runner: run.agent?.runner,
     model: run.agent?.model,
-    outcome: run.outcome,
+    outcome: redactStrings(run.outcome),
   });
 };
 
 /** Claim, run, report, repeat, until stopped or the daemon is gone. */
-export const runCellLoop = async (deps: LoopDeps): Promise<void> => {
+export const runCellLoop = async (input: LoopDeps): Promise<void> => {
+  const deps: LoopDeps = {
+    ...input,
+    log: (line) => input.log(redactSecrets(line)),
+  };
   let unreachable = 0;
   while (!deps.signal.aborted) {
     try {

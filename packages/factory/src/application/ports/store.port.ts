@@ -1,10 +1,18 @@
 import type { Incident } from '@repo/contracts/incidents.contract';
 import type { Job } from '@repo/contracts/jobs.contract';
-import type { OrderStep, WorkOrder } from '@repo/contracts/orders.contract';
+import type {
+  Evidence,
+  OrderStep,
+  WorkOrder,
+} from '@repo/contracts/orders.contract';
 
 export type StoredOrder = WorkOrder & { resetWorktree: boolean };
 
-export type StoredStep = OrderStep & { feedback: string | null };
+export type StoredStep = OrderStep & {
+  feedback: string | null;
+  /** null until a passing run records what it proved; cleared when the step goes back to pending */
+  evidence: Evidence[] | null;
+};
 
 export type StoredJob = Job & { summary: string | null };
 
