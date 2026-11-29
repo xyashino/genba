@@ -20,7 +20,7 @@ genba run order.md --once      # same, without daemon or queue
 
 Order file: markdown, optional frontmatter (`title`, `line`, `priority`, `depends_on`). File name is the slug.
 
-Queue mode: `genba import <dir>`, `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba incident`, `genba stop`. `genba --help` lists all commands.
+Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import <path>...`), `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba incident`, `genba stop`. `genba --help` lists all commands.
 
 In this repo, `genba doctor` warns when the binary lags behind the checked out sources.
 

@@ -22,7 +22,7 @@ Run `genba --help` for the full list. These are the ones you use:
 | Need                           | Command                                                                            |
 | ------------------------------ | ---------------------------------------------------------------------------------- |
 | Daemon, Cells, queue           | `genba queue` (`--json` for machine output)                                        |
-| Queue order files              | `genba import <file or dir>...`                                                    |
+| Queue order files              | `genba orders import [file or dir...]`                                             |
 | Inspect one order              | `genba order <slug>`                                                               |
 | Cancel one order (user asked)  | `genba order cancel <slug>`                                                        |
 | Open incidents                 | `genba incident` (`--all` also lists resolved ones)                                |
@@ -33,10 +33,10 @@ Run `genba --help` for the full list. These are the ones you use:
 | Queue one order and follow it  | `genba run <order.md>` (blocks until the order settles)                            |
 
 - Needs a running daemon: `queue`, `order`, `order cancel`, `incident`, `incident resolve`, `watch`, `scale`. Without one they fail with "run `genba start`".
-- Starts the daemon when it is down: `import` (no scaling, so queued orders wait for cells) and `run`. `run` also scales to one cell when none are wanted.
+- Starts the daemon when it is down: `orders import` (no scaling, so queued orders wait for cells) and `run`. `run` also scales to one cell when none are wanted.
 - `watch --full` reads the history files and needs no daemon.
 - `watch` and `watch --full` never exit on their own: they keep streaming until Ctrl+C, even after the order settles. Never run them in the foreground. For state, poll `genba queue` and `genba order <slug>`. Use `watch` only in the background or under a time limit (for example `timeout 60 genba watch`).
-- If `genba queue` fails because the daemon is down, ask the user before you run `genba import`, `genba run` or `genba start [cells]`.
+- If `genba queue` fails because the daemon is down, ask the user before you run `genba orders import`, `genba run` or `genba start [cells]`.
 
 Resolutions: `retry_step`, `restart_from_step`, `restart_from_scratch`, `escalate`, `cancel`.
 
@@ -45,8 +45,8 @@ Resolutions: `retry_step`, `restart_from_step`, `restart_from_scratch`, `escalat
 ### 1. Intake
 
 1. `genba queue`: check the daemon, Cell count and crash loop.
-   - A new daemon has 0 cells, and `genba import` adds none. At 0 cells, ask the user before `genba start` or `genba scale <cells>`. Do not start cells yourself.
-2. Import the orders the user names: `genba import <path>`.
+   - A new daemon has 0 cells, and `genba orders import` adds none. At 0 cells, ask the user before `genba start` or `genba scale <cells>`. Do not start cells yourself.
+2. Import the orders the user names: `genba orders import <path>`.
 3. Pick the order the user names, else the first queued order in `genba queue`. Queue empty: report `queue empty` and stop.
 4. Read the order with `genba order <slug>`.
 
