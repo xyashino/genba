@@ -1,9 +1,15 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { tempDir } from '@repo/cell/__tests__/support/stub-bin';
+import { createGitAdapter } from '@repo/cell/probes';
+import { createNodeFs } from '@repo/host/fs/node-fs';
+import { createProcessAdapter } from '@repo/host/process/spawn';
+import { runSummaryPathOf } from '@repo/line/cells';
+import { runDoctor } from '../cli/commands/doctor.ts';
+import type { CliDeps } from '../cli/context.ts';
 
 const ENTRY = fileURLToPath(new URL('../bin.ts', import.meta.url));
 const BUILD_MS = 60_000;
@@ -12,8 +18,12 @@ const work = tempDir('doctor');
 const repo = join(work, 'genba');
 const binary = join(work, 'genba-bin');
 
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { cwd: repo, stdio: 'pipe' }).toString().trim();
+type CheckRow = { name: string; level: string; detail: string };
+
+const runGit = (dir: string, ...args: string[]): string =>
+  execFileSync('git', args, { cwd: dir, stdio: 'pipe' }).toString().trim();
+
+const git = (...args: string[]): string => runGit(repo, ...args);
 
 const commit = (path: string): void => {
   mkdirSync(join(repo, path, '..'), { recursive: true });
@@ -34,6 +44,65 @@ const binaryCheck = () => {
       detail: string;
     }[]
   ).find((check) => check.name === 'binary');
+};
+
+const writeFile = (dir: string, path: string, text: string): void => {
+  mkdirSync(join(dir, path, '..'), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+
+const wikiRepo = (everyMerged = 2): string => {
+  const dir = mkdtempSync(join(work, 'repo-'));
+  runGit(dir, 'init', '-b', 'main');
+  runGit(dir, 'config', 'user.name', 'genba test');
+  runGit(dir, 'config', 'user.email', 'genba-test@example.invalid');
+  writeFile(
+    dir,
+    '.genba/config.json',
+    JSON.stringify({ project: 'demo', dream: { everyMerged } }),
+  );
+  return dir;
+};
+
+const depsOf = (cwd: string, outputs: string[]): CliDeps => {
+  const processes = createProcessAdapter();
+  return {
+    cwd,
+    port: 1,
+    selfCommand: ['genba'],
+    buildCommit: null,
+    fs: createNodeFs(),
+    readTextIfPresent: () => undefined,
+    git: createGitAdapter(processes),
+    process: processes,
+    catalog: {} as CliDeps['catalog'],
+    forgeOf: () => ({}) as ReturnType<CliDeps['forgeOf']>,
+    out: (text) => outputs.push(text),
+    err: () => undefined,
+  };
+};
+
+const doctorChecksOf = async (dir: string): Promise<CheckRow[]> => {
+  const outputs: string[] = [];
+  await runDoctor(depsOf(dir, outputs), { json: true });
+  return JSON.parse(outputs[0] ?? '[]') as CheckRow[];
+};
+
+const checkOf = (checks: CheckRow[], name: string): CheckRow | undefined =>
+  checks.find((check) => check.name === name);
+
+const writeRunSummary = (dir: string, orderId: string): void =>
+  writeFile(dir, runSummaryPathOf(orderId), `---\norderId: ${orderId}\n---\n`);
+
+const commitWithAllDigitShortSha = (dir: string, path: string): string => {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    writeFile(dir, path, `export const v = ${attempt};\n`);
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', `feat: attempt ${attempt}`);
+    const sha = runGit(dir, 'rev-parse', '--short=7', 'HEAD');
+    if (/^\d+$/.test(sha)) return sha;
+  }
+  throw new Error('no all-digit short sha found');
 };
 
 describe('doctor in the genba repo', () => {
@@ -67,6 +136,197 @@ describe('doctor in the genba repo', () => {
     expect(check).toMatchObject({
       level: 'warn',
       detail: expect.stringContaining('bun run build'),
+    });
+  });
+});
+
+describe('doctor wiki and dream checks', () => {
+  it('reports no wiki pages when the repo has no wiki yet', async () => {
+    const dir = wikiRepo();
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toEqual({
+      name: 'wiki',
+      level: 'ok',
+      detail: 'no wiki pages',
+    });
+  });
+
+  it('passes a wiki whose relative links all resolve', async () => {
+    const dir = wikiRepo();
+    writeFile(
+      dir,
+      '.genba/wiki/index.md',
+      '---\ntitle: Index\n---\n[Feature](./feature.md)\n',
+    );
+    writeFile(
+      dir,
+      '.genba/wiki/feature.md',
+      '---\ntitle: Feature\n---\n# Feature\n',
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toMatchObject({
+      level: 'ok',
+      detail: '2 pages',
+    });
+  });
+
+  it('passes a relative link to a non-markdown file in the wiki', async () => {
+    const dir = wikiRepo();
+    writeFile(dir, '.genba/wiki/diagram.svg', '<svg></svg>\n');
+    writeFile(
+      dir,
+      '.genba/wiki/index.md',
+      '---\ntitle: Index\n---\n[Diagram](./diagram.svg)\n',
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toMatchObject({ level: 'ok' });
+  });
+
+  it('fails the wiki check on a broken relative link', async () => {
+    const dir = wikiRepo();
+    writeFile(
+      dir,
+      '.genba/wiki/index.md',
+      '---\ntitle: Index\n---\n[Gone](./missing.md)\n',
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toMatchObject({
+      level: 'fail',
+      detail: expect.stringContaining('.genba/wiki/index.md -> ./missing.md'),
+    });
+  });
+
+  it('warns with the page path when its covered paths changed since verifiedAt', async () => {
+    const dir = wikiRepo();
+    writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: first');
+    const verifiedAt = runGit(dir, 'rev-parse', 'HEAD');
+    writeFile(dir, 'src/feature.ts', 'export const v = 2;\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: second');
+    writeFile(
+      dir,
+      '.genba/wiki/feature.md',
+      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toMatchObject({
+      level: 'warn',
+      detail: expect.stringContaining('.genba/wiki/feature.md'),
+    });
+  });
+
+  it('warns when paths changed since an all-digit short verifiedAt', async () => {
+    const dir = wikiRepo();
+    const verifiedAt = commitWithAllDigitShortSha(dir, 'src/feature.ts');
+    writeFile(dir, 'src/feature.ts', 'export const v = "changed";\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: second');
+    writeFile(
+      dir,
+      '.genba/wiki/feature.md',
+      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toMatchObject({
+      level: 'warn',
+      detail: expect.stringContaining('.genba/wiki/feature.md'),
+    });
+  });
+
+  it('does not flag a page whose verifiedAt is not a commit in this repo', async () => {
+    const dir = wikiRepo();
+    writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: first');
+    writeFile(
+      dir,
+      '.genba/wiki/feature.md',
+      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${'0'.repeat(40)}\n---\n# Feature\n`,
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'wiki')).toEqual({
+      name: 'wiki',
+      level: 'ok',
+      detail: '1 pages',
+    });
+  });
+
+  it('never hands a verifiedAt option to git', async () => {
+    const dir = wikiRepo();
+    writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: first');
+    writeFile(dir, 'src/feature.ts', 'export const v = 2;\n');
+    runGit(dir, 'add', '--all');
+    runGit(dir, 'commit', '-m', 'feat: second');
+    const target = join(dir, 'pwned.txt');
+    writeFile(
+      dir,
+      '.genba/wiki/feature.md',
+      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: --output=${target}\n---\n# Feature\n`,
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(existsSync(`${target}..HEAD`)).toBe(false);
+    expect(checkOf(checks, 'wiki')).toMatchObject({ level: 'ok' });
+  });
+
+  it('prints wiki and dream rows in plain text', async () => {
+    const dir = wikiRepo(2);
+    writeFile(dir, '.genba/wiki/index.md', '---\ntitle: Index\n---\n# Index\n');
+    writeRunSummary(dir, 'ord-1');
+    const outputs: string[] = [];
+
+    await runDoctor(depsOf(dir, outputs), { json: false });
+
+    expect(outputs[0]?.split('\n')).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^ok {3}wiki: /),
+        expect.stringMatching(/^ok {3}dream runs: /),
+      ]),
+    );
+  });
+
+  it('stays quiet while pending run summaries are below the dream threshold', async () => {
+    const dir = wikiRepo(2);
+    writeRunSummary(dir, 'ord-1');
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'dream runs')).toEqual({
+      name: 'dream runs',
+      level: 'ok',
+      detail: '1/2 run summaries pending',
+    });
+  });
+
+  it('suggests genba dream once pending run summaries reach the threshold', async () => {
+    const dir = wikiRepo(2);
+    writeRunSummary(dir, 'ord-1');
+    writeRunSummary(dir, 'ord-2');
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'dream runs')).toMatchObject({
+      level: 'warn',
+      detail: expect.stringContaining('run `genba dream`'),
     });
   });
 });

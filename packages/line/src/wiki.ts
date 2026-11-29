@@ -43,10 +43,11 @@ const normalizePath = (value: string): string =>
 
 const parseFrontmatter = (
   markdown: string,
+  schema: 'core' | 'failsafe' = 'core',
 ): { data: Record<string, unknown>; body: string } | null => {
   const match = FRONTMATTER.exec(markdown);
   if (match === null) return null;
-  const parsed: unknown = parse(match[1] ?? '');
+  const parsed: unknown = parse(match[1] ?? '', { schema });
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return null;
   }
@@ -90,7 +91,8 @@ export const parseWikiPage = (
   markdown: string,
 ): WikiPageSummary => {
   const normalized = normalizePath(path);
-  const parsed = parseFrontmatter(markdown);
+  // Failsafe keeps every scalar as text: core YAML reads an all-digit short SHA as a number and drops leading zeros.
+  const parsed = parseFrontmatter(markdown, 'failsafe');
   if (parsed === null) {
     return { path: normalized, paths: [], sources: [] };
   }
