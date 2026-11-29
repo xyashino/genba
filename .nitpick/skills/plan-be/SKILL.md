@@ -191,7 +191,7 @@ For every endpoint/procedure/realtime channel, output server-contract Zod snippe
 - `out` must be `z.union([...])` of response variants.
 - Every variant has `code` (+ payload fields).
 
-RPC schema shape (`auth-callback` style):
+RPC schema shape:
 
 ```ts
 import z from 'zod';
@@ -360,7 +360,7 @@ REST input channel rules:
 10. If requirements change, regenerate full plan.
 11. Never mix REST and RPC in one plan.
 12. Include Zod server-contract snippet per endpoint:
-    - RPC: `in` is single params object (auth-callback style).
+    - RPC: `in` is a single params object.
     - REST: `in` split into `query`, `path`, `payload`.
     - Both: `out` is union with literal `code` variants.
 13. Detect realtime need from requirements. If needed, suggest SSE or WebSocket with reason.
