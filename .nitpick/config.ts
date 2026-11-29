@@ -85,6 +85,7 @@ export default config({
       ),
       'testing-no-internals': md('A', 'testing/testing-no-internals'),
       'testing-pyramid': md('A', 'testing/testing-pyramid'),
+      'testing-recovery': md('A', 'testing/testing-recovery'),
     },
     general: {
       'decision-log': decisionLog({

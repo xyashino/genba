@@ -9,11 +9,15 @@ import { CliError, manifestOf, repoRootOf } from '../context.ts';
 
 const ID_BYTES = 4;
 const TEST_PR_TITLE = 'test(genba): test PR to delete';
+const TEST_ISSUE_TITLE = 'test(genba): test issue to delete';
 
 const testPrBodyOf = (branch: string): string =>
-  `Smoke-test PR created by \`genba test pr\` to verify git author identity, push, and forge PR creation.\n\nSafe to close and delete branch \`${branch}\`.`;
+  `Smoke-test PR created by \`genba test pr\` to verify git author identity, push, and forge PR and issue updates.\n\nSafe to close and delete branch \`${branch}\`.`;
 
-/** Opens a real smoke-test PR on `test/genba-<id>` skipping git hooks, then cleans up locally. */
+/**
+ * Opens and updates a real PR and andon issue, because fakes cannot show what the installed forge CLI rejects.
+ * Skips git hooks, cleans up locally, and leaves the PR and issue for the user to close.
+ */
 export const runTestPr = async (
   deps: CliDeps,
   { json }: { json: boolean },
@@ -46,27 +50,55 @@ export const runTestPr = async (
       );
     }
     await deps.git.push(worktree, branch);
-    const pr = await deps.forgeOf(manifest).publishPr({
+    const forge = deps.forgeOf(manifest);
+    const spec = {
       cwd: worktree,
       branch,
       baseBranch: manifest.git.baseBranch,
       title: TEST_PR_TITLE,
       body: [{ heading: '', text: testPrBodyOf(branch) }],
       draft: false,
+    };
+    const pr = await forge.publishPr(spec);
+    // Printed first, so a failing update still tells the user what to close.
+    deps.err(`opened ${pr.url} (branch ${branch})`);
+    const updated = await forge.publishPr({
+      ...spec,
+      title: `${TEST_PR_TITLE} (updated)`,
+      draft: true,
     });
+    const andon = {
+      cwd: worktree,
+      orderSlug: `test-genba-${id}`,
+      title: TEST_ISSUE_TITLE,
+      body: spec.body,
+    };
+    const issue = await forge.upsertAndonIssue(andon);
+    deps.err(`opened ${issue.url}`);
+    const reused = await forge.upsertAndonIssue({
+      ...andon,
+      title: `${TEST_ISSUE_TITLE} (updated)`,
+    });
+    for (const result of [pr, updated, issue, reused]) {
+      for (const warning of result.warnings) deps.err(warning);
+    }
+    if (updated.number !== pr.number || reused.number !== issue.number) {
+      throw new CliError('an update opened a duplicate: close both copies');
+    }
     deps.out(
       json
         ? JSON.stringify(
             {
               url: pr.url,
               number: pr.number,
+              issueUrl: issue.url,
               branch,
               title: TEST_PR_TITLE,
             },
             null,
             2,
           )
-        : `opened ${pr.url} (branch ${branch})`,
+        : `updated ${pr.url} and ${issue.url}: close both, delete branch ${branch}`,
     );
     return EXIT.ok;
   } finally {

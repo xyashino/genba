@@ -13,6 +13,7 @@ node scripts/install.mjs       # copies it to ~/.local/bin
 cd your-repo
 genba init                     # writes .genba/ config, lines and roles
 genba doctor
+genba test pr                  # opens and updates a real PR and issue; close both after
 genba run order.md             # one order, to a pull request
 genba run order.md --once      # same, without daemon or queue
 ```
@@ -20,6 +21,8 @@ genba run order.md --once      # same, without daemon or queue
 Order file: markdown, optional frontmatter (`title`, `line`, `priority`, `depends_on`). File name is the slug.
 
 Queue mode: `genba import <dir>`, `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba incident`, `genba stop`. `genba --help` lists all commands.
+
+In this repo, `genba doctor` warns when the binary lags behind the checked out sources.
 
 > Agents run with your user rights and without permission prompts. Use genba only on repos and orders you trust.
 

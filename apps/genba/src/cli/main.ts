@@ -34,7 +34,7 @@ import { CliError } from './context.ts';
 const USAGE = `usage: genba <command>
   init [--force]               detect the repo and write .genba/config.json
   doctor [--json]              check config, runners, forge login, daemon
-  test pr [--json]             open a real smoke-test PR (skips git hooks)
+  test pr [--json]             open and update a real PR and issue (skips git hooks)
   start [cells]                start the daemon with N cells
   scale <cells>                change the number of cells
   stop                         stop cells and the daemon
@@ -76,6 +76,10 @@ const depsOf = (): CliDeps => {
     cwd: process.cwd(),
     port: portOf(process.env[PORT_ENV]),
     selfCommand: selfCommand(),
+    buildCommit:
+      typeof GENBA_BUILD_COMMIT === 'string'
+        ? GENBA_BUILD_COMMIT || null
+        : null,
     fs: createNodeFs(),
     readTextIfPresent: (path) =>
       existsSync(path) ? readFileSync(path, 'utf8') : undefined,
