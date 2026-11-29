@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import {
+  brokenWikiLinks,
+  formatRunSummary,
+  parseRunSummary,
+  parseWikiPage,
+  rankWikiPages,
+} from '../wiki.ts';
+
+describe('wiki page parsing and ranking', () => {
+  it('parses frontmatter fields from a wiki page', () => {
+    const markdown = [
+      '---',
+      'title: Factory scheduling',
+      'summary: Claim locks and retry limits',
+      'paths:',
+      '  - packages/factory/**',
+      'sources:',
+      '  - decisions/20261128-100000-factory-add-lock.md',
+      '  - "PR #42"',
+      'verifiedAt: a1b2c3d',
+      '---',
+      '# Factory scheduling',
+    ].join('\n');
+
+    const page = parseWikiPage('.genba/wiki/factory.md', markdown);
+
+    expect(page).toEqual({
+      path: '.genba/wiki/factory.md',
+      title: 'Factory scheduling',
+      summary: 'Claim locks and retry limits',
+      paths: ['packages/factory/**'],
+      sources: ['decisions/20261128-100000-factory-add-lock.md', 'PR #42'],
+      verifiedAt: 'a1b2c3d',
+    });
+  });
+
+  it('ranks wiki pages matching order paths ahead of unrelated pages', () => {
+    const pages = [
+      parseWikiPage(
+        '.genba/wiki/cell.md',
+        '---\npaths: [packages/cell/**]\n---',
+      ),
+      parseWikiPage(
+        '.genba/wiki/factory.md',
+        '---\npaths: [packages/factory/**]\n---',
+      ),
+      parseWikiPage('.genba/wiki/index.md', '---\ntitle: Index\n---'),
+    ];
+
+    const ranked = rankWikiPages(
+      pages,
+      'Fix retry scheduling inside packages/factory/src/domain/schedule.ts',
+    );
+
+    expect(ranked.map((p) => p.path)).toEqual([
+      '.genba/wiki/factory.md',
+      '.genba/wiki/cell.md',
+      '.genba/wiki/index.md',
+    ]);
+  });
+
+  it('flags broken relative wiki links while ignoring code blocks and external URLs', () => {
+    const markdown = [
+      'See [Index](./index.md) and [Missing](./missing.md#top).',
+      'External [docs](https://example.com) and code `[nope](./ghost.md)`.',
+      '```md',
+      '[fenced](./also-ignored.md)',
+      '```',
+      'Source [code](../../packages/factory/src/app.ts).',
+    ].join('\n');
+    const known = new Set(['.genba/wiki/index.md', '.genba/wiki/factory.md']);
+
+    const broken = brokenWikiLinks(
+      '.genba/wiki/factory.md',
+      markdown,
+      '.genba/wiki',
+      known,
+    );
+
+    expect(broken).toEqual(['./missing.md#top']);
+  });
+});
+
+describe('run summary formatting and parsing', () => {
+  it('round-trips a delivered run summary with stations and notes', () => {
+    const input = {
+      orderId: 'ord-1',
+      slug: 'fix-retry',
+      title: 'Fix retry loop',
+      line: 'standard',
+      outcome: 'delivered' as const,
+      prNumber: 42,
+      prUrl: 'https://github.com/org/repo/pull/42',
+      recordedAt: '2026-11-29T20:00:00.000Z',
+      stations: [
+        { stationId: 'build', status: 'passed', attemptsUsed: 2 },
+        { stationId: 'quality-gate', status: 'passed', attemptsUsed: 1 },
+      ],
+      notes: ['pr https://github.com/org/repo/pull/42'],
+    };
+
+    const parsed = parseRunSummary(formatRunSummary(input));
+
+    expect(parsed).toEqual(input);
+  });
+
+  it('returns null for malformed run summaries', () => {
+    expect(parseRunSummary('not frontmatter')).toBeNull();
+  });
+});

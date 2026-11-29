@@ -3,6 +3,7 @@ import { DATA_DIR } from './runtime-paths.ts';
 
 export const CELLS_DIR = `${DATA_DIR}/cells`;
 export const RUNS_DIR = `${DATA_DIR}/runs`;
+export const RUN_SUMMARY_FILE = 'summary.md';
 const CELL_ID = /^cell-([1-9]\d*)$/;
 const ONCE_ID = /^once-[0-9a-f]+$/;
 const PLAIN_ARG = /^[A-Za-z0-9_./:=-]+$/;
@@ -30,6 +31,12 @@ export const timelinePathOf = (cellId: string): string =>
 /** What crashed predecessors of this Cell logged. */
 export const crashPathOf = (cellId: string): string =>
   `${cellDirOf(cellId)}/crash.jsonl`;
+
+export const orderRunsDirOf = (orderId: string): string =>
+  `${RUNS_DIR}/${orderId}`;
+
+export const runSummaryPathOf = (orderId: string): string =>
+  `${orderRunsDirOf(orderId)}/${RUN_SUMMARY_FILE}`;
 
 export const runDirOf = (
   orderId: string,

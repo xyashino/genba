@@ -51,6 +51,7 @@ const skillNames = z
 const guardsSchema = z.object({
   requireDiff: z.boolean().default(false),
   forbidPaths: z.array(z.string().min(1)).default([]),
+  allowPaths: z.array(z.string().min(1)).default([]),
 });
 
 const roleConfigSchema = z.object({
@@ -61,7 +62,11 @@ const roleConfigSchema = z.object({
   rules: rulePaths,
   skills: skillNames,
   outputs: z.record(z.string(), outputSpecSchema).default({}),
-  guards: guardsSchema.default({ requireDiff: false, forbidPaths: [] }),
+  guards: guardsSchema.default({
+    requireDiff: false,
+    forbidPaths: [],
+    allowPaths: [],
+  }),
 });
 
 export type RoleOutputSpec = z.infer<typeof outputSpecSchema>;
@@ -130,6 +135,10 @@ const mergeExtendedRole = (
           'forbidPaths' in rawGuards
             ? childConfig.guards.forbidPaths
             : base.config.guards.forbidPaths,
+        allowPaths:
+          'allowPaths' in rawGuards
+            ? childConfig.guards.allowPaths
+            : base.config.guards.allowPaths,
       },
     },
   };
@@ -199,6 +208,14 @@ export const validateRoleGuards = (
   }
 
   for (const path of snapshot.changedPaths) {
+    if (
+      guards.allowPaths.length > 0 &&
+      !guards.allowPaths.some((pattern) => matchesForbidPattern(path, pattern))
+    ) {
+      violations.push(
+        `path "${path}" is outside allowed paths (${guards.allowPaths.join(', ')})`,
+      );
+    }
     for (const pattern of guards.forbidPaths) {
       if (matchesForbidPattern(path, pattern)) {
         violations.push(`path "${path}" is forbidden by pattern "${pattern}"`);

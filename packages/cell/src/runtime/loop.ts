@@ -4,12 +4,14 @@ import {
   DELIVER_STATION,
   ESCALATE_STATION,
   MECHANIC_STATION,
+  isSideStation,
 } from '@repo/line/stations';
 import { basename, join } from 'node:path';
-import { runDirOf, timelinePathOf } from '@repo/line/cells';
+import { runDirOf, runSummaryPathOf, timelinePathOf } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
 import { redactSecrets, redactStrings } from '@repo/line/secrets';
+import { formatRunSummary } from '@repo/line/wiki';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
@@ -117,6 +119,55 @@ const archive = async (
   }
 };
 
+const writeRunSummary = async (
+  deps: LoopDeps,
+  assignment: JobAssignment,
+  outcome: StationRun['outcome'],
+): Promise<void> => {
+  const { job, order, steps, incident } = assignment;
+  const isDelivered =
+    job.stationId === DELIVER_STATION && outcome.kind === 'passed';
+  const isEscalated =
+    job.stationId === ESCALATE_STATION && outcome.kind === 'escalated';
+  if (!isDelivered && !isEscalated) return;
+  const stations = steps
+    .filter(
+      (step) =>
+        step.attemptsUsed > 0 &&
+        !isSideStation(step.stationId) &&
+        step.stationId !== job.stationId,
+    )
+    .map(({ stationId, status, attemptsUsed }) => ({
+      stationId,
+      status,
+      attemptsUsed,
+    }));
+  const notes = [
+    ...(isDelivered && outcome.prUrl ? [`pr ${outcome.prUrl}`] : []),
+    ...(isEscalated && incident?.summary ? [incident.summary] : []),
+    ...(isEscalated && incident?.diagnosis ? [incident.diagnosis] : []),
+  ];
+  const markdown = formatRunSummary({
+    orderId: order.id,
+    slug: order.slug,
+    title: order.title,
+    line: order.line,
+    outcome: isDelivered ? 'delivered' : 'escalated',
+    ...(isDelivered && outcome.prNumber !== undefined
+      ? { prNumber: outcome.prNumber }
+      : {}),
+    ...(isDelivered && outcome.prUrl ? { prUrl: outcome.prUrl } : {}),
+    recordedAt: new Date(deps.clock.now()).toISOString(),
+    stations,
+    notes,
+  });
+  await deps.fs.writeText(
+    join(deps.repoRoot, runSummaryPathOf(order.id)),
+    redactSecrets(markdown),
+    0o600,
+  );
+};
+
 const runStation = async (job: JobContext): Promise<StationRun> => {
   const { stationId } = job.assignment.job;
   if (stationId === ESCALATE_STATION) return runEscalation(job);
@@ -191,6 +242,9 @@ const runJob = async (
   await note(run.outcome.kind, `${seconds}s ${reasonOf(run.outcome)}`.trim());
   await archive(deps, assignment).catch((error: unknown) =>
     note('archive failed', String(error)),
+  );
+  await writeRunSummary(deps, assignment, run.outcome).catch((error: unknown) =>
+    note('summary failed', String(error)),
   );
   await report(deps, job.id, {
     cellId: deps.cellId,

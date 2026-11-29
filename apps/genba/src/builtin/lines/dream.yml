@@ -1,0 +1,29 @@
+name: dream
+description: Consolidate merged run summaries into the repo knowledge wiki
+
+operators:
+  kaizen:
+    profile: kaizen
+    runner: claude
+    model: sonnet
+    timeout: 30m
+    permission: write
+
+mechanic:
+  profile: mechanic
+  runner: claude
+  model: sonnet
+  timeout: 20m
+  permission: read
+
+stations:
+  - id: consolidate
+    kind: operator
+    operator: kaizen
+    inputs: []
+
+deliver:
+  commit: consolidate.commit
+  report: consolidate.report
+  to: new-pr
+  requireAdr: false
