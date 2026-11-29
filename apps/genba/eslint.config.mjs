@@ -14,22 +14,22 @@ export default [
   {
     files: ['src/domain/**/*.ts'],
     ...forbid(
-      ['../adapters/**', '../runtimes/**', '@repo/factory/**'],
-      'domain must stay pure and never import adapters, runtimes, or the factory',
+      ['../cli/**', '../operator/**', '../standalone/**', '@repo/factory/**'],
+      'domain must stay pure and never import cli, operator, standalone, or the factory',
     ),
   },
   {
-    files: ['src/runtimes/operator/**/*.ts'],
+    files: ['src/operator/**/*.ts'],
     ...forbid(
-      ['../../adapters/**', '../cell/**', '@repo/factory/**'],
-      'operator runtime must stay a zero-state loopback client',
+      ['@repo/cell/**', '@repo/factory/**'],
+      'operator must stay a zero-state loopback client',
     ),
   },
   {
-    files: ['src/runtimes/cell/**/*.ts', 'src/runtimes/cli/**/*.ts'],
+    files: ['src/cli/**/*.ts'],
     ...forbid(
       ['@repo/factory/**'],
-      'cell and cli runtimes reach the factory over its HTTP API only',
+      'cli reaches the factory over its HTTP API only',
     ),
   },
 ];
