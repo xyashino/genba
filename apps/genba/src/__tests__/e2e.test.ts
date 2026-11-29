@@ -768,13 +768,14 @@ describe('standalone genba on a fresh non-Bun repo', () => {
   );
 
   it(
-    'opens a smoke-test PR on test/genba-<id> skipping hooks and cleans up locally',
+    'opens and updates a smoke-test PR and issue, then cleans up locally',
     () => {
       const result = JSON.parse(genba('test', 'pr', '--json')) as {
         url: string;
         number: number;
         branch: string;
         title: string;
+        issueUrl: string;
       };
 
       expect(result.branch).toMatch(/^test\/genba-[0-9a-f]{8}$/);
@@ -782,13 +783,32 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(result.url).toContain(`/pull/${result.number}`);
       const pr = forge().prs.find((entry) => entry.branch === result.branch);
       expect(pr).toMatchObject({
-        title: 'test(genba): test PR to delete',
-        draft: false,
+        title: 'test(genba): test PR to delete (updated)',
+        draft: true,
       });
+      expect(
+        forge().issues.find((entry) => entry.url === result.issueUrl),
+      ).toMatchObject({ title: 'test(genba): test issue to delete (updated)' });
       expect(git(repo, 'branch', '--list', result.branch)).toBe('');
       expect(
         existsSync(join(repo, '.worktrees', result.branch.replace('/', '-'))),
       ).toBe(false);
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'fails the smoke test when the forge CLI cannot update the PR',
+    () => {
+      writeFileSync(
+        forgeState,
+        JSON.stringify({ ...forge(), failing: ['api'] }),
+      );
+
+      const run = () => genba('test', 'pr');
+
+      expect(run).toThrow(/opened https:\S+\/pull\/\d+[\s\S]*HTTP 502/);
+      writeFileSync(forgeState, JSON.stringify({ ...forge(), failing: [] }));
     },
     SETTLE_MS,
   );
