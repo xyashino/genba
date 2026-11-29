@@ -21,6 +21,7 @@ export const runInspectionStation = async (
     await job.git.commitAll(workspace.path, WIP_MESSAGE);
   }
   const commands = station.exec;
+  const tested = await job.git.headSha(workspace.path);
   try {
     for (const command of commands) {
       await job.fs.appendText(logPath, `$ ${command}\n`);
@@ -54,6 +55,11 @@ export const runInspectionStation = async (
           commands.length === 0
             ? 'no checks configured'
             : `${commands.length} check(s) passed`,
+        evidence: commands.map((name) => ({
+          kind: 'check' as const,
+          name,
+          commit: tested,
+        })),
       },
     };
   } finally {

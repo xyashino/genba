@@ -1,25 +1,53 @@
 import { z } from 'zod';
+import {
+  TITLE_LIMIT,
+  composeDescription,
+  fitTitle,
+  recordedTitleOf,
+  titleFor,
+} from '../../domain/description.ts';
+import { WIP_TITLE } from '../../domain/pr-body.ts';
 import type { ForgePort, PublishPrSpec } from '../../ports/forge.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import {
   ANDON_LABEL,
-  andonBodyOf,
+  ARG_BYTES_LIMIT,
   andonMarkerOf,
+  andonSectionsOf,
+  bodyArgs,
   createdRefOf,
   parseForgeJson,
   runForgeCli,
 } from './cli.ts';
+import { guardedForge } from './secret-guard.ts';
 
 const GLAB = 'glab';
 const MR_URL = /https?:\/\/\S+\/-\/merge_requests\/(\d+)/;
 // Newer GitLab versions print issues as work items.
 const ISSUE_URL = /https?:\/\/\S+\/-\/(?:issues|work_items)\/(\d+)/;
 const ISSUES_PER_PAGE = 100;
+const BODY_LIMIT = Math.min(1_000_000, ARG_BYTES_LIMIT);
+// GitLab shows a draft as a `Draft:` title prefix; genba compares and writes titles without it.
+const DRAFT_PREFIX = /^draft:\s*/i;
+const DRAFT_TITLE = 'Draft: ';
+// The prefix counts against GitLab's title limit.
+const DRAFT_LIMIT = TITLE_LIMIT - DRAFT_TITLE.length;
 
 const refShape = { iid: z.number().int().positive(), web_url: z.url() };
-const openMrsSchema = z.array(z.object({ ...refShape, draft: z.boolean() }));
+const openMrsSchema = z.array(
+  z.object({
+    ...refShape,
+    draft: z.boolean(),
+    title: z.string(),
+    description: z.string().nullable(),
+  }),
+);
 const issuesSchema = z.array(
-  z.object({ ...refShape, description: z.string().nullable() }),
+  z.object({
+    ...refShape,
+    title: z.string(),
+    description: z.string().nullable(),
+  }),
 );
 const mrStateSchema = z.object({
   state: z.enum(['opened', 'locked', 'merged', 'closed']),
@@ -33,7 +61,9 @@ const MR_STATUS = {
   closed: 'closed',
 } as const;
 
-export const createGlabForge = (
+const bareTitle = (title: string): string => title.replace(DRAFT_PREFIX, '');
+
+const createForge = (
   process: ProcessPort,
   { host }: { host?: string } = {},
 ): ForgePort => {
@@ -65,42 +95,93 @@ export const createGlabForge = (
     publishPr: async (spec) => {
       const { cwd, branch, baseBranch, title, body, draft } = spec;
       const open = await openMrOf(spec);
+      const wanted = fitTitle(title, draft ? DRAFT_LIMIT : TITLE_LIMIT);
       if (open === undefined) {
+        const next = wanted;
+        const composed = composeDescription({
+          existing: null,
+          sections: body,
+          title: next,
+          limit: BODY_LIMIT,
+        });
         const stdout = await glab(
           [
             ...['mr', 'create', '--source-branch', branch],
             ...['--target-branch', baseBranch],
-            ...['--title', title, '--description', body, '--yes'],
+            ...['--title', next, ...bodyArgs('--description', composed.body)],
+            ...['--yes'],
             ...(draft ? ['--draft'] : []),
           ],
           cwd,
         );
-        return createdRefOf(stdout, MR_URL, 'glab mr create');
+        return {
+          ...createdRefOf(stdout, MR_URL, 'glab mr create'),
+          warnings: composed.warnings,
+        };
       }
+      const next = titleFor({
+        existing: open.title,
+        wanted,
+        recorded: recordedTitleOf(open.description),
+        genbaTitle: WIP_TITLE,
+        bare: bareTitle,
+      });
+      const composed = composeDescription({
+        existing: open.description ?? '',
+        sections: body,
+        title: next.record,
+        limit: BODY_LIMIT,
+      });
       const draftArgs =
         open.draft === draft ? [] : [draft ? '--draft' : '--ready'];
+      // GitLab reads the draft state from the title, so a title without the prefix would mark the MR ready.
+      const shown = draft
+        ? `${DRAFT_TITLE}${fitTitle(next.title, DRAFT_LIMIT)}`
+        : next.title;
       await glab(
         [
           ...['mr', 'update', String(open.iid), '--target-branch', baseBranch],
-          ...['--title', title, '--description', body, '--yes'],
+          ...['--title', shown],
+          ...bodyArgs('--description', composed.body),
+          ...['--yes'],
           ...draftArgs,
         ],
         cwd,
       );
-      return { url: open.web_url, number: open.iid };
+      return {
+        url: open.web_url,
+        number: open.iid,
+        warnings: composed.warnings,
+      };
     },
     upsertAndonIssue: async ({ cwd, orderSlug, title, body }) => {
       const existing = await andonIssueOf(cwd, andonMarkerOf(orderSlug));
-      const fullBody = andonBodyOf(orderSlug, body);
+      const sections = andonSectionsOf(orderSlug, body);
       if (existing !== undefined) {
+        const next = titleFor({
+          existing: existing.title,
+          wanted: fitTitle(title),
+          recorded: recordedTitleOf(existing.description),
+        });
+        const composed = composeDescription({
+          existing: existing.description ?? '',
+          sections,
+          title: next.record,
+          limit: BODY_LIMIT,
+        });
         await glab(
           [
             ...['issue', 'update', String(existing.iid)],
-            ...['--title', title, '--description', fullBody],
+            ...['--title', next.title],
+            ...bodyArgs('--description', composed.body),
           ],
           cwd,
         );
-        return { url: existing.web_url, number: existing.iid };
+        return {
+          url: existing.web_url,
+          number: existing.iid,
+          warnings: composed.warnings,
+        };
       }
       // Fails when the label exists; any other cause resurfaces from `issue create`.
       await process.run(
@@ -112,14 +193,25 @@ export const createGlabForge = (
         ],
         cwd,
       );
+      const next = fitTitle(title);
+      const composed = composeDescription({
+        existing: null,
+        sections,
+        title: next,
+        limit: BODY_LIMIT,
+      });
       const created = await glab(
         [
           ...['issue', 'create', '--label', ANDON_LABEL.name],
-          ...['--title', title, '--description', fullBody, '--yes'],
+          ...['--title', next, ...bodyArgs('--description', composed.body)],
+          ...['--yes'],
         ],
         cwd,
       );
-      return createdRefOf(created, ISSUE_URL, 'glab issue create');
+      return {
+        ...createdRefOf(created, ISSUE_URL, 'glab issue create'),
+        warnings: composed.warnings,
+      };
     },
     getPrStatus: async (cwd, prNumber) => {
       const stdout = await glab(
@@ -135,3 +227,8 @@ export const createGlabForge = (
     },
   };
 };
+
+export const createGlabForge = (
+  process: ProcessPort,
+  options: { host?: string } = {},
+): ForgePort => guardedForge(createForge(process, options));

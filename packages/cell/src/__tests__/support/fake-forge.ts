@@ -65,6 +65,13 @@ const SPECS: Record<'gh' | 'glab', Record<string, string[]>> = {
   },
 };
 
+// Limits of the real forges; the argument cap is the kernel's per-argument size.
+const LIMITS = {
+  gh: { title: 256, body: 65_536 },
+  glab: { title: 255, body: 1_000_000 },
+} as const;
+const ARG_BYTES = 131_072;
+
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
   process.exit(1);
@@ -86,6 +93,9 @@ for (let i = words; i < args.length; i += 1) {
   else if (allowed.includes(arg)) switches.add(arg.slice(2));
   else fail(`unknown flag ${arg}`);
 }
+if (args.some((arg) => Buffer.byteLength(arg) > ARG_BYTES)) {
+  fail('argument list too long');
+}
 
 state.calls.push(command);
 const save = () => writeFileSync(statePath, JSON.stringify(state));
@@ -94,6 +104,7 @@ if (state.failing.includes(command)) fail(`${CLI}: HTTP 502`);
 
 const print = (value: unknown) => process.stdout.write(JSON.stringify(value));
 const github = CLI === 'gh';
+const limits = LIMITS[CLI];
 const base = github
   ? 'https://github.com/acme/app'
   : 'https://gitlab.com/acme/app';
@@ -101,14 +112,50 @@ const byNumber = (list: FakeItem[]): FakeItem =>
   list.find((item) => String(item.number) === positional[0]) ??
   fail('not found');
 
+// GitLab marks a draft with a `Draft:` title prefix: the title decides the state.
+const DRAFT_PREFIX = /^draft:\s*/i;
+const shownTitle = (item: FakeItem): string =>
+  github || !item.draft ? item.title : `Draft: ${item.title}`;
+
 const prView = (pr: FakeItem) =>
   github
-    ? { number: pr.number, url: pr.url, isDraft: pr.draft }
-    : { iid: pr.number, web_url: pr.url, draft: pr.draft };
+    ? {
+        number: pr.number,
+        url: pr.url,
+        isDraft: pr.draft,
+        title: pr.title,
+        body: pr.body,
+      }
+    : {
+        iid: pr.number,
+        web_url: pr.url,
+        draft: pr.draft,
+        title: shownTitle(pr),
+        description: pr.body,
+      };
 const issueView = (issue: FakeItem) =>
   github
-    ? { number: issue.number, url: issue.url, body: issue.body }
-    : { iid: issue.number, web_url: issue.url, description: issue.body };
+    ? {
+        number: issue.number,
+        url: issue.url,
+        title: issue.title,
+        body: issue.body,
+      }
+    : {
+        iid: issue.number,
+        web_url: issue.url,
+        title: issue.title,
+        description: issue.body,
+      };
+
+const refuseLong = (title: string | undefined, body: string | undefined) => {
+  if (title !== undefined && title.length > limits.title) {
+    fail('title is too long');
+  }
+  if (body !== undefined && Buffer.byteLength(body) > limits.body) {
+    fail('body is too long');
+  }
+};
 
 const create = (
   list: FakeItem[],
@@ -133,6 +180,7 @@ const change = (item: FakeItem, patch: Partial<FakeItem>) => {
 };
 
 const body = values['body'] ?? values['description'];
+refuseLong(values['title'], body);
 
 switch (command) {
   case 'pr list':
@@ -146,15 +194,28 @@ switch (command) {
     break;
   }
   case 'pr create':
-  case 'mr create':
-    create(state.prs, github ? 'pull' : '-/merge_requests', {
-      branch: values['head'] ?? values['source-branch'],
-      baseBranch: values['base'] ?? values['target-branch'],
+    create(state.prs, 'pull', {
+      branch: values['head'],
+      baseBranch: values['base'],
       title: values['title']!,
-      body: body!,
+      body: body ?? '',
       draft: switches.has('draft'),
     });
     break;
+  case 'mr create': {
+    const title = values['title']!;
+    if (switches.has('draft') && !DRAFT_PREFIX.test(title)) {
+      refuseLong(`Draft: ${title}`, undefined);
+    }
+    create(state.prs, '-/merge_requests', {
+      branch: values['source-branch'],
+      baseBranch: values['target-branch'],
+      title: title.replace(DRAFT_PREFIX, ''),
+      body: body ?? '',
+      draft: DRAFT_PREFIX.test(title) || switches.has('draft'),
+    });
+    break;
+  }
   case 'api': {
     const [, kind, number] =
       /^repos\/\{owner\}\/\{repo\}\/(pulls|issues)\/(\d+)$/.exec(
@@ -162,6 +223,7 @@ switch (command) {
       ) ?? fail('HTTP 404');
     if (values['method'] !== 'PATCH') fail('HTTP 404');
     const list = kind === 'pulls' ? state.prs : state.issues;
+    refuseLong(fields['title'], fields['body']);
     change(
       list.find((item) => String(item.number) === number) ?? fail('HTTP 404'),
       {
@@ -175,18 +237,24 @@ switch (command) {
   case 'pr ready':
     change(byNumber(state.prs), { draft: switches.has('undo') });
     break;
-  case 'mr update':
+  case 'mr update': {
+    const title = values['title'];
+    // A title without the prefix makes the MR ready, as on GitLab.
+    const draft = switches.has('draft')
+      ? true
+      : switches.has('ready')
+        ? false
+        : title === undefined
+          ? undefined
+          : DRAFT_PREFIX.test(title);
     change(byNumber(state.prs), {
       baseBranch: values['target-branch'],
-      title: values['title'],
+      title: title?.replace(DRAFT_PREFIX, ''),
       body,
-      draft: switches.has('draft')
-        ? true
-        : switches.has('ready')
-          ? false
-          : undefined,
+      draft,
     });
     break;
+  }
   case 'pr view':
     print({ state: byNumber(state.prs).state.toUpperCase() });
     break;
@@ -215,7 +283,7 @@ switch (command) {
     create(state.issues, github ? 'issues' : '-/issues', {
       label: values['label'],
       title: values['title']!,
-      body: body!,
+      body: body ?? '',
     });
     break;
   case 'issue update':

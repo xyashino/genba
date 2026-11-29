@@ -50,7 +50,12 @@ const orderOf = (slug: string) =>
   JSON.parse(genba('order', slug, '--json')) as {
     order: { status: string; prUrl: string | null };
     steps: { stationId: string; status: string; attemptsUsed: number }[];
-    jobs: { stationId: string; status: string; tier: string | null }[];
+    jobs: {
+      stationId: string;
+      status: string;
+      tier: string | null;
+      summary: string | null;
+    }[];
   };
 
 const settled = async (slug: string) => {
@@ -185,7 +190,10 @@ describe('standalone genba on a fresh non-Bun repo', () => {
         title: 'feat(app): add greeting',
         draft: false,
       });
-      expect(pr!.body).toContain('`make test`');
+      const tested = git(origin, 'rev-parse', 'genba/add-greeting').slice(0, 7);
+      expect(pr!.body).toContain(`\`make test\` passed at \`${tested}\``);
+      expect(pr!.body).toContain(`Audit verdict: pass at \`${tested}\``);
+      expect(pr!.body).toContain('<summary>Audit output</summary>');
       expect(order.prUrl).toBe(pr!.url);
       expect(forge().issues).toEqual([]);
       expect(git(origin, 'show', 'genba/add-greeting:greeting.txt')).toContain(
@@ -213,6 +221,84 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       ]) {
         expect(timeline).toContain(`"action":"${action}"`);
       }
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'keeps a hand-written pull request body and warns while delivery passes',
+    async () => {
+      const handBody = 'Written by hand, no genba markers.';
+      writeFileSync(
+        forgeState,
+        JSON.stringify({
+          ...forge(),
+          prs: [
+            ...forge().prs,
+            {
+              number: 90,
+              url: 'https://forge.example.invalid/shop/pull/90',
+              state: 'open',
+              title: 'feat(app): hand title',
+              body: handBody,
+              branch: 'genba/hand-edited',
+              baseBranch: 'main',
+              draft: false,
+            },
+          ],
+        } satisfies FakeForgeState),
+      );
+      genba('import', addOrder('hand-edited', 'Add a greeting file.'));
+      genba('start', '1');
+
+      const { order, jobs } = await settled('hand-edited');
+
+      expect(order.status).toBe('delivered');
+      expect(
+        forge().prs.find((pr) => pr.branch === 'genba/hand-edited'),
+      ).toMatchObject({
+        title: 'feat(app): hand title',
+        body: handBody,
+        draft: false,
+      });
+      expect(
+        jobs.find((job) => job.stationId === 'deliver')?.summary,
+      ).toContain('warning: genba markers are missing or broken');
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'shows the delivery warning in the one-off run output',
+    () => {
+      writeFileSync(
+        forgeState,
+        JSON.stringify({
+          ...forge(),
+          prs: [
+            ...forge().prs,
+            {
+              number: 91,
+              url: 'https://forge.example.invalid/shop/pull/91',
+              state: 'open',
+              title: 'feat(app): hand title',
+              body: 'Written by hand, no genba markers.',
+              branch: 'genba/hand-once',
+              baseBranch: 'main',
+              draft: false,
+            },
+          ],
+        } satisfies FakeForgeState),
+      );
+
+      const output = genba(
+        'run',
+        addOrder('hand-once', 'Add a greeting file.'),
+        '--once',
+      );
+
+      expect(output).toContain('hand-once: delivered https://');
+      expect(output).toContain('warning: genba markers are missing or broken');
     },
     SETTLE_MS,
   );
@@ -703,6 +789,65 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(
         existsSync(join(repo, '.worktrees', result.branch.replace('/', '-'))),
       ).toBe(false);
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'stops a delivery that would publish a secret and keeps its value out of every record',
+    async () => {
+      // Built at runtime so the repo's own scans never see a whole token in source.
+      const token = 'ghp_' + 'e'.repeat(36);
+      genba('import', addOrder('leak-token', 'Add a note. LEAK_SECRET'));
+      genba('start', '1');
+
+      const { order } = await settled('leak-token');
+
+      expect(order.status).toBe('blocked');
+      expect(forge().prs.some((pr) => pr.branch === 'genba/leak-token')).toBe(
+        false,
+      );
+      expect(git(origin, 'branch', '--list', 'genba/leak-token')).toBe('');
+      const incident = (
+        JSON.parse(genba('incident', '--json')) as {
+          reason: string;
+          summary: string;
+        }[]
+      ).find((entry) => entry.summary.includes('GitHub token in PR body'));
+      expect(incident).toMatchObject({ reason: 'env_error' });
+      const recorded = [
+        genba('order', 'leak-token', '--json'),
+        genba('incident', '--json'),
+        readFileSync(
+          join(repo, '.genba-local', 'cells', 'cell-1', 'events.jsonl'),
+          'utf8',
+        ),
+      ];
+      const files = [
+        join(repo, '.genba-local', 'runs'),
+        join(repo, '.genba-local', 'logs'),
+      ].flatMap((dir) =>
+        readdirSync(dir, { recursive: true }).map((name) =>
+          join(dir, String(name)),
+        ),
+      );
+      for (const file of files) {
+        try {
+          recorded.push(readFileSync(file, 'utf8'));
+        } catch {
+          // A directory has no text of its own.
+        }
+      }
+      for (const name of ['genba.db', 'genba.db-wal']) {
+        const path = join(repo, '.genba-local', name);
+        if (existsSync(path)) recorded.push(readFileSync(path, 'latin1'));
+      }
+      for (const text of recorded) {
+        expect(text).not.toContain(token);
+      }
+      expect(
+        recorded.some((text) => text.includes('[redacted GitHub token]')),
+      ).toBe(true);
     },
     SETTLE_MS,
   );

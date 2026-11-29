@@ -42,7 +42,7 @@ const SPAWN_FAILED_EXIT = 127;
 const GATE_OUTPUT = 'gate';
 const GATE_FILE = 'gate.log';
 const CHECKPOINT_PREFIX = 'chore(genba):';
-const JUDGE_PROFILE = 'doctor';
+export const JUDGE_PROFILE = 'doctor';
 
 export type StationRun = {
   outcome: JobOutcome;
@@ -404,7 +404,7 @@ export const runOperatorStation = async (
 ): Promise<StationRun> => {
   const agent = operatorOf(job.line, station);
   const isJudge = agent.profile === JUDGE_PROFILE;
-  const outcome = await runAgent(job, {
+  const judged = await runAgent(job, {
     workspace,
     stationId: station.id,
     agent,
@@ -415,6 +415,19 @@ export const runOperatorStation = async (
       : ['done', 'block "<reason>"'],
     accept: buildAccept(isJudge),
   });
+  const outcome: JobOutcome =
+    judged.kind === 'passed' && isJudge
+      ? {
+          ...judged,
+          evidence: [
+            {
+              kind: 'audit',
+              name: 'audit',
+              commit: await job.git.headSha(workspace.path),
+            },
+          ],
+        }
+      : judged;
   if (outcome.kind === 'passed' && agent.permission === 'write') {
     await checkpoint(
       job,

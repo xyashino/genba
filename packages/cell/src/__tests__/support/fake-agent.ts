@@ -86,7 +86,14 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
     broken ? 'broken.txt' : 'greeting.txt',
     `hello ${Date.now()}\n`,
   );
-  output('report.md', '## Changes\n- greeting\n\n## Checks\n- make test\n');
+  // Built at runtime so the repo's own scans never see a whole token in source.
+  const leak = text.includes('LEAK_SECRET')
+    ? `\nnote ${'ghp_' + 'e'.repeat(36)}\n`
+    : '';
+  output(
+    'report.md',
+    `## Changes\n- greeting\n\n## Checks\n- make test\n${leak}`,
+  );
   output('commit.txt', 'feat(app): add greeting\n');
   record({ event: 'done', ...report('done') });
 } else if (

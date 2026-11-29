@@ -152,5 +152,41 @@ Omitted `--feedback` / `--diagnosis` comes from `audit.md` / `diagnosis.md`. Exi
 
 | Outcome               | Forge Action (`gh` / `glab`)                                                    | Local / Hub Record                                                             |
 | :-------------------- | :------------------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
-| **Delivered**         | Push branch, open/update PR/MR with proof + retry table                         | Save `prUrl`, `prNumber`, job runner / model / duration; merge sync in Phase 4 |
+| **Delivered**         | Push branch, open/update PR/MR with layout below                                | Save `prUrl`, `prNumber`, job runner / model / duration; merge sync in Phase 4 |
 | **Escalated (Andon)** | Push WIP branch, open Draft PR/MR + `genba:andon` Issue with Mechanic diagnosis | Save `issueUrl`, `draftPrUrl`; free Cell immediately                           |
+
+### Delivered PR/MR Body
+
+Sections, in order:
+
+- `Summary`: order's `## Objective` section, else first paragraph, else title.
+- `Changes`: `commit.txt` body (behaviour list). Omitted when empty.
+- `Decision`: path, summary and why of each new `decisions/` entry. Omitted when none.
+- `Verification`: each gate command that passed, with the commit it passed at. Audit verdict when the Line has an audit station. `No checks ran: nothing was verified automatically.` when nothing has a recorded run. Never shown as passed without a recorded run: evidence is stored per step and cleared when the step goes back to pending.
+- Collapsed, in shortening order: `Work order`, `Builder report` (no `.cell/` paths), `Audit output` (`audit.md`), `Stations`.
+- Inserted text (order, report, audit, commit body) cannot add headings (ATX, setext, `<h1>`-`<h6>`, quoted or listed), code fences, `<details>` or genba markers.
+
+Human edits:
+
+- genba text sits between `<!-- genba:start -->` and `<!-- genba:end -->`. Republish replaces only that text; text a person wrote outside it stays.
+- Markers missing, duplicated or reversed: description kept as it is, no body sent, warning shown to whoever runs genba, delivery still passes, genba text not published.
+- Title: a title genba set, WIP or not, is replaced on republish until a person edits it (genba records the title it set inside its block). A hand-edited WIP title stays. A title a person wrote stays, including an andon title with the `genba andon:` prefix.
+- Andon issue: same rules for title and body.
+- Warnings reach the timeline with the result, so `genba run` prints them.
+- Only the open PR/MR is reused.
+
+Size:
+
+- Limits: GitHub body 65536 characters; GitLab 1 MB; one process argument at most 128 KiB on Linux, so every body stays under 131000 bytes. Title at most 255 characters.
+- Over limit: collapsed sections shortened first, then Changes and Decision, then `Summary` (and the andon `Failure`); each shortened text says so. Markers, `Summary` and `Verification` survive.
+- Still too large (human text alone fills the limit, or the kept parts do not fit): description kept as it is, no body sent, warning shown, delivery still passes.
+
+Secrets:
+
+- Checked before any push or publish: every commit in `base..HEAD` (message, file names, added lines, including lines a later commit removed), PR/MR title and body, issue title and body.
+- Covered: private key blocks, GitHub, GitLab, AWS, Anthropic and OpenAI token formats. Test values are built at runtime so repo scans stay quiet.
+- Escalation scans its Builder report too, before its WIP push.
+- Found: no push, no PR/MR, no issue. Delivery raises an `env_error` incident; escalation records locally with a warning. The message names the kind and location (`commit <sha> <path>:<line>`, `PR body`, `issue body`), never the value.
+- Redacted at sinks: timeline, process log, reported outcome, archived attempt files, log tails, forge CLI errors, `resolve-incident` diagnosis. An order whose slug, title or body holds a secret is refused at import.
+- The filter cannot catch every secret. Keep secrets out of orders, reports and code.
+- Live logs (herdr pane, `genba watch --full`) stay raw.

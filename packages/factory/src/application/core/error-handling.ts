@@ -59,6 +59,12 @@ export class InvalidOrderGraph extends BaseError {
   }
 }
 
+export class SecretFound extends BaseError {
+  constructor(message: string) {
+    super(422, 'secret_found', message);
+  }
+}
+
 export class InternalServer extends BaseError {
   constructor(message: string) {
     super(500, 'internal', message);

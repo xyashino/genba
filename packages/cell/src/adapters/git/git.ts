@@ -2,10 +2,44 @@ import { rm } from 'node:fs/promises';
 import { baseRefOf } from '@repo/line/branch';
 import type { GitPort } from '../../ports/git.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
+import type { ScannedLine } from '@repo/line/secrets';
 import { addInfoExclude } from './exclude.ts';
 
 const GIT = 'git';
 const REMOTE = 'origin';
+const HUNK_START = /^@@ -\d+(?:,\d+)? \+(\d+)/;
+
+// Headers (`+++ b/...`) only sit between `diff --git` and the first hunk; inside a hunk a `+` line is content.
+const addedLinesOf = (patch: string): ScannedLine[] => {
+  const added: ScannedLine[] = [];
+  let path = '';
+  let inHunk = false;
+  let next = 0;
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      inHunk = false;
+      path = '';
+      continue;
+    }
+    const hunk = HUNK_START.exec(line);
+    if (hunk) {
+      inHunk = true;
+      next = Number(hunk[1]);
+      continue;
+    }
+    if (!inHunk) {
+      if (line.startsWith('+++ ')) {
+        const target = line.slice(4);
+        path = target === '/dev/null' ? '' : target.replace(/^b\//, '');
+      }
+      continue;
+    }
+    if (!line.startsWith('+')) continue;
+    if (path !== '') added.push({ path, line: next, text: line.slice(1) });
+    next += 1;
+  }
+  return added;
+};
 
 export const createGitAdapter = (process: ProcessPort): GitPort => {
   const git = async (args: string[], cwd: string): Promise<string> => {
@@ -75,6 +109,40 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
     diffSince: (cwd, sha) => git(['diff', sha, 'HEAD', '--'], cwd),
     commitCountSince: async (cwd, sha) =>
       Number((await git(['rev-list', '--count', `${sha}..HEAD`], cwd)).trim()),
+    commitsSince: async (cwd, sha) => {
+      const shas = (await git(['rev-list', '--reverse', `${sha}..HEAD`], cwd))
+        .split('\n')
+        .filter(Boolean);
+      const diffFlags = [
+        '--no-commit-id',
+        '-r',
+        '-m',
+        '--root',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--text',
+      ];
+      return Promise.all(
+        shas.map(async (commit) => {
+          const message = await git(['log', '-1', '--format=%B', commit], cwd);
+          const names = await git(
+            ['diff-tree', ...diffFlags, '--name-only', '-z', commit],
+            cwd,
+          );
+          const patch = await git(
+            ['diff-tree', ...diffFlags, '-p', '--unified=0', commit],
+            cwd,
+          );
+          return {
+            sha: commit,
+            message: message.trim(),
+            paths: [...new Set(lines(names))],
+            added: addedLinesOf(patch),
+          };
+        }),
+      );
+    },
     commitAll: async (cwd, message, { allowEmpty, amend } = {}) => {
       await git(['add', '--all'], cwd);
       const flags = [
