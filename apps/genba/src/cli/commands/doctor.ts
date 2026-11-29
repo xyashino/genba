@@ -11,6 +11,17 @@ import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { findDaemon } from '../daemon-link.ts';
 
+const SHORT_SHA = 7;
+const GENBA_ENTRY = 'apps/genba/src/bin.ts';
+// What the binary is compiled from. Commits elsewhere do not make it stale.
+const BINARY_SOURCES = [
+  'bun.lock',
+  ':(glob)apps/genba/src/**',
+  ':(glob)packages/*/src/**',
+  ':(exclude,glob)packages/nitpick/**',
+  ':(exclude,glob)**/__tests__/**',
+];
+
 type Level = 'ok' | 'warn' | 'fail';
 
 type Check = { level: Level; name: string; detail: string };
@@ -142,6 +153,37 @@ const herdrCheck = async (deps: CliDeps, root: string): Promise<Check> => {
   };
 };
 
+// Only genba's own repo can tell whether the binary lags behind it.
+const buildChecks = async (deps: CliDeps, root: string): Promise<Check[]> => {
+  const { buildCommit } = deps;
+  if (
+    buildCommit === null ||
+    !(await deps.fs.exists(join(root, GENBA_ENTRY)))
+  ) {
+    return [];
+  }
+  const { exitCode } = await deps.process.run(
+    'git',
+    ['diff', '--quiet', buildCommit, 'HEAD', '--', ...BINARY_SOURCES],
+    root,
+  );
+  const built = `built from ${buildCommit.slice(0, SHORT_SHA)}`;
+  const rebuild =
+    'run `bun run build` and `node scripts/install.mjs`, then restart the daemon';
+  return [
+    {
+      level: exitCode === 0 ? 'ok' : 'warn',
+      name: 'binary',
+      detail:
+        exitCode === 0
+          ? `${built}, matches the checkout`
+          : exitCode === 1
+            ? `${built}, sources differ from HEAD: ${rebuild}`
+            : `${built}, unknown in this checkout: ${rebuild}`,
+    },
+  ];
+};
+
 const checksOf = async (deps: CliDeps, root: string): Promise<Check[]> => {
   let manifest: RepoManifest;
   try {
@@ -191,7 +233,11 @@ export const runDoctor = async (
   deps: CliDeps,
   { json }: { json: boolean },
 ): Promise<number> => {
-  const checks = await checksOf(deps, await repoRootOf(deps));
+  const root = await repoRootOf(deps);
+  const checks = [
+    ...(await checksOf(deps, root)),
+    ...(await buildChecks(deps, root)),
+  ];
   const link = await findDaemon(deps);
   checks.push({
     level: link?.health.crashLoop ? 'fail' : 'ok',

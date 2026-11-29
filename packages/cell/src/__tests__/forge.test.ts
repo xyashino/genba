@@ -115,6 +115,24 @@ describe.each(FORGES)('$binary forge', (forge) => {
     },
   );
 
+  it('finishes a half-done update when publishing again', async () => {
+    const { fake, port, pr } = setup(forge);
+    const draft = await port.publishPr({ ...pr, draft: true });
+    const markReady = forge.binary === 'gh' ? 'pr ready' : 'mr update';
+    fake.update((state) => {
+      state.failing.push(markReady);
+    });
+    await expect(port.publishPr(pr)).rejects.toThrow(ForgeError);
+    fake.update((state) => {
+      state.failing = [];
+    });
+
+    const ready = await port.publishPr(pr);
+
+    expect(ready).toEqual(draft);
+    expect(fake.read().prs).toMatchObject([{ draft: false }]);
+  });
+
   it('opens one andon issue per order and updates it on repeat', async () => {
     const { fake, port, andon } = setup(forge);
     const first = await port.upsertAndonIssue(andon);
