@@ -1,4 +1,5 @@
 import { relative } from 'node:path';
+import type { WikiPageSummary } from '@repo/line/wiki';
 import type { SkillSummary } from '../domain/guidance.ts';
 import type { RoleDefinition } from '../domain/role.ts';
 import type { Workspace } from './context.ts';
@@ -11,6 +12,7 @@ export type StationInput = { name: string; content: string };
 export type Guidance = {
   rules: readonly string[];
   skills: readonly SkillSummary[];
+  wiki?: readonly WikiPageSummary[];
   /** instruction files the repo has, used when the role lists no rules */
   fallback: readonly string[];
 };
@@ -49,6 +51,27 @@ const skillsSection = (skills: readonly SkillSummary[]): string[] =>
         `Read a skill file when it applies to your task:\n\n${skills.map(skillLineOf).join('\n')}`,
       ];
 
+const wikiLineOf = ({
+  path,
+  title,
+  summary,
+  paths,
+}: WikiPageSummary): string => {
+  const scope = paths.length > 0 ? ` [${paths.join(', ')}]` : '';
+  if (title && summary) return `- \`${path}\` - ${title}: ${summary}${scope}`;
+  if (title) return `- \`${path}\` - ${title}${scope}`;
+  if (summary) return `- \`${path}\` - ${summary}${scope}`;
+  return `- \`${path}\`${scope}`;
+};
+
+const wikiSection = (wiki: readonly WikiPageSummary[]): string[] =>
+  wiki.length === 0
+    ? []
+    : [
+        '## Wiki',
+        `Repo knowledge wiki. Read relevant pages on demand and follow their context and evidence links:\n\n${wiki.map(wikiLineOf).join('\n')}`,
+      ];
+
 export const operatorCommandOf = (selfCommand: readonly string[]): string =>
   [...selfCommand.map(shellQuote), 'operator'].join(' ');
 
@@ -70,10 +93,11 @@ export const promptFooter = (
       : '';
     return `- \`${dir}/${spec.file}\`${headings}${format}`;
   });
-  const { rules, skills, fallback } = footer.guidance;
+  const { rules, skills, wiki = [], fallback } = footer.guidance;
   return [
     ...readSection('Rules', rules.length > 0 ? rules : fallback),
     ...skillsSection(skills),
+    ...wikiSection(wiki),
     ...(footer.inputs.length === 0
       ? []
       : [

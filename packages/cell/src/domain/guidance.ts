@@ -1,5 +1,7 @@
 import { join, relative } from 'node:path';
 import type { FsPort } from '@repo/host/ports/fs.port';
+import { parseWikiPage } from '@repo/line/wiki';
+import type { WikiPageSummary } from '@repo/line/wiki';
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
 const NAME_FIELD = /^name:\s*(.+)$/m;
@@ -96,3 +98,20 @@ export const skillIndexOf = async (
       return parseSkillSummary(path, await fs.readText(full));
     }),
   );
+
+export const wikiIndexOf = async (
+  fs: Pick<FsPort, 'filesAt' | 'readText'>,
+  root: string,
+  wikiDir: string,
+): Promise<WikiPageSummary[]> => {
+  const files = (await fs.filesAt(join(root, wikiDir))).filter((file) =>
+    file.endsWith('.md'),
+  );
+  const pages = await Promise.all(
+    files.map(async (file): Promise<WikiPageSummary> => {
+      const rel = relative(root, file).replaceAll('\\', '/');
+      return parseWikiPage(rel, await fs.readText(file));
+    }),
+  );
+  return pages.sort((a, b) => a.path.localeCompare(b.path));
+};

@@ -14,7 +14,9 @@ import {
   ApiError,
   ApiUnreachableError,
 } from '@repo/cell/ports/loopback-api.port';
+import { DREAM_LINE_TEMPLATE } from '../builtin/registry.ts';
 import { runDoctor } from './commands/doctor.ts';
+import { runDream } from './commands/dream.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
 import { runInit } from './commands/init.ts';
 import {
@@ -27,7 +29,7 @@ import {
 import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
 import { runTestPr } from './commands/test.ts';
 import { runWatchFull } from './commands/watch-full.ts';
-import { runOnce } from '../standalone/main.ts';
+import { runOnce, runOrderOnce } from '../standalone/main.ts';
 import type { CliDeps } from './context.ts';
 import { CliError } from './context.ts';
 
@@ -49,6 +51,8 @@ const USAGE = `usage: genba <command>
   watch [--json]               stream daemon events
   watch --full [--cell <name>] [--order <slug>]
                                Cell history in detail, then live
+  dream [--now] [--dry-run] [--json]
+                               consolidate merged runs into .genba/wiki/ and clean closed runs
   operator <verb>              used by agents inside a station`;
 
 const parse = (argv: readonly string[]) =>
@@ -60,6 +64,8 @@ const parse = (argv: readonly string[]) =>
       json: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
       once: { type: 'boolean', default: false },
+      now: { type: 'boolean', default: false },
+      'dry-run': { type: 'boolean', default: false },
       cell: { type: 'string' },
       order: { type: 'string' },
       all: { type: 'boolean', default: false },
@@ -147,6 +153,15 @@ const route = (
         ? runWatch(deps, { json })
         : null;
     }
+    case 'dream':
+      return runDream(
+        deps,
+        { now: values.now, dryRun: values['dry-run'], json },
+        (cliDeps, order) =>
+          runOrderOnce(cliDeps, order, {
+            fallbackLine: { name: 'dream', text: DREAM_LINE_TEMPLATE },
+          }),
+      );
     default:
       return null;
   }

@@ -6,7 +6,8 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
 import { onceIdOf, workspaceLabelOf } from '@repo/line/cells';
-import { DATA_DIR, WORKTREES_DIR } from '@repo/line/runtime-paths';
+import { DATA_DIR, WORKTREES_DIR, linePathOf } from '@repo/line/runtime-paths';
+import type { ParsedOrder } from '@repo/line/order';
 import { renderEntry, renderHeader } from '@repo/line/timeline';
 import { createLoopbackApi } from '@repo/cell/adapters/http/loopback-api';
 import { cellDepsOf } from '@repo/cell/deps';
@@ -25,16 +26,43 @@ const ID_BYTES = 4;
 const PROGRESS = / (attempt \d+|-> \w+)$/;
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
+type FallbackLine = { name: string; text: string };
+
 // Read once, so editing a line file cannot change a run midway.
-const readOnce = (deps: CliDeps, root: string) => {
+const readOnce = (deps: CliDeps, root: string, fallback?: FallbackLine) => {
   const read = new Map<string, string>();
+  const fallbackPath =
+    fallback === undefined ? undefined : join(root, linePathOf(fallback.name));
   return (path: string): string | undefined => {
     const full = join(root, path);
     if (!read.has(full)) {
       const text = deps.readTextIfPresent(full);
-      if (text !== undefined) read.set(full, text);
+      if (text !== undefined) {
+        read.set(full, text);
+      } else if (fallback !== undefined && full === fallbackPath) {
+        read.set(full, fallback.text);
+      }
     }
     return read.get(full);
+  };
+};
+
+const withLineFallback = (
+  baseFs: ReturnType<typeof cellDepsOf>['fs'],
+  root: string,
+  fallback?: FallbackLine,
+): ReturnType<typeof cellDepsOf>['fs'] => {
+  if (fallback === undefined) return baseFs;
+  const fallbackPath = join(root, linePathOf(fallback.name));
+  return {
+    ...baseFs,
+    exists: async (path) =>
+      (await baseFs.exists(path)) || path === fallbackPath,
+    readText: async (path) => {
+      if (await baseFs.exists(path)) return baseFs.readText(path);
+      if (path === fallbackPath) return fallback.text;
+      return baseFs.readText(path);
+    },
   };
 };
 
@@ -55,10 +83,13 @@ const singleOrder = async (deps: CliDeps, path: string) => {
   return order;
 };
 
-/** `genba run --once`: one order in this process, with its own temporary Cell. */
-export const runOnce = async (deps: CliDeps, path: string): Promise<number> => {
+/** Runs one parsed order in this process, with its own temporary Cell. */
+export const runOrderOnce = async (
+  deps: CliDeps,
+  order: ParsedOrder,
+  options?: { fallbackLine?: FallbackLine },
+): Promise<number> => {
   const root = realpathSync(await repoRootOf(deps));
-  const order = await singleOrder(deps, path);
   const manifest = await manifestOf(deps, root);
   const dataDir = join(root, DATA_DIR);
   await deps.git.excludeLocally(root, `${DATA_DIR}/`);
@@ -88,7 +119,7 @@ export const runOnce = async (deps: CliDeps, path: string): Promise<number> => {
     }
     const factory = createEmbeddedFactory({
       cellId,
-      readRepo: readOnce(deps, root),
+      readRepo: readOnce(deps, root, options?.fallbackLine),
       homes: {
         fs: deps.fs,
         workspaces,
@@ -118,24 +149,26 @@ export const runOnce = async (deps: CliDeps, path: string): Promise<number> => {
       printing = printing.then(print);
     }, POLL_MS);
     try {
-      await runCellLoop(
-        cellDepsOf({
-          cellId,
-          repoRoot: root,
-          api: untilSettled(
-            apiOf(factory.cellToken),
-            () => factory.order(order.slug)!.status,
-            () => stop.abort(),
-          ),
-          signal: stop.signal,
-          // No daemon watches this process; Ctrl+C stops the agent itself.
-          trackRunner: async () => undefined,
-          // Only problems: the timeline already shows the progress.
-          log: (line) => {
-            if (!PROGRESS.test(line)) deps.err(line);
-          },
-        }),
-      );
+      const cellDeps = cellDepsOf({
+        cellId,
+        repoRoot: root,
+        api: untilSettled(
+          apiOf(factory.cellToken),
+          () => factory.order(order.slug)!.status,
+          () => stop.abort(),
+        ),
+        signal: stop.signal,
+        // No daemon watches this process; Ctrl+C stops the agent itself.
+        trackRunner: async () => undefined,
+        // Only problems: the timeline already shows the progress.
+        log: (line) => {
+          if (!PROGRESS.test(line)) deps.err(line);
+        },
+      });
+      await runCellLoop({
+        ...cellDeps,
+        fs: withLineFallback(cellDeps.fs, root, options?.fallbackLine),
+      });
     } finally {
       clearInterval(timer);
       await printing;
@@ -171,3 +204,7 @@ export const runOnce = async (deps: CliDeps, path: string): Promise<number> => {
     await lock.remove(dataDir);
   }
 };
+
+/** `genba run --once`: one order in this process, with its own temporary Cell. */
+export const runOnce = async (deps: CliDeps, path: string): Promise<number> =>
+  runOrderOnce(deps, await singleOrder(deps, path));

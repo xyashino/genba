@@ -1,7 +1,8 @@
 import { forgeProviderSchema } from '@repo/contracts/enums';
 import { z } from 'zod';
-import { DEFAULT_GUIDANCE_DIRS } from './runtime-paths.ts';
+import { DEFAULT_GUIDANCE_DIRS, WIKI_DIR } from './runtime-paths.ts';
 
+const DEFAULT_DREAM_EVERY_MERGED = 5;
 const nonEmptyTrimmed = z.string().trim().min(1);
 
 // Agents read these inside their worktree, so the folder must be part of the repo.
@@ -21,8 +22,20 @@ export const repoManifestSchema = z.object({
   rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
   /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
   skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
+  /** folder holding the repo knowledge wiki pages */
+  wiki: repoDir(WIKI_DIR),
   /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
+  dream: z
+    .object({
+      everyMerged: z
+        .number()
+        .int()
+        .min(1)
+        .max(100)
+        .default(DEFAULT_DREAM_EVERY_MERGED),
+    })
+    .default({ everyMerged: DEFAULT_DREAM_EVERY_MERGED }),
   git: z
     .object({
       provider: forgeProviderSchema.default('github'),
