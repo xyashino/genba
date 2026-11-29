@@ -13,5 +13,6 @@ export default defineConfig({
   plugins: [textAssetPlugin],
   test: {
     environment: 'node',
+    globalSetup: '../../packages/host/src/__tests__/support/temp-root.ts',
   },
 });

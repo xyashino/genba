@@ -11,7 +11,12 @@ import { isSideStation } from '@repo/line/stations';
 import type { JobContext, Workspace } from './context.ts';
 import { readIfPresent, roleOf, stationDirOf } from './context.ts';
 import type { StationRun } from './station-operator.ts';
-import { ensureWorktree, removeWorktree, replacedBy } from './worktree.ts';
+import {
+  ensureWorktree,
+  recordReplaceable,
+  removeWorktree,
+  replacedBy,
+} from './worktree.ts';
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -42,6 +47,11 @@ const pushBranch = async (
     workspace.path,
     workspace.branch,
     await replacedBy(job, workspace.path),
+  );
+  await recordReplaceable(
+    job,
+    workspace.path,
+    await job.git.headSha(workspace.path),
   );
 };
 
@@ -139,7 +149,7 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
     if (
       (await job.git.commitCountSince(workspace.path, workspace.baseSha)) === 0
     ) {
-      await job.git.commitAll(workspace.path, message, true);
+      await job.git.commitAll(workspace.path, message, { allowEmpty: true });
     }
     await pushBranch(job, workspace);
     draftPrUrl = (

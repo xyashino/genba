@@ -75,9 +75,12 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
     diffSince: (cwd, sha) => git(['diff', sha, 'HEAD', '--'], cwd),
     commitCountSince: async (cwd, sha) =>
       Number((await git(['rev-list', '--count', `${sha}..HEAD`], cwd)).trim()),
-    commitAll: async (cwd, message, allowEmpty = false) => {
+    commitAll: async (cwd, message, { allowEmpty, amend } = {}) => {
       await git(['add', '--all'], cwd);
-      const flags = allowEmpty ? ['--allow-empty'] : [];
+      const flags = [
+        ...(allowEmpty || amend ? ['--allow-empty'] : []),
+        ...(amend ? ['--amend'] : []),
+      ];
       await git(['commit', '--no-verify', ...flags, '-m', message], cwd);
     },
     branchHead: async (repoRoot, branch) => {

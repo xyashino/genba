@@ -126,6 +126,19 @@ describe.each(FORGES)('$binary forge', (forge) => {
     expect(fake.read().issues[0]?.body).toContain('still red');
   });
 
+  it('reuses the andon issue when the forge dropped its label', async () => {
+    const { fake, port, andon } = setup(forge);
+    const first = await port.upsertAndonIssue(andon);
+    fake.update((state) => {
+      delete state.issues[0]!.label;
+    });
+
+    const again = await port.upsertAndonIssue(andon);
+
+    expect(again).toEqual(first);
+    expect(fake.read().issues).toHaveLength(1);
+  });
+
   it('keeps orders with similar slugs in separate issues', async () => {
     const { fake, port, andon } = setup(forge);
     await port.upsertAndonIssue({ ...andon, orderSlug: 'add-login-form' });

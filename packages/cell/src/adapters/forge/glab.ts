@@ -50,7 +50,7 @@ export const createGlabForge = (
     for (let page = 1; ; page += 1) {
       const stdout = await glab(
         [
-          ...['issue', 'list', '--label', ANDON_LABEL.name],
+          ...['issue', 'list'],
           ...['--output', 'json', '--page', String(page)],
           ...['--per-page', String(ISSUES_PER_PAGE)],
         ],

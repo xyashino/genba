@@ -10,7 +10,8 @@ import { FORGE_STATE_ENV } from './forge-state.ts';
 import type { FakeForgeState, FakeItem } from './forge-state.ts';
 
 const [CLI, ...args] = process.argv.slice(2) as ['gh' | 'glab', ...string[]];
-const command = args.slice(0, 2).join(' ');
+const words = args[0] === 'api' ? 1 : 2;
+const command = args.slice(0, words).join(' ');
 const statePath = process.env[FORGE_STATE_ENV]!;
 // Parallel Cells call the stub at once: one process owns the state file until it exits.
 const lockPath = `${statePath}.lock`;
@@ -29,12 +30,11 @@ const SPECS: Record<'gh' | 'glab', Record<string, string[]>> = {
   gh: {
     'pr list': ['--head=', '--state=', '--json=', '--limit='],
     'pr create': ['--base=', '--head=', '--title=', '--body=', '--draft'],
-    'pr edit': ['--base=', '--title=', '--body='],
+    api: ['--method=', '--hostname=', '--raw-field='],
     'pr ready': ['--undo'],
     'pr view': ['--json='],
     'issue list': ['--label=', '--state=', '--json=', '--limit='],
     'issue create': ['--label=', '--title=', '--body='],
-    'issue edit': ['--title=', '--body='],
     'label create': ['--color=', '--description='],
     'auth status': ['--hostname='],
   },
@@ -74,10 +74,15 @@ const allowed = SPECS[CLI][command] ?? fail(`unknown command ${command}`);
 const values: Record<string, string> = {};
 const switches = new Set<string>();
 const positional: string[] = [];
-for (let i = 2; i < args.length; i += 1) {
+const fields: Record<string, string> = {};
+for (let i = words; i < args.length; i += 1) {
   const arg = args[i]!;
   if (!arg.startsWith('--')) positional.push(arg);
-  else if (allowed.includes(`${arg}=`)) values[arg.slice(2)] = args[(i += 1)]!;
+  else if (arg === '--raw-field' && allowed.includes(`${arg}=`)) {
+    const [key, ...rest] = args[(i += 1)]!.split('=');
+    fields[key!] = rest.join('=');
+  } else if (allowed.includes(`${arg}=`))
+    values[arg.slice(2)] = args[(i += 1)]!;
   else if (allowed.includes(arg)) switches.add(arg.slice(2));
   else fail(`unknown flag ${arg}`);
 }
@@ -150,13 +155,23 @@ switch (command) {
       draft: switches.has('draft'),
     });
     break;
-  case 'pr edit':
-    change(byNumber(state.prs), {
-      baseBranch: values['base'],
-      title: values['title'],
-      body,
-    });
+  case 'api': {
+    const [, kind, number] =
+      /^repos\/\{owner\}\/\{repo\}\/(pulls|issues)\/(\d+)$/.exec(
+        positional[0] ?? '',
+      ) ?? fail('HTTP 404');
+    if (values['method'] !== 'PATCH') fail('HTTP 404');
+    const list = kind === 'pulls' ? state.prs : state.issues;
+    change(
+      list.find((item) => String(item.number) === number) ?? fail('HTTP 404'),
+      {
+        baseBranch: fields['base'],
+        title: fields['title'],
+        body: fields['body'],
+      },
+    );
     break;
+  }
   case 'pr ready':
     change(byNumber(state.prs), { draft: switches.has('undo') });
     break;
@@ -185,7 +200,11 @@ switch (command) {
     const start = (Number(values['page'] ?? 1) - 1) * size;
     print(
       state.issues
-        .filter((i) => i.label === values['label'] && i.state === 'open')
+        .filter(
+          (i) =>
+            i.state === 'open' &&
+            (values['label'] === undefined || i.label === values['label']),
+        )
         .slice(start, start + size)
         .map(issueView),
     );
@@ -199,7 +218,6 @@ switch (command) {
       body: body!,
     });
     break;
-  case 'issue edit':
   case 'issue update':
     change(byNumber(state.issues), { title: values['title'], body });
     break;

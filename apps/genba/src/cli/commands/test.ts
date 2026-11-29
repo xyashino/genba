@@ -32,7 +32,7 @@ export const runTestPr = async (
   await deps.git.excludeLocally(root, `${WORKTREES_DIR}/`);
   await deps.git.worktreeAdd(root, worktree, branch, manifest.git.baseBranch);
   try {
-    await deps.git.commitAll(worktree, TEST_PR_TITLE, true);
+    await deps.git.commitAll(worktree, TEST_PR_TITLE, { allowEmpty: true });
     await deps.git.push(worktree, branch);
     const pr = await deps.forgeOf(manifest).publishPr({
       cwd: worktree,

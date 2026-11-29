@@ -79,7 +79,7 @@ const resolveBaseBranch = async (job: JobContext): Promise<string> => {
 export const worktreePathOf = (repoRoot: string, slug: string): string =>
   join(repoRoot, WORKTREES_DIR, slug);
 
-/** The commit this worktree's history replaced, when it was restarted from scratch. */
+/** The commit the remote branch may be overwritten from: the last one genba pushed. */
 export const replacedBy = async (
   job: JobContext,
   path: string,
@@ -89,6 +89,13 @@ export const replacedBy = async (
     ? (await job.fs.readText(file)).trim()
     : undefined;
 };
+
+export const recordReplaceable = (
+  job: JobContext,
+  path: string,
+  sha: string,
+): Promise<void> =>
+  job.fs.writeText(join(path, CELL_DIR, REPLACES_FILE), `${sha}\n`);
 
 export const removeWorktree = async (
   job: JobContext,
@@ -135,9 +142,7 @@ export const ensureWorktree = async (
   }
   await git.excludeLocally(path, `${CELL_DIR}/`);
   if (needsRoot) await fs.writeText(rootMarker, 'done\n');
-  if (replaced !== null) {
-    await fs.writeText(join(path, CELL_DIR, REPLACES_FILE), `${replaced}\n`);
-  }
+  if (replaced !== null) await recordReplaceable(job, path, replaced);
   const baseSha = await git.mergeBase(
     path,
     await git.baseRef(path, baseBranch),

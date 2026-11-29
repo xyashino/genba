@@ -291,6 +291,28 @@ describe('standalone genba on a fresh non-Bun repo', () => {
   );
 
   it(
+    'delivers one reworded commit when a retry changes only the message',
+    async () => {
+      genba('import', addOrder('reword', 'REWORD_COMMIT'));
+      expect((await settled('reword')).order.status).toBe('blocked');
+      const [incident] = JSON.parse(genba('incident', '--json'));
+
+      writeFileSync(`${agentFixed}.reword`, '');
+      genba(
+        ...['incident', 'resolve', incident.id],
+        ...['restart_from_step', '--step', 'build'],
+      );
+      const { order } = await settled('reword');
+
+      expect(order.status).toBe('delivered');
+      expect(
+        git(origin, 'log', '--format=%s', 'main..genba/reword').split('\n'),
+      ).toEqual(['feat(app): add a reworded greeting']);
+    },
+    SETTLE_MS,
+  );
+
+  it(
     'kills the runner of a crashed cell before another cell takes the job',
     async () => {
       genba('import', addOrder('crash-recovery', 'HANG_ONCE'));

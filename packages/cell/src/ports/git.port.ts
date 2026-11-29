@@ -33,7 +33,11 @@ export type GitPort = {
   addedPaths(cwd: string, sinceSha: string, dir: string): Promise<string[]>;
   diffSince(cwd: string, sha: string): Promise<string>;
   commitCountSince(cwd: string, sha: string): Promise<number>;
-  commitAll(cwd: string, message: string, allowEmpty?: boolean): Promise<void>;
+  commitAll(
+    cwd: string,
+    message: string,
+    options?: { allowEmpty?: boolean; amend?: boolean },
+  ): Promise<void>;
   /** commit of a local branch, or null when there is none */
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
   worktreeAttach(repoRoot: string, path: string, branch: string): Promise<void>;

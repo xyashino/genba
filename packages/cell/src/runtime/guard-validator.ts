@@ -37,6 +37,7 @@ export const guardViolations = async (
     role,
     {
       changedPaths: await job.git.changedPaths(workspace.path, startSha),
+      orderPaths: await job.git.changedPaths(workspace.path, workspace.baseSha),
       outputs: await readOutputs(job, target),
     },
     target.permission,

@@ -30,6 +30,23 @@ export const createGhForge = (
 ): ForgePort => {
   const gh = (args: readonly string[], cwd: string): Promise<string> =>
     runForgeCli(process, GH, args, cwd);
+  // `gh pr edit` and `gh issue edit` of older releases query Projects (classic) and fail.
+  const patch = (
+    cwd: string,
+    resource: string,
+    fields: Record<string, string>,
+  ): Promise<string> =>
+    gh(
+      [
+        ...['api', `repos/{owner}/{repo}/${resource}`, '--method', 'PATCH'],
+        ...(host ? ['--hostname', host] : []),
+        ...Object.entries(fields).flatMap(([key, value]) => [
+          '--raw-field',
+          `${key}=${value}`,
+        ]),
+      ],
+      cwd,
+    );
   // `pr view <branch>` would also match a merged or closed PR, so only open ones are listed.
   const openPrOf = async ({ cwd, branch }: PublishPrSpec) => {
     const stdout = await gh(
@@ -57,13 +74,7 @@ export const createGhForge = (
         return createdRefOf(stdout, PR_URL, 'gh pr create');
       }
       const id = String(open.number);
-      await gh(
-        [
-          ...['pr', 'edit', id, '--base', baseBranch],
-          ...['--title', title, '--body', body],
-        ],
-        cwd,
-      );
+      await patch(cwd, `pulls/${id}`, { base: baseBranch, title, body });
       if (open.isDraft !== draft) {
         await gh(['pr', 'ready', id, ...(draft ? ['--undo'] : [])], cwd);
       }
@@ -72,7 +83,7 @@ export const createGhForge = (
     upsertAndonIssue: async ({ cwd, orderSlug, title, body }) => {
       const stdout = await gh(
         [
-          ...['issue', 'list', '--label', ANDON_LABEL.name, '--state', 'open'],
+          ...['issue', 'list', '--state', 'open'],
           ...['--json', 'number,url,body', '--limit', ISSUE_SCAN_LIMIT],
         ],
         cwd,
@@ -85,13 +96,10 @@ export const createGhForge = (
       ).find((issue) => issue.body.includes(marker));
       const fullBody = andonBodyOf(orderSlug, body);
       if (existing !== undefined) {
-        await gh(
-          [
-            ...['issue', 'edit', String(existing.number)],
-            ...['--title', title, '--body', fullBody],
-          ],
-          cwd,
-        );
+        await patch(cwd, `issues/${existing.number}`, {
+          title,
+          body: fullBody,
+        });
         return { url: existing.url, number: existing.number };
       }
       // Fails when the label exists; any other cause resurfaces from `issue create`.

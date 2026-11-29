@@ -101,14 +101,14 @@ guards:
 ```
 
 - **Rules and skills**: a `rules` entry accepts `"*"` (every file under `<config.rules>`), a glob (`coding/**`), or an exact folder/file `<entry>` / `<entry>.md`. A `skills` entry accepts `"*"` (every `<config.skills>/*/SKILL.md`) or an exact `<name>`. Folders default to `.agents/rules` and `.agents/skills` and must stay inside the repo. Exact entries missing from the worktree are an environment error; globs (`*`) match zero or more files without failing. Rules are listed as mandatory files to read; skills are rendered as a lightweight `name: description` index from `SKILL.md` frontmatter. No resolved rules: the prompt falls back to instruction files present (`AGENTS.md`, `CLAUDE.md`, ...). Reading is not enforced; quality gates enforce checks.
-- **Guards**: both optional. `forbidPaths` globs match changed files git reports, so not `.git/` or ignored files.
+- **Guards**: both optional. `requireDiff` counts every change of the order since its base, so a retry with nothing left to edit can still report. `forbidPaths` globs match changed files git reports, so not `.git/` or ignored files.
 - **Live gatekeeping**: failed output/guard checks return non-zero to `genba operator done` so the live agent fixes them in-session.
 - **Runner quirks stay in adapters**: CLI-specific rules live in `adapters/runners/*.ts`, never in `ROLE.md`. Each adapter maps its CLI to one common API (`buildCommand`, `buildHeadlessCommand`, `parseOutput`).
 - **Repo memory**: optional `.genba/lessons/<role>.md` injects recurring repo-specific fixes into context.
 
 ## Orders, Retries, Incidents
 
-- Checkpoint: each passed write station becomes a commit; push only at delivery or escalation.
+- Checkpoint: each passed write station owns one commit, and its retries amend it (a new `commit.txt` alone rewords it). Commits genba did not make last are never amended. Push only at delivery or escalation; genba overwrites the remote branch only while it still holds what genba pushed.
 - Failed station goes back to `onFail.retry` until its `onFail.max` attempts are used; without `onFail`, operator gets 2 attempts, inspection 1. Retries keep the same model.
 - Retries exhausted: one Mechanic run per order, then supervisor. `blocked` and environment errors go straight to supervisor.
 - Resolutions: `retry_step` (one more attempt), `restart_from_step`, `restart_from_scratch` (new branch from base), `escalate`, `cancel`.
