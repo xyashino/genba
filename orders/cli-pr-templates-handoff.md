@@ -2,7 +2,6 @@
 title: Add repo PR templates and a better blocked-work handoff
 line: feature
 priority: medium
-depends_on: cli-pr-description
 ---
 
 ## Objective
@@ -28,11 +27,11 @@ Draft PR/MR and `genba:andon` issue show:
 - Missing file: built-in default, so existing repos keep working
   - exception to "no built-in fallback" for lines and roles: document it
 - Read from repo root, like lines and roles
-- Placeholders for each section from the parent order; list them in docs
+- Placeholders for each section of "Delivered PR/MR Body" in `docs/lines-and-roles.md`; list them in docs
 - `genba doctor` fails on unknown or malformed placeholders, naming each
 - Empty value leaves no empty heading
 
-## Keep from parent order
+## Keep current publishing behaviour
 
 - Markers: genba adds them even when the template has none
 - Human edits kept
