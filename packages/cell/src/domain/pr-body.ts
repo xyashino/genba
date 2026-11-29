@@ -1,5 +1,14 @@
+import type { IncidentReason } from '@repo/contracts/enums';
+
 const FALLBACK_TYPE = 'chore(genba)';
 const NONE = '_none_';
+const REASON_TEXT: Record<IncidentReason, string> = {
+  step_retries_exhausted: 'the station failed on every allowed attempt',
+  operator_blocked: 'the agent reported that it is blocked',
+  env_error: 'the environment could not run the station',
+  quota_exhausted: 'the agent quota is used up',
+  stale_base: 'the base branch is out of date',
+};
 
 export type PrProof = {
   slug: string;
@@ -12,7 +21,9 @@ export type PrProof = {
 
 export type EscalationFacts = {
   slug: string;
-  reason: string;
+  title: string;
+  objective: string;
+  reason: IncidentReason | null;
   stationId: string | null;
   summary: string;
   diagnosis: string | null;
@@ -47,12 +58,15 @@ export const renderPrBody = (proof: PrProof): string =>
     ].join('\n'),
   ].join('\n\n');
 
-export const renderEscalationBody = (facts: EscalationFacts): string =>
-  [
+export const renderEscalationBody = (facts: EscalationFacts): string => {
+  const diagnosis = facts.diagnosis?.trim();
+  return [
     `## genba stopped on order \`${facts.slug}\``,
-    `- Reason: \`${facts.reason}\`\n- Station: \`${facts.stationId ?? 'unknown'}\``,
+    `- Reason: ${facts.reason === null ? 'unknown' : `${REASON_TEXT[facts.reason]} (\`${facts.reason}\`)`}\n- Station: \`${facts.stationId ?? 'unknown'}\``,
+    '## Work Order',
+    facts.objective.trim() || facts.title,
     '## Failure',
     facts.summary.trim() || NONE,
-    '## Diagnosis',
-    facts.diagnosis?.trim() || NONE,
+    ...(diagnosis ? ['## Diagnosis', diagnosis] : []),
   ].join('\n\n');
+};

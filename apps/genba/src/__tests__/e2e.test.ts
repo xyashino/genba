@@ -254,7 +254,9 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(draft).toMatchObject({ draft: true, baseBranch: 'main' });
       const [issue] = forge().issues;
       expect(issue).toMatchObject({ label: 'genba:andon' });
+      expect(issue!.body).toContain('## Work Order\n\nFORCE_FAILURE');
       expect(issue!.body).toContain('broken.txt breaks make test');
+      expect(issue!.body).not.toContain('## Diagnosis\n\n_none_');
       expect(issue!.body).toContain(draft!.url);
       const [incident] = JSON.parse(genba('incident', '--json'));
       expect(incident).toMatchObject({

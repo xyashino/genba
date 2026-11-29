@@ -44,3 +44,5 @@ This is the order's committed change since its base.
 ## Finish
 
 Write `audit.md` with the verdict and each finding with its file and line. Then run `{{operatorCommand}} verdict pass`, or `{{operatorCommand}} verdict fail` to send `audit.md` back to the builder.
+
+`audit.md` may be published as an issue, and its reader has only that text. For each finding, say what is wrong, quote the offending text and say what must change. Never point to files under `.cell/`, and leave out instructions about operator commands.

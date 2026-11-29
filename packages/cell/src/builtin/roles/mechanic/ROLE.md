@@ -34,3 +34,5 @@ You triage one failed order. You do not edit repository files.
 ## Finish
 
 Write `diagnosis.md` with the cause and the action, then run `{{operatorCommand}} incident <resolution>` exactly once. Add `--step <station>` to restart from another station.
+
+`diagnosis.md` may be published as an issue, and its reader has only that text. Never point to files under `.cell/`, and leave out instructions about operator commands.

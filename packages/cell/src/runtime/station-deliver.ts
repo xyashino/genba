@@ -121,7 +121,9 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
   const warnings: string[] = [];
   const body = renderEscalationBody({
     slug: order.slug,
-    reason: incident?.reason ?? 'unknown',
+    title: order.title,
+    objective: order.body,
+    reason: incident?.reason ?? null,
     stationId: incident?.stationId ?? null,
     summary: incident?.summary ?? '',
     diagnosis: incident?.diagnosis ?? null,

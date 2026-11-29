@@ -402,11 +402,7 @@ export const runOperatorStation = async (
     inputs: await roleInputsOf(job, workspace, agent.profile),
     stationInputs: await stationInputsOf(job, workspace, station),
     verbs: isJudge
-      ? [
-          'verdict pass',
-          'verdict fail --feedback "<what to fix>"',
-          'block "<reason>"',
-        ]
+      ? ['verdict pass', 'verdict fail', 'block "<reason>"']
       : ['done', 'block "<reason>"'],
     accept: buildAccept(isJudge),
   });
