@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { Evidence } from '@repo/contracts/orders.contract';
 import type { JobOutcome } from '@repo/contracts/jobs.contract';
+import { blocksBody } from '../domain/description.ts';
 import type { Section } from '../domain/description.ts';
 import { outgoingFindings } from '../domain/outgoing.ts';
 import type { OutgoingText } from '../domain/outgoing.ts';
@@ -9,16 +10,28 @@ import {
   deliverySections,
   escalationSections,
   prTitleOf,
+  scrubLocalPaths,
 } from '../domain/pr-body.ts';
-import type { AuditRun, DecisionEntry, StationRow } from '../domain/pr-body.ts';
+import type {
+  AuditRun,
+  CompletedStation,
+  DecisionEntry,
+  StationRow,
+} from '../domain/pr-body.ts';
+import {
+  DEFAULT_PR_TEMPLATE,
+  templateProblemsOf,
+} from '../domain/pr-template.ts';
 import type { ForgeResult } from '../ports/forge.port.ts';
+import type { CommitRecord } from '../ports/git.port.ts';
 import { operatorOf } from '@repo/line/line';
-import { DECISIONS_DIR } from '@repo/line/runtime-paths';
+import { isOnceCellId } from '@repo/line/cells';
+import { DECISIONS_DIR, PR_TEMPLATE_PATH } from '@repo/line/runtime-paths';
 import { describeFindings } from '@repo/line/secrets';
 import { isSideStation } from '@repo/line/stations';
 import type { JobContext, Workspace } from './context.ts';
 import { readIfPresent, roleOf, stationDirOf } from './context.ts';
-import { JUDGE_PROFILE } from './station-operator.ts';
+import { CHECKPOINT_FILE, JUDGE_PROFILE } from './station-operator.ts';
 import type { StationRun } from './station-operator.ts';
 import {
   ensureWorktree,
@@ -49,6 +62,11 @@ const sourceOf = async (
   const path = join(stationDirOf(workspace, stationId), file);
   return (await readIfPresent(job.fs, path)) ?? '';
 };
+
+// Read from the repo root, never the order worktree, like lines and roles.
+const templateOf = async (job: JobContext): Promise<string> =>
+  (await readIfPresent(job.fs, join(job.repoRoot, PR_TEMPLATE_PATH))) ??
+  DEFAULT_PR_TEMPLATE;
 
 const changesOf = (commitText: string): string =>
   commitText.trim().split('\n').slice(1).join('\n').trim();
@@ -108,6 +126,33 @@ const stationRowsOf = (job: JobContext): StationRow[] =>
       attemptsUsed,
     }));
 
+// A station's checkpoint commit is the one its checkpoint file names; a station without one has no change.
+const completedOf = async (
+  job: JobContext,
+  workspace: Workspace,
+  stationIds: readonly string[],
+  commits: readonly CommitRecord[],
+): Promise<CompletedStation[]> =>
+  Promise.all(
+    stationIds.map(async (stationId): Promise<CompletedStation> => {
+      const sha = (
+        await readIfPresent(
+          job.fs,
+          join(stationDirOf(workspace, stationId), CHECKPOINT_FILE),
+        )
+      )?.trim();
+      const commit = commits.find((entry) => entry.sha === sha);
+      if (commit === undefined)
+        return { stationId, subject: null, changes: '' };
+      const [subject = '', ...rest] = commit.message.trim().split('\n');
+      return {
+        stationId,
+        subject: subject.trim() || null,
+        changes: rest.join('\n').trim(),
+      };
+    }),
+  );
+
 const pushBranch = async (
   job: JobContext,
   workspace: Workspace,
@@ -151,24 +196,41 @@ export const runDeliverStation = async (
       };
     }
   }
+  const template = await templateOf(job);
+  const problems = templateProblemsOf(template);
+  if (problems.length > 0) {
+    return {
+      outcome: {
+        kind: 'env_error',
+        detail: `PR template ${PR_TEMPLATE_PATH} is invalid, nothing pushed: ${problems.join('; ')}`,
+      },
+    };
+  }
   const commitText = await sourceOf(job, workspace, job.line.deliver.commit);
   const title = prTitleOf(commitText, order.title);
   const evidence = steps.flatMap((step) => step.evidence ?? []);
-  const sections = deliverySections({
-    title: order.title,
-    objective: order.body,
-    changes: changesOf(commitText),
-    decisions: await decisionsOf(job, workspace),
-    report: await sourceOf(job, workspace, job.line.deliver.report),
-    checks: evidence
-      .filter((entry) => entry.kind === 'check')
-      .map(({ name, commit }) => ({ command: name, commit })),
-    audit: await auditOf(job, workspace, evidence),
-    stations: stationRowsOf(job),
-  });
+  const report = await sourceOf(job, workspace, job.line.deliver.report);
+  const body = deliverySections(
+    {
+      title: order.title,
+      objective: order.body,
+      changes: changesOf(commitText),
+      decisions: await decisionsOf(job, workspace),
+      report,
+      checks: evidence
+        .filter((entry) => entry.kind === 'check')
+        .map(({ name, commit }) => ({ command: name, commit })),
+      audit: await auditOf(job, workspace, evidence),
+      stations: stationRowsOf(job),
+    },
+    template,
+  );
   const texts: OutgoingText[] = [
     { location: 'PR title', text: title },
-    { location: 'PR body', text: textsOf(sections) },
+    { location: 'PR body', text: body.full },
+    // The raw template and report are scanned too: a secret in text the template drops never reaches the body.
+    { location: 'PR template', text: template },
+    { location: 'Builder report', text: report },
   ];
   const findings = outgoingFindings(
     await job.git.commitsSince(workspace.path, workspace.baseSha),
@@ -191,7 +253,7 @@ export const runDeliverStation = async (
       branch: workspace.branch,
       baseBranch: workspace.baseBranch,
       title,
-      body: sections,
+      body,
       draft: false,
     });
   }
@@ -214,22 +276,34 @@ export const runDeliverStation = async (
  * A secret in anything outgoing stops the push, the PR and the issue.
  */
 export const runEscalation = async (job: JobContext): Promise<StationRun> => {
-  const { order, incident } = job.assignment;
+  const { order, incident, steps } = job.assignment;
   const forge = job.forgeOf(job.manifest);
   const warnings: string[] = [];
+  const scrub = (text: string): string => scrubLocalPaths(text, job.repoRoot);
+  // Named from the assignment, so a broken worktree still lists the finished stations.
+  const passed = steps
+    .filter(
+      (step) => step.status === 'passed' && !isSideStation(step.stationId),
+    )
+    .map((step) => step.stationId);
   const facts = {
     slug: order.slug,
     title: order.title,
-    objective: order.body,
+    objective: scrub(order.body),
     reason: incident?.reason ?? null,
     stationId: incident?.stationId ?? null,
-    summary: incident?.summary ?? '',
-    diagnosis: incident?.diagnosis ?? null,
-    draftPrUrl: null,
+    summary: scrub(incident?.summary ?? ''),
+    diagnosis: incident?.diagnosis ? scrub(incident.diagnosis) : null,
+    incidentId: incident?.id ?? null,
+    resumable: !isOnceCellId(job.cellId),
   };
+  let completed: CompletedStation[] = passed.map((stationId) => ({
+    stationId,
+    subject: null,
+    changes: '',
+  }));
   const title = `chore(genba): WIP ${order.title}`;
   const issueTitle = `${ANDON_TITLE_PREFIX} ${order.title}`;
-  const body = escalationSections(facts);
   const stop = (warning: string): StationRun => ({
     outcome: {
       kind: 'escalated',
@@ -251,20 +325,34 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
     ) {
       await job.git.commitAll(workspace.path, message, { allowEmpty: true });
     }
-    const findings = outgoingFindings(
-      await job.git.commitsSince(workspace.path, workspace.baseSha),
-      [
-        { location: 'PR title', text: title },
-        { location: 'PR body', text: textsOf(body) },
-        { location: 'issue title', text: issueTitle },
-        { location: 'issue body', text: textsOf(body) },
-        // A secret in the report stops the whole order from publishing, WIP included.
-        {
-          location: 'Builder report',
-          text: await sourceOf(job, workspace, job.line.deliver.report),
-        },
-      ],
+    const commits = await job.git.commitsSince(
+      workspace.path,
+      workspace.baseSha,
     );
+    completed = (await completedOf(job, workspace, passed, commits)).map(
+      (station) => ({
+        stationId: station.stationId,
+        subject: station.subject === null ? null : scrub(station.subject),
+        changes: scrub(station.changes),
+      }),
+    );
+    const sections = escalationSections({ ...facts, completed, draftPrUrl });
+    const findings = outgoingFindings(commits, [
+      { location: 'PR title', text: title },
+      { location: 'PR body', text: textsOf(sections) },
+      { location: 'issue title', text: issueTitle },
+      { location: 'issue body', text: textsOf(sections) },
+      // Scrubbed text hides a token inside a replaced path, so the raw goal and incident text are read too.
+      { location: 'order goal', text: order.body },
+      { location: 'failure', text: incident?.summary ?? '' },
+      { location: 'diagnosis', text: incident?.diagnosis ?? '' },
+      // A secret in the report or the template stops the whole order from publishing, WIP included.
+      {
+        location: 'Builder report',
+        text: await sourceOf(job, workspace, job.line.deliver.report),
+      },
+      { location: 'PR template', text: await templateOf(job) },
+    ]);
     if (findings.length > 0) {
       return stop(
         `secret found, nothing pushed or published: ${describeFindings(findings)}`,
@@ -276,7 +364,7 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
       branch: workspace.branch,
       baseBranch: workspace.baseBranch,
       title,
-      body,
+      body: blocksBody(sections),
       draft: true,
     });
     draftPrUrl = draft.url;
@@ -290,7 +378,7 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
       cwd: job.repoRoot,
       orderSlug: order.slug,
       title: issueTitle,
-      body: escalationSections({ ...facts, draftPrUrl }),
+      body: escalationSections({ ...facts, completed, draftPrUrl }),
     });
     issueUrl = issue.url;
     warnings.push(...issue.warnings);

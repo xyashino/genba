@@ -8,6 +8,7 @@ import {
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { selfCommand } from '@repo/host/process/self';
 import { createProcessAdapter } from '@repo/host/process/spawn';
+import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import { EXIT } from '../domain/exit-codes.ts';
 import { PORT_ENV, portOf } from '@repo/line/runtime-paths';
 import {
@@ -48,6 +49,7 @@ const USAGE = `usage: genba <command>
   order cancel <slug>          cancel an order
   incident [--all] [--json]    list open incidents
   incident resolve <id> <resolution> [--step <station>] [--diagnosis <text>]
+                               resolution: ${INCIDENT_RESOLUTIONS.join('|')}
   watch [--json]               stream daemon events
   watch --full [--cell <name>] [--order <slug>]
                                Cell history in detail, then live

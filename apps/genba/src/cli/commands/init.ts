@@ -1,6 +1,7 @@
 import { basename, join } from 'node:path';
 import { templateAssets } from '../../builtin/assets.ts';
 import { detectForgeRemote } from '@repo/cell/probes';
+import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { DETECTION_FILES, detectProject } from '../../domain/detect-project.ts';
 import { parseRepoManifest } from '@repo/line/manifest';
 import {
@@ -8,6 +9,7 @@ import {
   DEFAULT_GUIDANCE_DIRS,
   LINES_DIR,
   MANIFEST_PATH,
+  PR_TEMPLATE_PATH,
   ROLES_DIR,
   WORKTREES_DIR,
 } from '@repo/line/runtime-paths';
@@ -87,11 +89,16 @@ export const runInit = async (
   };
   parseRepoManifest(manifest);
   await deps.fs.writeText(configPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const asset of templateAssets({
-    project,
-    runner: runner ?? 'claude',
-    hasOrigin: url !== null,
-  })) {
+  const templatePath = join(root, PR_TEMPLATE_PATH);
+  const templateKept = !force && (await deps.fs.exists(templatePath));
+  for (const asset of [
+    ...templateAssets({
+      project,
+      runner: runner ?? 'claude',
+      hasOrigin: url !== null,
+    }),
+    { path: PR_TEMPLATE_PATH, text: DEFAULT_PR_TEMPLATE },
+  ]) {
     const path = join(root, asset.path);
     if (force || !(await deps.fs.exists(path))) {
       await deps.fs.writeText(path, asset.text);
@@ -103,6 +110,7 @@ export const runInit = async (
     [
       `wrote ${MANIFEST_PATH}`,
       `  assets:  ${LINES_DIR} (roles use built-ins; override in ${ROLES_DIR})`,
+      `  pr body: ${PR_TEMPLATE_PATH} (${templateKept ? 'kept' : 'written'})`,
       `  stack:   ${project.stack.join(', ') || 'unknown'}`,
       `  setup:   ${project.setup.join(' && ') || 'none'}`,
       `  verify:  ${project.verify.join(' && ') || 'none'}`,

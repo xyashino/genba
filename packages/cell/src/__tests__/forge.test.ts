@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
+import { blocksBody } from '../domain/description.ts';
 import { deliverySections, escalationSections } from '../domain/pr-body.ts';
-import type { DeliveryFacts } from '../domain/pr-body.ts';
+import type { DeliveryFacts, EscalationFacts } from '../domain/pr-body.ts';
 import { detectForgeRemote } from '../adapters/forge/detect.ts';
 import { createGhForge } from '../adapters/forge/gh.ts';
 import { createGlabForge } from '../adapters/forge/glab.ts';
@@ -31,7 +33,9 @@ const setup = (forge: (typeof FORGES)[number]) => {
     branch: 'genba/add-login',
     baseBranch: 'main',
     title: 'feat(auth): add login',
-    body: [{ heading: 'Summary', text: 'Adds login. $HOME `ticks` "quotes"' }],
+    body: blocksBody([
+      { heading: 'Summary', text: 'Adds login. $HOME `ticks` "quotes"' },
+    ]),
     draft: false,
   };
   const andon = {
@@ -43,18 +47,44 @@ const setup = (forge: (typeof FORGES)[number]) => {
   return { fake, port, pr, andon };
 };
 
-const delivery = (overrides: Partial<DeliveryFacts> = {}) =>
-  deliverySections({
-    title: 'feat(auth): add login',
-    objective: 'Let people log in.',
-    changes: '- Adds the login form',
-    decisions: [],
-    report: 'Built the form.',
-    checks: [],
-    audit: null,
-    stations: [],
-    ...overrides,
-  });
+const delivery = (overrides: Partial<DeliveryFacts> = {}, template?: string) =>
+  deliverySections(
+    {
+      title: 'feat(auth): add login',
+      objective: 'Let people log in.',
+      changes: '- Adds the login form',
+      decisions: [],
+      report: 'Built the form.',
+      checks: [],
+      audit: null,
+      stations: [],
+      ...overrides,
+    },
+    template,
+  );
+
+const handoffOf = (
+  overrides: Partial<EscalationFacts> = {},
+): EscalationFacts => ({
+  slug: 'add-login',
+  title: 'Add login',
+  objective: 'Let people log in.',
+  reason: 'step_retries_exhausted',
+  stationId: 'quality-gate',
+  summary: 'quality gate failed',
+  diagnosis: 'broken.txt breaks make test',
+  incidentId: 'inc-7',
+  resumable: true,
+  completed: [
+    {
+      stationId: 'build',
+      subject: 'feat(auth): add login form',
+      changes: '- Adds the login form',
+    },
+  ],
+  draftPrUrl: null,
+  ...overrides,
+});
 
 const headingsOf = (body: string): string[] =>
   body.split('\n').filter((line) => /^## /.test(line));
@@ -455,7 +485,7 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
       await port.publishPr({
         ...pr,
-        body: [{ heading: 'Summary', text: 'New' }],
+        body: blocksBody([{ heading: 'Summary', text: 'New' }]),
       });
 
       const body = fake.read().prs[0]!.body;
@@ -477,7 +507,7 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
         const ref = await port.publishPr({
           ...pr,
-          body: [{ heading: '', text: 'fresh' }],
+          body: blocksBody([{ heading: '', text: 'fresh' }]),
         });
 
         expect(fake.read().prs[0]!.body).toBe(description);
@@ -686,16 +716,7 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
       await port.upsertAndonIssue({
         ...andon,
-        body: escalationSections({
-          slug: 'add-login',
-          title: 'Add login',
-          objective: 'Let people log in.',
-          reason: 'step_retries_exhausted',
-          stationId: 'quality-gate',
-          summary: 'f'.repeat(140_000),
-          diagnosis: null,
-          draftPrUrl: null,
-        }),
+        body: escalationSections(handoffOf({ summary: 'f'.repeat(140_000) })),
       });
 
       const body = fake.read().issues[0]!.body;
@@ -703,6 +724,8 @@ describe.each(FORGES)('$binary forge', (forge) => {
         forge.binary === 'gh' ? 65_536 : 131_000,
       );
       expect(body).toContain('## Failure');
+      expect(body).toContain('## Resume');
+      expect(body).toContain('genba incident resolve inc-7 <resolution>');
       expect(body).toContain('<!-- genba:andon:add-login -->');
     });
 
@@ -723,7 +746,7 @@ describe.each(FORGES)('$binary forge', (forge) => {
 
         const ref = await port.publishPr({
           ...pr,
-          body: [{ heading: 'Summary', text: 'New' }],
+          body: blocksBody([{ heading: 'Summary', text: 'New' }]),
         });
 
         expect(fake.read().prs[0]!.body).toBe(description);
@@ -760,7 +783,9 @@ describe.each(FORGES)('$binary forge', (forge) => {
       const error = await port
         .publishPr({
           ...pr,
-          body: [{ heading: 'Report', text: `token ${FAKE_GITHUB_TOKEN}` }],
+          body: blocksBody([
+            { heading: 'Report', text: `token ${FAKE_GITHUB_TOKEN}` },
+          ]),
         })
         .catch((caught: unknown) => caught);
 
@@ -786,6 +811,180 @@ describe.each(FORGES)('$binary forge', (forge) => {
   });
 });
 
+describe.each(FORGES)('$binary blocked handoff', (forge) => {
+  it('shows the goal, finished stations, failure, diagnosis and incident in the draft and the issue', async () => {
+    const { fake, port, pr, andon } = setup(forge);
+    const sections = escalationSections(handoffOf());
+
+    await port.publishPr({ ...pr, draft: true, body: blocksBody(sections) });
+    await port.upsertAndonIssue({ ...andon, body: sections });
+
+    const { prs, issues } = fake.read();
+    for (const body of [prs[0]!.body, issues[0]!.body]) {
+      expect(body).toContain('## Work Order\n\nLet people log in.');
+      expect(body).toContain('- `build`: feat(auth): add login form');
+      expect(body).toContain('  - Adds the login form');
+      expect(body).toContain('## Failure\n\nquality gate failed');
+      expect(body).toContain('## Diagnosis\n\nbroken.txt breaks make test');
+      expect(body).toContain('- Incident: `inc-7`');
+    }
+  });
+
+  it('gives the exact resume command and every valid resolution', async () => {
+    const { fake, port, andon } = setup(forge);
+
+    await port.upsertAndonIssue({
+      ...andon,
+      body: escalationSections(handoffOf()),
+    });
+
+    const body = fake.read().issues[0]!.body;
+    expect(body).toContain(
+      '`genba incident resolve inc-7 <resolution> --step quality-gate`',
+    );
+    for (const resolution of INCIDENT_RESOLUTIONS) {
+      expect(body).toContain(`\`${resolution}\``);
+    }
+  });
+
+  it('links the draft PR from the issue', async () => {
+    const { fake, port, pr, andon } = setup(forge);
+    const draft = await port.publishPr({ ...pr, draft: true });
+
+    await port.upsertAndonIssue({
+      ...andon,
+      body: escalationSections(handoffOf({ draftPrUrl: draft.url })),
+    });
+
+    expect(fake.read().issues[0]!.body).toContain(`Draft PR: ${draft.url}`);
+  });
+
+  it('shows no resume command once run --once has no queue', async () => {
+    const { fake, port, andon } = setup(forge);
+
+    await port.upsertAndonIssue({
+      ...andon,
+      body: escalationSections(handoffOf({ resumable: false })),
+    });
+
+    const body = fake.read().issues[0]!.body;
+    expect(body).not.toContain('genba incident resolve');
+    expect(body).not.toContain('## Resume');
+  });
+
+  it('lists a finished station whose changes are unknown', async () => {
+    const { fake, port, andon } = setup(forge);
+
+    await port.upsertAndonIssue({
+      ...andon,
+      body: escalationSections(
+        handoffOf({
+          completed: [{ stationId: 'build', subject: null, changes: '' }],
+        }),
+      ),
+    });
+
+    expect(fake.read().issues[0]!.body).toContain('- `build`\n');
+  });
+});
+
+describe.each(FORGES)('$binary custom template', (forge) => {
+  const custom = [
+    '# Delivery notes',
+    '',
+    '{{summary}}',
+    '',
+    '## Tests',
+    '',
+    '{{verification}}',
+    '',
+  ].join('\n');
+
+  it('lays the body out as the template says', async () => {
+    const { fake, port, pr } = setup(forge);
+
+    await port.publishPr({
+      ...pr,
+      body: delivery(
+        { checks: [{ command: 'make test', commit: 'abcdef1234567' }] },
+        custom,
+      ),
+    });
+
+    const body = fake.read().prs[0]!.body;
+    expect(body).toContain('# Delivery notes');
+    expect(headingsOf(body)).toEqual(['## Tests']);
+    expect(body).toContain('`make test` passed at `abcdef1`');
+    expect(body).not.toContain('## Changes');
+    expect(body).toContain(GENBA_START);
+    expect(body).toContain(GENBA_END);
+  });
+
+  it('appends the recorded runs when the template has no verification placeholder', async () => {
+    const { fake, port, pr } = setup(forge);
+
+    await port.publishPr({
+      ...pr,
+      body: delivery(
+        { checks: [{ command: 'make test', commit: 'abcdef1234567' }] },
+        '{{summary}}',
+      ),
+    });
+
+    const body = fake.read().prs[0]!.body;
+    expect(headingsOf(body)).toContain('## Verification');
+    expect(body).toContain('`make test` passed at `abcdef1`');
+  });
+
+  it('keeps a genba marker written into the template out of the body', async () => {
+    const { fake, port, pr } = setup(forge);
+
+    await port.publishPr({
+      ...pr,
+      body: delivery({}, `${GENBA_END}\n{{summary}}`),
+    });
+
+    const body = fake.read().prs[0]!.body;
+    expect(body.split(GENBA_END)).toHaveLength(2);
+  });
+
+  it('keeps text a person wrote outside the markers when republishing', async () => {
+    const { fake, port, pr } = setup(forge);
+    await port.publishPr({ ...pr, body: delivery({}, custom) });
+    fake.update((state) => {
+      state.prs[0]!.body = `Reviewer note.\n\n${state.prs[0]!.body}`;
+    });
+
+    await port.publishPr({ ...pr, body: delivery({}, custom) });
+
+    expect(fake.read().prs[0]!.body.startsWith('Reviewer note.')).toBe(true);
+  });
+
+  it('shortens a huge value and keeps the template text', async () => {
+    const { fake, port, pr } = setup(forge);
+
+    await port.publishPr({
+      ...pr,
+      body: delivery({ objective: 'o'.repeat(140_000) }, custom),
+    });
+
+    const body = fake.read().prs[0]!.body;
+    expect(body).toContain('_Shortened to fit the forge limit._');
+    expect(body).toContain('## Tests');
+  });
+
+  it('refuses a secret written in the template and makes no CLI call', async () => {
+    const { fake, port, pr } = setup(forge);
+    const leaked = `${custom}\n${FAKE_GITHUB_TOKEN}\n`;
+
+    await expect(
+      port.publishPr({ ...pr, body: delivery({}, leaked) }),
+    ).rejects.toThrow(ForgeError);
+
+    expect(fake.read().prs).toEqual([]);
+  });
+});
+
 describe('gitlab draft prefix', () => {
   it('marks a draft merge request ready without the Draft prefix', async () => {
     const fake = createFakeForge('glab');
@@ -795,7 +994,7 @@ describe('gitlab draft prefix', () => {
       branch: 'genba/add-login',
       baseBranch: 'main',
       title: 'feat(auth): add login',
-      body: [{ heading: 'Summary', text: 'Adds login.' }],
+      body: blocksBody([{ heading: 'Summary', text: 'Adds login.' }]),
       draft: true,
     };
     await port.publishPr(pr);
@@ -815,7 +1014,7 @@ describe('gitlab draft prefix', () => {
       branch: 'genba/add-login',
       baseBranch: 'main',
       title: 'feat(auth): add login',
-      body: [{ heading: 'Summary', text: 'Adds login.' }],
+      body: blocksBody([{ heading: 'Summary', text: 'Adds login.' }]),
       draft: true,
     };
     await port.publishPr(pr);
@@ -856,7 +1055,7 @@ describe('forge router', () => {
     branch: 'genba/a',
     baseBranch: 'main',
     title: 'a',
-    body: [{ heading: '', text: 'a' }],
+    body: blocksBody([{ heading: '', text: 'a' }]),
     draft: false,
   });
 

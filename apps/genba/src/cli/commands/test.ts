@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { EXIT } from '../../domain/exit-codes.ts';
+import { blocksBody } from '@repo/cell/domain/description';
 import { outgoingFindings } from '@repo/cell/domain/outgoing';
 import { WORKTREES_DIR } from '@repo/line/runtime-paths';
 import { describeFindings } from '@repo/line/secrets';
@@ -51,12 +52,13 @@ export const runTestPr = async (
     }
     await deps.git.push(worktree, branch);
     const forge = deps.forgeOf(manifest);
+    const sections = [{ heading: '', text: testPrBodyOf(branch) }];
     const spec = {
       cwd: worktree,
       branch,
       baseBranch: manifest.git.baseBranch,
       title: TEST_PR_TITLE,
-      body: [{ heading: '', text: testPrBodyOf(branch) }],
+      body: blocksBody(sections),
       draft: false,
     };
     const pr = await forge.publishPr(spec);
@@ -71,7 +73,7 @@ export const runTestPr = async (
       cwd: worktree,
       orderSlug: `test-genba-${id}`,
       title: TEST_ISSUE_TITLE,
-      body: spec.body,
+      body: sections,
     };
     const issue = await forge.upsertAndonIssue(andon);
     deps.err(`opened ${issue.url}`);

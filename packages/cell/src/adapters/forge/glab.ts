@@ -12,8 +12,8 @@ import type { ProcessPort } from '@repo/host/ports/process.port';
 import {
   ANDON_LABEL,
   ARG_BYTES_LIMIT,
+  andonBodyOf,
   andonMarkerOf,
-  andonSectionsOf,
   andonUpdateWarnings,
   bodyArgs,
   createdRefOf,
@@ -101,7 +101,7 @@ const createForge = (
         const next = wanted;
         const composed = composeDescription({
           existing: null,
-          sections: body,
+          body,
           title: next,
           limit: BODY_LIMIT,
         });
@@ -129,7 +129,7 @@ const createForge = (
       });
       const composed = composeDescription({
         existing: open.description ?? '',
-        sections: body,
+        body,
         title: next.record,
         limit: BODY_LIMIT,
       });
@@ -157,7 +157,7 @@ const createForge = (
     },
     upsertAndonIssue: async ({ cwd, orderSlug, title, body }) => {
       const existing = await andonIssueOf(cwd, andonMarkerOf(orderSlug));
-      const sections = andonSectionsOf(orderSlug, body);
+      const sections = andonBodyOf(orderSlug, body);
       if (existing !== undefined) {
         const next = titleFor({
           existing: existing.title,
@@ -166,7 +166,7 @@ const createForge = (
         });
         const composed = composeDescription({
           existing: existing.description ?? '',
-          sections,
+          body: sections,
           title: next.record,
           limit: BODY_LIMIT,
         });
@@ -195,7 +195,7 @@ const createForge = (
       const next = fitTitle(title);
       const composed = composeDescription({
         existing: null,
-        sections,
+        body: sections,
         title: next,
         limit: BODY_LIMIT,
       });

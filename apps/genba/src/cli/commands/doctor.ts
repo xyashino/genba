@@ -2,10 +2,15 @@ import { join } from 'node:path';
 import { BUILTIN_ROLES } from '@repo/cell/builtin/registry';
 import { guidanceKeyOf, resolveGuidance } from '@repo/cell/domain/guidance';
 import type { GuidanceEntry } from '@repo/cell/domain/guidance';
+import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { agentsOf, checksOfLine, parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
-import { LINES_DIR, rolePathOf } from '@repo/line/runtime-paths';
+import {
+  LINES_DIR,
+  PR_TEMPLATE_PATH,
+  rolePathOf,
+} from '@repo/line/runtime-paths';
 import type { RepoManifest } from '@repo/line/manifest';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
@@ -153,6 +158,18 @@ const herdrCheck = async (deps: CliDeps, root: string): Promise<Check> => {
   };
 };
 
+// A missing template is the built-in default, so only a file genba would read can fail.
+const templateCheck = async (deps: CliDeps, root: string): Promise<Check> => {
+  const path = join(root, PR_TEMPLATE_PATH);
+  if (!(await deps.fs.exists(path))) {
+    return { level: 'ok', name: 'pr template', detail: 'built-in default' };
+  }
+  const problems = templateProblemsOf(await deps.fs.readText(path));
+  return problems.length === 0
+    ? { level: 'ok', name: 'pr template', detail: 'valid' }
+    : { level: 'fail', name: 'pr template', detail: problems.join('; ') };
+};
+
 // Only genba's own repo can tell whether the binary lags behind it.
 const buildChecks = async (deps: CliDeps, root: string): Promise<Check[]> => {
   const { buildCommit } = deps;
@@ -236,6 +253,7 @@ export const runDoctor = async (
   const root = await repoRootOf(deps);
   const checks = [
     ...(await checksOf(deps, root)),
+    await templateCheck(deps, root),
     ...(await buildChecks(deps, root)),
   ];
   const link = await findDaemon(deps);

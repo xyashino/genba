@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decisionOf,
   prTitleOf,
+  scrubLocalPaths,
   stripCellPaths,
   summaryOf,
 } from '../domain/pr-body.ts';
@@ -60,6 +61,141 @@ describe('decision entries', () => {
       summary: 'Add login to the factory',
       why: 'Users need to sign in before orders run',
     });
+  });
+});
+
+describe('local paths in a handoff', () => {
+  it('names the repo root, home folders and root folder without their user', () => {
+    const text =
+      'Ran /home/ana/shop/make in /home/ana/shop, and /Users/ana/x, /root/tools';
+
+    expect(scrubLocalPaths(text, '/home/ana/shop')).toBe(
+      'Ran <repo>/make in <repo>, and ~/x, ~/tools',
+    );
+  });
+
+  it('replaces other absolute paths and user@host, and keeps URLs', () => {
+    const text =
+      'at /tmp/claude-1003/-home-ana-shop/x /var/folders/ab/T/y /opt/ci/ana/tool /srv/ana/z ana@buildbox';
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(
+      'at [local path] [local path] [local path] [local path] [user@host]',
+    );
+    expect(
+      scrubLocalPaths(
+        'log /tmp/run.txt, see https://example.com/docs/a and packages/cell/x.ts',
+        '/srv/shop',
+      ),
+    ).toBe(
+      'log [local path], see https://example.com/docs/a and packages/cell/x.ts',
+    );
+  });
+
+  it('replaces local paths that follow `:`, `>` or `=`', () => {
+    const text =
+      'error:/tmp/ana/x cwd:/srv/ana/shop cmd >/srv/ana/out PATH=/usr/bin:/opt/ci/ana/bin';
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(
+      'error:[local path] cwd:[local path] cmd >[local path] PATH=[local path]:[local path]',
+    );
+  });
+
+  it('replaces paths wrapped in colour codes', () => {
+    const text =
+      '\u001b[31m/home/ana/.cache/x.ts\u001b[0m and \u001b[1;33m/tmp/x\u001b[0m';
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(
+      '~/.cache/x.ts and [local path]',
+    );
+  });
+
+  it('keeps URLs whose path has home or Users folders', () => {
+    const text =
+      'see https://example.com/home/docs/a and https://github.com/o/r/blob/main/Users/guide.md';
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(text);
+  });
+
+  it('replaces file URLs and local paths beside a URL', () => {
+    const text =
+      'open file:///home/ana/x then /home/ana/y, see https://example.com/home/a';
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(
+      'open [local path] then ~/y, see https://example.com/home/a',
+    );
+  });
+
+  it('keeps HTTP routes, slash commands and closing tags in the goal text', () => {
+    expect(
+      scrubLocalPaths(
+        'Add a `/health` endpoint; GET /api/users returns 500',
+        '/srv/shop',
+      ),
+    ).toBe('Add a `/health` endpoint; GET /api/users returns 500');
+    expect(scrubLocalPaths('<details>x</details>', '/srv/shop')).toBe(
+      '<details>x</details>',
+    );
+    expect(scrubLocalPaths('Run `/caveman full`', '/srv/shop')).toBe(
+      'Run `/caveman full`',
+    );
+  });
+
+  it('replaces user@IPv4 and local paths attached to short flags', () => {
+    expect(
+      scrubLocalPaths(
+        'ssh ana@10.0.0.5 gcc -L/opt/ci/ana/lib -I/usr/include',
+        '/srv/shop',
+      ),
+    ).toBe('ssh [user@host] gcc -L[local path] -I[local path]');
+  });
+
+  it('keeps package versions and action refs, but not user@host', () => {
+    expect(
+      scrubLocalPaths(
+        'bun@1.3.0 actions/checkout@v4 ana@buildbox',
+        '/srv/shop',
+      ),
+    ).toBe('bun@1.3.0 actions/checkout@v4 [user@host]');
+  });
+
+  it('replaces user@host after `//` in ssh URLs and a bare `//`', () => {
+    expect(
+      scrubLocalPaths(
+        'push ssh://ana@buildbox/repo.git, git+ssh://ana@10.0.0.5:22/x, clone //ana@buildbox/x',
+        '/srv/shop',
+      ),
+    ).toBe(
+      'push ssh://[user@host]/repo.git, git+ssh://[user@host]:22/x, clone //[user@host]/x',
+    );
+  });
+
+  it('keeps home, Users and root names inside relative paths and routes', () => {
+    const text = [
+      'src/pages/home/index.tsx',
+      'apps/web/src/routes/home/page.tsx',
+      'FAIL src/features/home/__tests__/a.test.ts',
+      'app/Users/model.ts',
+      'packages/x/src/root/a.ts',
+      'GET /api/home/feed returns 500',
+      'GET /api/root returns 500',
+    ].join('\n');
+
+    expect(scrubLocalPaths(text, '/srv/shop')).toBe(text);
+  });
+
+  it('still scrubs real home and root paths after `:`, `>`, `=` and short flags', () => {
+    expect(
+      scrubLocalPaths(
+        '/home/ana/x\nerror:/home/ana/x\n>/Users/ana/x\nHOME=/root\n-I/home/ana/include',
+        '/srv/shop',
+      ),
+    ).toBe('~/x\nerror:~/x\n>~/x\nHOME=~\n-I~/include');
+  });
+
+  it('also strips internal .cell paths', () => {
+    expect(scrubLocalPaths('see .cell/build/report.md', '/srv/shop')).toBe(
+      'see genba run file',
+    );
   });
 });
 

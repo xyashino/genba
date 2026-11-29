@@ -39,7 +39,7 @@ const RULE_FILES: readonly string[] = [
 ];
 const PROMPT_FILE = 'prompt.md';
 const LOG_FILE = 'step.log';
-const CHECKPOINT_FILE = 'checkpoint';
+export const CHECKPOINT_FILE = 'checkpoint';
 
 // After an accepted report the agent gets this long to exit before it is stopped.
 const EXIT_GRACE_MS = 10_000;
