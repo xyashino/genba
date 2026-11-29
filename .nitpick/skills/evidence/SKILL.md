@@ -26,7 +26,7 @@ Max 1-3 scenes, ~10 s each. One repair try. Then report with limits.
 
 ## Run
 
-Script generic. All repo facts via args or `rules/`/repo docs. Playwright resolved from `--playwright-from` (dir with `@playwright/test`, default cwd).
+Script generic. All repo facts via args or repo docs (for example `.agents/rules/`). Playwright resolved from `--playwright-from` (dir with `@playwright/test`, default cwd).
 
 ```
 node <skill>/evidence.mjs --scenario <file.mjs> --mode single|before-after|shot|responsive   --url <AFTER> [--before-url <BEFORE>] [--viewport 390x844] [--viewports 320,480,768x900]   --out <name> [--out-dir .evidences] [--timezone UTC] [--locale en-US]   [--backend <probeUrl>] [--serve "cmd|readyUrl|cwd"]... [--worktree <dir>] [--hold-ms 3000]
@@ -49,7 +49,7 @@ Script gives: marks, title cards, `recordVideo`, fixed tz/locale, reduced motion
 
 ### Responsive
 
-`--viewports` list of `W` or `WxH` (default H 800). Same scenario runs per viewport (`vw` given, `mark` optional). Board `<out>.responsive.png` built with Playwright only (no ffmpeg/sharp). Viewport list: take from `rules/ui.md`, never from skill. Read board: labels + shots must match.
+`--viewports` list of `W` or `WxH` (default H 800). Same scenario runs per viewport (`vw` given, `mark` optional). Board `<out>.responsive.png` built with Playwright only (no ffmpeg/sharp). Viewport list: take from the repo's UI rules, if any; if none, ask the user. Never from this skill. Read board: labels + shots must match.
 
 ## Backend
 
@@ -66,7 +66,7 @@ Read log + 2-3 key frames. Caption must match logged value. Never claim unseen.
 ## Rules
 
 - Highlight hold 3-4 s; title card 3 s.
-- Personal/sensitive data seen -> stop (`rules/security.md`).
+- Personal/sensitive data seen -> stop (`.agents/rules/security.md`).
 - No `ffmpeg` -> `.webm` only. No fake `.mp4`.
 - Pass `--out-dir` = gitignored dir per repo rules. Never commit artifacts.
 

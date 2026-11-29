@@ -21,7 +21,7 @@ Take req → implement via tiny, easy-verify steps. One change per turn. Wait "c
 3. **Show plan, get go-ahead.** Print numbered list. Ask "list ok? start w/ 1?" Wait for yes.
 4. **Implement ONE step.** Just that step — no lookahead, no extra polish, no step 2 leaking in. Show diff.
 5. **Stop. Ask "confirmed?"** Wait explicit confirm (`confirmed`/`yes`/`next`/`ok`) before touching step N+1.
-6. **Repeat 4-5** till list done. Track progress w/ TodoWrite (one todo per step).
+6. **Repeat 4-5** till list done. Track progress w/ a todo list (one item per step).
 7. **User says "skip confirms, just go"?** Ask once: "sure? still show each step, no stop-wait?" Confirmed once → proceed but still narrate each step 1-liner before next (transparency, not silence).
 
 ## Communication Style
