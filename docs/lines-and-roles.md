@@ -101,14 +101,14 @@ guards:
 ```
 
 - **Rules and skills**: a `rules` entry accepts `"*"` (every file under `<config.rules>`), a glob (`coding/**`), or an exact folder/file `<entry>` / `<entry>.md`. A `skills` entry accepts `"*"` (every `<config.skills>/*/SKILL.md`) or an exact `<name>`. Folders default to `.agents/rules` and `.agents/skills` and must stay inside the repo. Exact entries missing from the worktree are an environment error; globs (`*`) match zero or more files without failing. Rules are listed as mandatory files to read; skills are rendered as a lightweight `name: description` index from `SKILL.md` frontmatter. No resolved rules: the prompt falls back to instruction files present (`AGENTS.md`, `CLAUDE.md`, ...). Reading is not enforced; quality gates enforce checks.
-- **Guards**: both optional. `forbidPaths` globs match changed files git reports, so not `.git/` or ignored files.
+- **Guards**: both optional. `requireDiff` counts every change of the order since its base, so a retry with nothing left to edit can still report. `forbidPaths` globs match changed files git reports, so not `.git/` or ignored files.
 - **Live gatekeeping**: failed output/guard checks return non-zero to `genba operator done` so the live agent fixes them in-session.
 - **Runner quirks stay in adapters**: CLI-specific rules live in `adapters/runners/*.ts`, never in `ROLE.md`. Each adapter maps its CLI to one common API (`buildCommand`, `buildHeadlessCommand`, `parseOutput`).
 - **Repo memory**: optional `.genba/lessons/<role>.md` injects recurring repo-specific fixes into context.
 
 ## Orders, Retries, Incidents
 
-- Checkpoint: each passed write station becomes a commit; push only at delivery or escalation.
+- Checkpoint: each passed write station owns one commit, and its retries amend it (a new `commit.txt` alone rewords it). Commits genba did not make last are never amended. Push only at delivery or escalation; genba overwrites the remote branch only while it still holds what genba pushed.
 - Failed station goes back to `onFail.retry` until its `onFail.max` attempts are used; without `onFail`, operator gets 2 attempts, inspection 1. Retries keep the same model.
 - Retries exhausted: one Mechanic run per order, then supervisor. `blocked` and environment errors go straight to supervisor.
 - Resolutions: `retry_step` (one more attempt), `restart_from_step`, `restart_from_scratch` (new branch from base), `escalate`, `cancel`.
@@ -152,5 +152,41 @@ Omitted `--feedback` / `--diagnosis` comes from `audit.md` / `diagnosis.md`. Exi
 
 | Outcome               | Forge Action (`gh` / `glab`)                                                    | Local / Hub Record                                                             |
 | :-------------------- | :------------------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
-| **Delivered**         | Push branch, open/update PR/MR with proof + retry table                         | Save `prUrl`, `prNumber`, job runner / model / duration; merge sync in Phase 4 |
+| **Delivered**         | Push branch, open/update PR/MR with layout below                                | Save `prUrl`, `prNumber`, job runner / model / duration; merge sync in Phase 4 |
 | **Escalated (Andon)** | Push WIP branch, open Draft PR/MR + `genba:andon` Issue with Mechanic diagnosis | Save `issueUrl`, `draftPrUrl`; free Cell immediately                           |
+
+### Delivered PR/MR Body
+
+Sections, in order:
+
+- `Summary`: order's `## Objective` section, else first paragraph, else title.
+- `Changes`: `commit.txt` body (behaviour list). Omitted when empty.
+- `Decision`: path, summary and why of each new `decisions/` entry. Omitted when none.
+- `Verification`: each gate command that passed, with the commit it passed at. Audit verdict when the Line has an audit station. `No checks ran: nothing was verified automatically.` when nothing has a recorded run. Never shown as passed without a recorded run: evidence is stored per step and cleared when the step goes back to pending.
+- Collapsed, in shortening order: `Work order`, `Builder report` (no `.cell/` paths), `Audit output` (`audit.md`), `Stations`.
+- Inserted text (order, report, audit, commit body) cannot add headings (ATX, setext, `<h1>`-`<h6>`, quoted or listed), code fences, `<details>` or genba markers.
+
+Human edits:
+
+- genba text sits between `<!-- genba:start -->` and `<!-- genba:end -->`. Republish replaces only that text; text a person wrote outside it stays.
+- Markers missing, duplicated or reversed: description kept as it is, no body sent, warning shown to whoever runs genba, delivery still passes, genba text not published.
+- Title: a title genba set, WIP or not, is replaced on republish until a person edits it (genba records the title it set inside its block). A hand-edited WIP title stays. A title a person wrote stays, including an andon title with the `genba andon:` prefix.
+- Andon issue: same rules for title and body.
+- Warnings reach the timeline with the result, so `genba run` prints them.
+- Only the open PR/MR is reused.
+
+Size:
+
+- Limits: GitHub body 65536 characters; GitLab 1 MB; one process argument at most 128 KiB on Linux, so every body stays under 131000 bytes. Title at most 255 characters.
+- Over limit: collapsed sections shortened first, then Changes and Decision, then `Summary` (and the andon `Failure`); each shortened text says so. Markers, `Summary` and `Verification` survive.
+- Still too large (human text alone fills the limit, or the kept parts do not fit): description kept as it is, no body sent, warning shown, delivery still passes.
+
+Secrets:
+
+- Checked before any push or publish: every commit in `base..HEAD` (message, file names, added lines, including lines a later commit removed), PR/MR title and body, issue title and body.
+- Covered: private key blocks, GitHub, GitLab, AWS, Anthropic and OpenAI token formats. Test values are built at runtime so repo scans stay quiet.
+- Escalation scans its Builder report too, before its WIP push.
+- Found: no push, no PR/MR, no issue. Delivery raises an `env_error` incident; escalation records locally with a warning. The message names the kind and location (`commit <sha> <path>:<line>`, `PR body`, `issue body`), never the value.
+- Redacted at sinks: timeline, process log, reported outcome, archived attempt files, log tails, forge CLI errors, `resolve-incident` diagnosis. An order whose slug, title or body holds a secret is refused at import.
+- The filter cannot catch every secret. Keep secrets out of orders, reports and code.
+- Live logs (herdr pane, `genba watch --full`) stay raw.

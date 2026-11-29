@@ -34,6 +34,7 @@ const RULE_FILES: readonly string[] = [
 ];
 const PROMPT_FILE = 'prompt.md';
 const LOG_FILE = 'step.log';
+const CHECKPOINT_FILE = 'checkpoint';
 
 // After an accepted report the agent gets this long to exit before it is stopped.
 const EXIT_GRACE_MS = 10_000;
@@ -41,7 +42,7 @@ const SPAWN_FAILED_EXIT = 127;
 const GATE_OUTPUT = 'gate';
 const GATE_FILE = 'gate.log';
 const CHECKPOINT_PREFIX = 'chore(genba):';
-const JUDGE_PROFILE = 'doctor';
+export const JUDGE_PROFILE = 'doctor';
 
 export type StationRun = {
   outcome: JobOutcome;
@@ -206,14 +207,20 @@ const buildAccept =
       : { refusal: 'write the audit output or pass --feedback' };
   };
 
-// The Line's checkpoint: each passed write station becomes a commit.
+// The Line's checkpoint: each passed write station owns one commit. A retry amends
+// it, so a rejected message or file can be fixed without the agent rewriting history.
 const checkpoint = async (
   job: JobContext,
   workspace: Workspace,
   roleName: string,
   stationDir: string,
 ): Promise<void> => {
-  if (await job.git.isClean(workspace.path)) return;
+  const marker = join(stationDir, CHECKPOINT_FILE);
+  // Only the commit genba made last is amended: anyone else's commit stays as it is.
+  const amend =
+    (await readIfPresent(job.fs, marker))?.trim() ===
+    (await job.git.headSha(workspace.path));
+  if (!amend && (await job.git.isClean(workspace.path))) return;
   const commit = (await roleOf(job, roleName)).config.outputs['commit'];
   const message =
     commit === undefined
@@ -222,7 +229,9 @@ const checkpoint = async (
   await job.git.commitAll(
     workspace.path,
     message?.trim() || `${CHECKPOINT_PREFIX} ${job.assignment.order.slug}`,
+    { amend },
   );
+  await job.fs.writeText(marker, `${await job.git.headSha(workspace.path)}\n`);
 };
 
 /** Starts one agent with its own operator endpoint and holds it to the role's guards. */
@@ -395,7 +404,7 @@ export const runOperatorStation = async (
 ): Promise<StationRun> => {
   const agent = operatorOf(job.line, station);
   const isJudge = agent.profile === JUDGE_PROFILE;
-  const outcome = await runAgent(job, {
+  const judged = await runAgent(job, {
     workspace,
     stationId: station.id,
     agent,
@@ -406,6 +415,19 @@ export const runOperatorStation = async (
       : ['done', 'block "<reason>"'],
     accept: buildAccept(isJudge),
   });
+  const outcome: JobOutcome =
+    judged.kind === 'passed' && isJudge
+      ? {
+          ...judged,
+          evidence: [
+            {
+              kind: 'audit',
+              name: 'audit',
+              commit: await job.git.headSha(workspace.path),
+            },
+          ],
+        }
+      : judged;
   if (outcome.kind === 'passed' && agent.permission === 'write') {
     await checkpoint(
       job,

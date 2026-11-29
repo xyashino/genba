@@ -49,4 +49,4 @@ You implement the work order alone.
 
 ## Finish
 
-Write the deliverables, then run `{{operatorCommand}} done`. Do not commit or push. If you cannot finish without a human decision, run `{{operatorCommand}} block "<reason>"`.
+Write the deliverables, then run `{{operatorCommand}} done`. Do not commit or push. If you cannot finish without a human decision, run `{{operatorCommand}} block "<reason>"`. Genba commits for you and a retry amends that commit, so fix a rejected message in `commit.txt` alone.

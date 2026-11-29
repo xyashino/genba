@@ -38,6 +38,10 @@ const report = (verb: string): { exitCode: number; stderr: string } => {
   }
 };
 
+function reworded(): boolean {
+  return existsSync(`${process.env[AGENT_FIXED_ENV] ?? ''}.reword`);
+}
+
 const model = process.argv[process.argv.indexOf('--model') + 1];
 record({
   event: 'start',
@@ -61,6 +65,17 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
   appendFileSync('greeting.txt', 'half done\n');
   record({ event: 'hang', pid: process.pid });
   setInterval(() => undefined, 1_000);
+} else if (station === 'build' && text.includes('REWORD_COMMIT')) {
+  // Writes its file once; a retry only rewrites the commit message.
+  if (!existsSync('reworded.txt')) appendFileSync('reworded.txt', 'hello\n');
+  output('report.md', '## Changes\n- greeting\n\n## Checks\n- make test\n');
+  output(
+    'commit.txt',
+    reworded()
+      ? 'feat(app): add a reworded greeting\n'
+      : 'feat(app): add greeting\n',
+  );
+  record({ event: 'done', ...report('done') });
 } else if (station === 'build') {
   record({ event: 'early-done', ...report('done') });
   // A forced failure leaves a file that makes `make test` fail on every attempt.
@@ -71,9 +86,23 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
     broken ? 'broken.txt' : 'greeting.txt',
     `hello ${Date.now()}\n`,
   );
-  output('report.md', '## Changes\n- greeting\n\n## Checks\n- make test\n');
+  // Built at runtime so the repo's own scans never see a whole token in source.
+  const leak = text.includes('LEAK_SECRET')
+    ? `\nnote ${'ghp_' + 'e'.repeat(36)}\n`
+    : '';
+  output(
+    'report.md',
+    `## Changes\n- greeting\n\n## Checks\n- make test\n${leak}`,
+  );
   output('commit.txt', 'feat(app): add greeting\n');
   record({ event: 'done', ...report('done') });
+} else if (
+  station === 'audit' &&
+  text.includes('REWORD_COMMIT') &&
+  !reworded()
+) {
+  output('audit.md', '## Verdict\nfail\n\n## Findings\nreword the commit\n');
+  record({ event: 'verdict', ...report('verdict fail') });
 } else if (station === 'audit') {
   output('audit.md', '## Verdict\npass\n\n## Findings\nnone\n');
   record({ event: 'verdict', ...report('verdict pass') });

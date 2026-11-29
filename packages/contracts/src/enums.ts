@@ -48,6 +48,8 @@ export const INCIDENT_RESOLUTIONS = [
 
 export const TRIAGE_OWNERS = ['mechanic', 'supervisor'] as const;
 
+export const EVIDENCE_KINDS = ['check', 'audit'] as const;
+
 export const FORGE_PROVIDERS = ['github', 'gitlab'] as const;
 
 export const MODEL_TIERS = ['fast', 'strong', 'top'] as const;
@@ -69,6 +71,7 @@ export const jobStatusSchema = z.enum(JOB_STATUSES);
 export const incidentReasonSchema = z.enum(INCIDENT_REASONS);
 export const incidentResolutionSchema = z.enum(INCIDENT_RESOLUTIONS);
 export const triageOwnerSchema = z.enum(TRIAGE_OWNERS);
+export const evidenceKindSchema = z.enum(EVIDENCE_KINDS);
 export const forgeProviderSchema = z.enum(FORGE_PROVIDERS);
 export const modelTierSchema = z.enum(MODEL_TIERS);
 export const hubCommandKindSchema = z.enum(HUB_COMMAND_KINDS);
@@ -81,6 +84,7 @@ export type JobStatus = z.infer<typeof jobStatusSchema>;
 export type IncidentReason = z.infer<typeof incidentReasonSchema>;
 export type IncidentResolution = z.infer<typeof incidentResolutionSchema>;
 export type TriageOwner = z.infer<typeof triageOwnerSchema>;
+export type EvidenceKind = z.infer<typeof evidenceKindSchema>;
 export type ForgeProvider = z.infer<typeof forgeProviderSchema>;
 export type ModelTier = z.infer<typeof modelTierSchema>;
 export type HubCommandKind = z.infer<typeof hubCommandKindSchema>;

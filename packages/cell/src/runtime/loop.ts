@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { runDirOf, timelinePathOf } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
+import { redactSecrets, redactStrings } from '@repo/line/secrets';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
@@ -40,6 +41,17 @@ export type LoopDeps = Omit<CellDeps, 'note'> & {
 // A Cell that cannot report would leave its job running forever; exiting makes the daemon requeue it.
 class ReportLost extends Error {}
 
+const withWarning = (
+  result: string,
+  warning: string | null | undefined,
+): string => {
+  if (!warning) return result;
+  return result === ''
+    ? `warning: ${warning}`
+    : `${result}; warning: ${warning}`;
+};
+
+// The warning goes into the timeline with the result, so `genba run` shows it.
 const reasonOf = (outcome: StationRun['outcome']): string => {
   switch (outcome.kind) {
     case 'failed':
@@ -51,9 +63,12 @@ const reasonOf = (outcome: StationRun['outcome']): string => {
     case 'resolved':
       return outcome.resolution;
     case 'passed':
-      return outcome.prUrl ?? outcome.summary ?? '';
+      return withWarning(
+        outcome.prUrl ?? outcome.summary ?? '',
+        outcome.warning,
+      );
     case 'escalated':
-      return outcome.issueUrl ?? outcome.warning ?? '';
+      return withWarning(outcome.issueUrl ?? '', outcome.warning);
   }
 };
 
@@ -71,7 +86,7 @@ const noteFor =
           station: job.stationId,
           job: job.id,
           action,
-          detail,
+          detail: detail === undefined ? undefined : redactSecrets(detail),
         }),
       );
     } catch (error) {
@@ -96,7 +111,7 @@ const archive = async (
     if (/\.sh(\.|$)/.test(file)) continue;
     await deps.fs.writeText(
       join(target, basename(file)),
-      await deps.fs.readText(file),
+      redactSecrets(await deps.fs.readText(file)),
       0o600,
     );
   }
@@ -182,12 +197,16 @@ const runJob = async (
     durationMs: Math.max(deps.clock.now() - started, 0),
     runner: run.agent?.runner,
     model: run.agent?.model,
-    outcome: run.outcome,
+    outcome: redactStrings(run.outcome),
   });
 };
 
 /** Claim, run, report, repeat, until stopped or the daemon is gone. */
-export const runCellLoop = async (deps: LoopDeps): Promise<void> => {
+export const runCellLoop = async (input: LoopDeps): Promise<void> => {
+  const deps: LoopDeps = {
+    ...input,
+    log: (line) => input.log(redactSecrets(line)),
+  };
   let unreachable = 0;
   while (!deps.signal.aborted) {
     try {

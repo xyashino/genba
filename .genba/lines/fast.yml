@@ -36,6 +36,7 @@ stations:
     timeout: 30m
     exec:
       - bun run ci:verify
+      - bun run nitpick:check
     onFail:
       retry: build
       max: 3

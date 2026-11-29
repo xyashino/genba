@@ -1,11 +1,13 @@
 import type { PrOutcome } from '@repo/contracts/enums';
+import type { Section } from '../domain/description.ts';
 
 export type PublishPrSpec = {
   cwd: string;
   branch: string;
   baseBranch: string;
   title: string;
-  body: string;
+  /** genba's text only; the adapter keeps whatever a person wrote around it */
+  body: readonly Section[];
   draft: boolean;
 };
 
@@ -13,7 +15,7 @@ export type AndonIssueSpec = {
   cwd: string;
   orderSlug: string;
   title: string;
-  body: string;
+  body: readonly Section[];
 };
 
 export type ForgeRef = {
@@ -21,9 +23,14 @@ export type ForgeRef = {
   number: number;
 };
 
+export type ForgeResult = ForgeRef & {
+  /** shown to whoever runs genba; the write still happened */
+  warnings: string[];
+};
+
 export type ForgePort = {
-  publishPr(spec: PublishPrSpec): Promise<ForgeRef>;
-  upsertAndonIssue(spec: AndonIssueSpec): Promise<ForgeRef>;
+  publishPr(spec: PublishPrSpec): Promise<ForgeResult>;
+  upsertAndonIssue(spec: AndonIssueSpec): Promise<ForgeResult>;
   getPrStatus(cwd: string, prNumber: number): Promise<PrOutcome>;
   checkAuth(cwd: string): Promise<boolean>;
 };

@@ -12,6 +12,7 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts'],
+    globalSetup: '../host/src/__tests__/support/temp-root.ts',
     coverage: {
       include: ['src/**/*.ts'],
       exclude: [

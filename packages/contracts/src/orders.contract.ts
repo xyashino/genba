@@ -9,11 +9,19 @@ import { errorResponse } from '@repo/contract-kit/reply';
 import type { ZodContract } from '@repo/contract-kit/types';
 import { z } from 'zod';
 import {
+  evidenceKindSchema,
   orderPrioritySchema,
   orderStatusSchema,
   prOutcomeSchema,
   stepStatusSchema,
 } from './enums.ts';
+
+/** What a passed station proved: a gate command, or the audit verdict, at a commit. */
+export const evidenceSchema = z.object({
+  kind: evidenceKindSchema,
+  name: z.string().min(1),
+  commit: z.string().min(1),
+});
 
 export const orderStepSchema = z.object({
   id: z.string().min(1),
@@ -89,9 +97,13 @@ export const importOrdersContract = {
       imported: z.number().int().min(0),
       skipped: z.number().int().min(0),
     }),
-    422: errorResponse(422, 'invalid_order_graph'),
+    422: z.union([
+      errorResponse(422, 'invalid_order_graph'),
+      errorResponse(422, 'secret_found'),
+    ]),
   },
 } satisfies ZodContract;
 
+export type Evidence = z.infer<typeof evidenceSchema>;
 export type OrderStep = z.infer<typeof orderStepSchema>;
 export type WorkOrder = z.infer<typeof workOrderSchema>;

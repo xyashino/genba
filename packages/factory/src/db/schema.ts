@@ -9,6 +9,7 @@ import {
   STEP_STATUSES,
   TRIAGE_OWNERS,
 } from '@repo/contracts/enums';
+import type { Evidence } from '@repo/contracts/orders.contract';
 import {
   index,
   integer,
@@ -60,6 +61,7 @@ export const orderSteps = sqliteTable(
     attemptsUsed: integer('attempts_used').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull(),
     feedback: text('feedback'),
+    evidence: text('evidence', { mode: 'json' }).$type<Evidence[]>(),
     startedAt: text('started_at'),
     finishedAt: text('finished_at'),
   },

@@ -12,8 +12,10 @@ const applySteps = (
     const step = context.store
       .stepsOf(orderId)
       .find((entry) => entry.stationId === stationId);
+    // Evidence describes a passed run; a step that runs again has none yet.
+    const pending = patch.status === 'pending' ? { evidence: null } : {};
     if (step !== undefined) {
-      context.store.updateStep(step.id, patch);
+      context.store.updateStep(step.id, { ...patch, ...pending });
       continue;
     }
     context.store.insertStep({
@@ -24,6 +26,7 @@ const applySteps = (
       attemptsUsed: patch.attemptsUsed ?? 0,
       maxAttempts: patch.maxAttempts ?? 1,
       feedback: patch.feedback ?? null,
+      evidence: null,
       startedAt: null,
       finishedAt: null,
     });

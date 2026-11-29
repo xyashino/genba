@@ -107,6 +107,89 @@ describe('factory server', () => {
     });
   });
 
+  it('refuses an order whose body holds a secret and imports nothing', async () => {
+    const { call } = createTestApp();
+    // Built at runtime so the repo's own scans never see a whole token in source.
+    const token = 'ghp_' + 'd'.repeat(36);
+
+    const reply = await replyOf(
+      call('POST', '/orders/import', {
+        body: { orders: [{ ...ORDER, body: `use ${token}` }] },
+      }),
+    );
+    const listed = await replyOf(call('GET', '/orders'));
+
+    expect(reply).toMatchObject({
+      status: 422,
+      body: {
+        type: 'secret_found',
+        message: expect.stringContaining(
+          'GitHub token in order add-login body',
+        ),
+      },
+    });
+    expect(JSON.stringify(reply.body)).not.toContain(token);
+    expect(listed.body).toMatchObject({ items: [] });
+  });
+
+  it('clears a gate evidence when a later station sends the order back', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    const claim = () =>
+      replyOf(
+        call('POST', '/cells/claims', {
+          token: CELL_TOKEN,
+          body: { cellId: 'cell-1' },
+        }),
+      );
+    const finish = (jobId: string, outcome: object) =>
+      replyOf(
+        call('POST', `/jobs/${jobId}/complete`, {
+          token: CELL_TOKEN,
+          body: { cellId: 'cell-1', durationMs: 1, outcome },
+        }),
+      );
+    const gateEvidence = (reply: { body: unknown }) =>
+      (
+        reply.body as {
+          assignment: { steps: { stationId: string; evidence: unknown }[] };
+        }
+      ).assignment.steps.find((step) => step.stationId === 'quality-gate')
+        ?.evidence;
+    const evidence = [{ kind: 'check', name: 'make test', commit: 'abc1234' }];
+
+    const build = await claim();
+    await finish(
+      (build.body as { assignment: { job: { id: string } } }).assignment.job.id,
+      {
+        kind: 'passed',
+        summary: 'built',
+      },
+    );
+    const gate = await claim();
+    await finish(
+      (gate.body as { assignment: { job: { id: string } } }).assignment.job.id,
+      {
+        kind: 'passed',
+        summary: '1 check(s) passed',
+        evidence,
+      },
+    );
+    const audit = await claim();
+    const auditJob = (audit.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    const beforeRewind = gateEvidence(audit);
+    await finish(auditJob, { kind: 'failed', feedback: 'scope creep' });
+    const retry = await claim();
+
+    expect(beforeRewind).toEqual(evidence);
+    expect(
+      (retry.body as { assignment: { job: { stationId: string } } }).assignment
+        .job.stationId,
+    ).toBe('build');
+    expect(gateEvidence(retry)).toBeNull();
+  });
+
   it('cancels a queued order once', async () => {
     const { call } = createTestApp();
     await call('POST', '/orders/import', { body: { orders: [ORDER] } });

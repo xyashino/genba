@@ -17,7 +17,9 @@ export type Completion = {
 const detailOf = (outcome: JobOutcome): string | undefined => {
   switch (outcome.kind) {
     case 'passed':
-      return outcome.summary;
+      return outcome.warning === undefined
+        ? outcome.summary
+        : `${outcome.summary ?? 'passed'}; warning: ${outcome.warning}`;
     case 'failed':
       return outcome.feedback;
     case 'blocked':
@@ -54,7 +56,12 @@ export const settleJob = (
     summary: detail,
     finishedAt: at,
   });
-  context.store.updateStep(job.stepId, { finishedAt: at });
+  context.store.updateStep(job.stepId, {
+    finishedAt: at,
+    ...(outcome.kind === 'passed' && outcome.evidence !== undefined
+      ? { evidence: outcome.evidence }
+      : {}),
+  });
   // Cleared only now: a requeued job must still recreate the worktree.
   if (!isSideStation(job.stationId)) {
     context.store.updateOrder(job.orderId, { resetWorktree: false });

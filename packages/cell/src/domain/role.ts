@@ -73,7 +73,10 @@ export type RoleDefinition = {
 };
 
 export type RoleGuardSnapshot = {
+  /** changed since the station started */
   changedPaths: readonly string[];
+  /** changed since the order's base, by any attempt */
+  orderPaths: readonly string[];
   outputs: Readonly<Record<string, string | undefined>>;
 };
 
@@ -189,7 +192,7 @@ export const validateRoleGuards = (
     );
   }
 
-  if (guards.requireDiff && snapshot.changedPaths.length === 0) {
+  if (guards.requireDiff && snapshot.orderPaths.length === 0) {
     violations.push(
       `role "${role.prompt.id}" requires repository changes but diff is empty`,
     );

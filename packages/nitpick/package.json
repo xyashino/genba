@@ -24,6 +24,7 @@
     "@repo/prompt": "workspace:*"
   },
   "devDependencies": {
+    "@repo/host": "workspace:*",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

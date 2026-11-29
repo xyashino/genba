@@ -26,6 +26,7 @@ Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `
 | [Same `read` permission, different guarantees](./read-mode-guarantee-differs-per-runner.md) | decision | medium | confirmed |
 | [No release publishes binaries](./release-binaries-not-published.md) | task | medium | confirmed |
 | [New worktree can start from stale base](./worktree-base-can-be-stale.md) | decision | medium | confirmed |
+| [Interrupted test run leaves daemons](./interrupted-test-run-leaves-daemons.md) | bug | medium | confirmed |
 | [Child waits forever on cancelled or blocked parent](./child-order-waits-on-dead-parent.md) | decision | low | confirmed |
 | [Runner can escape if Cell dies right after start](./runner-pid-tracking-window.md) | bug | low | likely |
 | [Station logs vanish after delivery](./station-logs-lost-after-delivery.md) | task | low | confirmed |

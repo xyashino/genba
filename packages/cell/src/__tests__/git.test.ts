@@ -146,6 +146,65 @@ describe('git adapter', () => {
     expect(existsSync(join(repo, '.cell', 'commit.txt'))).toBe(true);
   });
 
+  // Built at runtime so the repo's own scans never see a whole token in source.
+  const fakeToken = 'ghp_' + 'c'.repeat(36);
+
+  it('lists every commit since the base with its message, paths and added lines', async () => {
+    const base = await port.headSha(repo);
+    writeFile(join(repo, 'config.txt'), `one\n${fakeToken}\n`);
+    git(repo, 'add', '--', 'config.txt');
+    git(repo, 'commit', '-m', 'feat(test): add config');
+
+    const records = await port.commitsSince(repo, base);
+
+    expect(records).toEqual([
+      {
+        sha: git(repo, 'rev-parse', 'HEAD'),
+        message: 'feat(test): add config',
+        paths: ['config.txt'],
+        added: [
+          { path: 'config.txt', line: 1, text: 'one' },
+          { path: 'config.txt', line: 2, text: fakeToken },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps a secret that a later commit removed', async () => {
+    const base = await port.headSha(repo);
+    writeFile(join(repo, 'key.txt'), `${fakeToken}\n`);
+    git(repo, 'add', '--', 'key.txt');
+    git(repo, 'commit', '-m', 'feat(test): add key');
+    git(repo, 'rm', '-q', 'key.txt');
+    git(repo, 'commit', '-m', 'chore(test): remove key');
+
+    const records = await port.commitsSince(repo, base);
+
+    expect(records.map((record) => record.added)).toEqual([
+      [{ path: 'key.txt', line: 1, text: fakeToken }],
+      [],
+    ]);
+  });
+
+  it('keeps the secret a merge commit brings in', async () => {
+    const base = await port.headSha(repo);
+    git(repo, 'checkout', '-b', 'feature');
+    writeFile(join(repo, 'merged.txt'), `${fakeToken}\n`);
+    git(repo, 'add', '--', 'merged.txt');
+    git(repo, 'commit', '-m', 'feat(test): add merged file');
+    git(repo, 'checkout', 'main');
+    git(repo, 'merge', '--no-ff', '-m', 'merge feature', 'feature');
+
+    const records = await port.commitsSince(repo, base);
+
+    expect(records.at(-1)?.message).toBe('merge feature');
+    expect(records.flatMap((record) => record.added)).toContainEqual({
+      path: 'merged.txt',
+      line: 1,
+      text: fakeToken,
+    });
+  });
+
   it('removes a worktree and its branch, even if half deleted', async () => {
     await port.worktreeAdd(repo, worktreeAt('a'), 'genba/a', 'main');
     rmSync(join(worktreeAt('a'), '.git'));

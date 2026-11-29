@@ -38,6 +38,7 @@ export const requeueJob = (
       attemptsUsed: refund
         ? Math.max(step.attemptsUsed - 1, 0)
         : step.attemptsUsed,
+      evidence: null,
       startedAt: null,
     });
     context.publish({

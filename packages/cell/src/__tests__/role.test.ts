@@ -119,6 +119,7 @@ describe('Role contracts and live guards', () => {
       builder,
       {
         changedPaths: [],
+        orderPaths: [],
         outputs: {
           'report.md': '## Changes\n- Added endpoint\n',
           'commit.txt': 'bad subject line\n',
@@ -134,7 +135,8 @@ describe('Role contracts and live guards', () => {
     const clean = validateRoleGuards(
       builder,
       {
-        changedPaths: ['src/health.ts'],
+        changedPaths: [],
+        orderPaths: ['src/health.ts'],
         outputs: {
           'report.md':
             '## Changes\n- Added health\n## Checks\n- ci:verify passed\n',
@@ -154,6 +156,7 @@ describe('Role contracts and live guards', () => {
       doctor,
       {
         changedPaths: ['src/app.ts'],
+        orderPaths: [],
         outputs: {
           'audit.md': '## Verdict\nPass\n## Findings\nNone\n',
         },
@@ -172,7 +175,11 @@ describe('Role contracts and live guards', () => {
 
     const violations = validateRoleGuards(
       role,
-      { changedPaths: [], outputs: { 'report.md': '## Changes\n- one\n' } },
+      {
+        changedPaths: [],
+        orderPaths: [],
+        outputs: { 'report.md': '## Changes\n- one\n' },
+      },
       'write',
     );
 
@@ -190,6 +197,7 @@ describe('Role contracts and live guards', () => {
       role,
       {
         changedPaths: ['prod.env', 'a/key.pem', 'secrets/x', 'src/app.ts'],
+        orderPaths: [],
         outputs: {},
       },
       'write',
