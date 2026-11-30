@@ -9,6 +9,7 @@ import type { ProcessPort } from '@repo/host/ports/process.port';
 export type CliDeps = {
   cwd: string;
   port: number;
+  platform?: NodeJS.Platform;
   selfCommand: readonly string[];
   buildCommit: string | null;
   fs: FsPort;

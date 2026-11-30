@@ -12,6 +12,7 @@ import {
   PR_TEMPLATE_PATH,
   rolePathOf,
 } from '@repo/line/runtime-paths';
+import { HERDR_WINDOWS_MESSAGE } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
 import { brokenWikiLinks, parseWikiPage } from '@repo/line/wiki';
 import type { CliDeps } from '../context.ts';
@@ -226,6 +227,9 @@ const dreamRunsCheck = async (
 };
 
 const herdrCheck = async (deps: CliDeps, root: string): Promise<Check> => {
+  if ((deps.platform ?? process.platform) === 'win32') {
+    return { level: 'fail', name: 'herdr', detail: HERDR_WINDOWS_MESSAGE };
+  }
   const status = await deps.process.run('herdr', ['status', 'server'], root);
   const running =
     status.exitCode === 0 && /^status: running$/m.test(status.stdout);

@@ -17,7 +17,7 @@ export const writeTextFile = async (
   const staging = `${path}.tmp-${process.pid}`;
   writeFileSync(staging, text, { mode });
   // umask can strip bits from the mode given at create time, so set it explicitly.
-  if (mode !== undefined) {
+  if (mode !== undefined && process.platform !== 'win32') {
     chmodSync(staging, mode);
   }
   renameSync(staging, path);

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { shellCommandOf } from '@repo/host/process/shell';
 import type { InspectionStation } from '@repo/line/line';
 import type { JobContext, Workspace } from './context.ts';
 import { readIfPresent, runTracked, stationDirOf, tailOf } from './context.ts';
@@ -29,8 +30,7 @@ export const runInspectionStation = async (
       const end = await runTracked(
         job,
         {
-          command: 'sh',
-          args: ['-c', command],
+          ...shellCommandOf(command),
           cwd: workspace.path,
           env: {},
           logPath,

@@ -8,6 +8,7 @@ import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { runSummaryPathOf } from '@repo/line/cells';
+import { HERDR_WINDOWS_MESSAGE } from '@repo/line/manifest';
 import { runDoctor } from '../cli/commands/doctor.ts';
 import type { CliDeps } from '../cli/context.ts';
 
@@ -64,11 +65,16 @@ const wikiRepo = (everyMerged = 2): string => {
   return dir;
 };
 
-const depsOf = (cwd: string, outputs: string[]): CliDeps => {
+const depsOf = (
+  cwd: string,
+  outputs: string[],
+  platform?: NodeJS.Platform,
+): CliDeps => {
   const processes = createProcessAdapter();
   return {
     cwd,
     port: 1,
+    platform,
     selfCommand: ['genba'],
     buildCommit: null,
     fs: createNodeFs(),
@@ -302,6 +308,26 @@ describe('doctor wiki and dream checks', () => {
         expect.stringMatching(/^ok {3}dream runs: /),
       ]),
     );
+  });
+
+  it('fails a herdr config on Windows and points to headless mode', async () => {
+    const dir = wikiRepo(2);
+    writeFile(
+      dir,
+      '.genba/config.json',
+      JSON.stringify({ project: 'demo', herdr: true }),
+    );
+    const outputs: string[] = [];
+
+    await runDoctor(depsOf(dir, outputs, 'win32'), { json: true });
+
+    expect(
+      checkOf(JSON.parse(outputs[0] ?? '[]') as CheckRow[], 'herdr'),
+    ).toEqual({
+      name: 'herdr',
+      level: 'fail',
+      detail: HERDR_WINDOWS_MESSAGE,
+    });
   });
 
   it('stays quiet while pending run summaries are below the dream threshold', async () => {

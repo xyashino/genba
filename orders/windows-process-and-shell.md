@@ -17,7 +17,7 @@ Replace POSIX-only process-group signaling, `ps` inspection, `sh -c` command exe
   - `isGroupAlive(pid)` calls `isRunning(-pid)` (fails on Windows).
   - `commandOf(pid)` runs `ps -ww -o command= -p <pid>`, which does not exist on native Windows.
 - `packages/cell/src/runtime/station-inspection.ts` (line 32) and `packages/cell/src/runtime/worktree.ts` (line 26) hardcode `{ command: 'sh', args: ['-c', command] }` for inspection checks and changeover hooks.
-- `packages/cell/src/adapters/runners/headless.ts` (lines 43-71) only signals the leader `pid` on `win32`, leaving spawned child processes alive on abort/timeout.
+- `packages/cell/src/adapters/runners/headless.ts` (lines 43-71) only signals the leader `pid` on `win32`, leaving spawned child processes alive on abort/timeout while the leader runs. Children left behind after the leader exits are not killed on `win32` (POSIX still sweeps the group); see Done when.
 - On Windows, npm-installed AI CLIs (`claude`, `codex`, etc.) are often `.cmd`/`.bat` shims; `spawn(command, args)` without resolving the executable path or invoking via `cmd.exe` fails with `ENOENT`/`EINVAL`.
 - `packages/cell/src/adapters/runners/herdr.ts` writes `#!/bin/bash` scripts, calls `chmodSync(..., 0o700)`, and invokes `bash`; `herdr` is POSIX-only.
 - `packages/sqlite-kit/src/create-db.ts`, `packages/host/src/fs/write-text.ts`, and `packages/host/src/fs/pid-file.ts` call `chmodSync`, which is a no-op or throws on some Windows filesystems if unchecked.
@@ -52,7 +52,7 @@ Replace POSIX-only process-group signaling, `ps` inspection, `sh -c` command exe
 
 - [ ] `packages/host/src/process/spawn.ts` handles `signalGroup`, `isGroupAlive`, and `commandOf` on `win32` without calling `process.kill(-pid)` or `ps`.
 - [ ] `station-inspection.ts` and `worktree.ts` resolve the shell cross-platform instead of hardcoding `sh -c`.
-- [ ] `headless.ts` handles `.cmd`/`.bat` runner binaries and cleans up child process trees on `win32`.
+- [ ] `headless.ts` handles `.cmd`/`.bat` runner binaries and terminates the leader's process tree on `win32` while the leader is alive. Processes left behind after the leader exits are a documented limit, not killed on `win32`.
 - [ ] `herdr: true` on `win32` fails with a clear message in `doctor` and runner startup; `init` defaults `herdr: false` on `win32`.
 - [ ] `chmodSync` is skipped on `win32` in host fs and sqlite helpers.
 - [ ] Unit tests verify Windows branches for shell resolution, process signaling/inspection helpers, `.cmd` runner invocation, and `herdr` Windows guard.

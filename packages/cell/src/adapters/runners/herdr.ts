@@ -9,6 +9,7 @@ import {
 import { dirname, join } from 'node:path';
 import type { WorkspacePort } from '@repo/host/ports/workspace.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
+import { HERDR_WINDOWS_MESSAGE } from '@repo/line/manifest';
 import type {
   RunHandle,
   RunnerPort,
@@ -29,6 +30,7 @@ export type HerdrDeps = {
   process: ProcessPort;
   workspaces: WorkspacePort;
   repoRoot: string;
+  platform?: NodeJS.Platform;
 };
 
 type PaneRun = {
@@ -83,6 +85,7 @@ const within = async <T>(
 /** Runs an interactive agent in a herdr tab, so it can be watched and answered. */
 export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
   const processes = deps.process;
+  const platform = deps.platform ?? process.platform;
   const runs = new Map<string, PaneRun>();
   let started = 0;
   // The last finished tab stays readable until the next agent starts.
@@ -157,6 +160,7 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
 
   return {
     start: async (spec: RunSpec): Promise<RunHandle> => {
+      if (platform === 'win32') throw new Error(HERDR_WINDOWS_MESSAGE);
       if (spec.pane === undefined) throw new Error('a herdr run needs a pane');
       started += 1;
       const id = `herdr-${started}`;

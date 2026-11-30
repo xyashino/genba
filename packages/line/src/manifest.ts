@@ -9,6 +9,8 @@ import {
 } from './runtime-paths.ts';
 
 const DEFAULT_DREAM_EVERY_MERGED = 5;
+export const HERDR_WINDOWS_MESSAGE =
+  'herdr is not supported on Windows: set "herdr": false in the repo config to run agents headless';
 const nonEmptyTrimmed = z.string().trim().min(1);
 /** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
 export const DEFAULT_MECHANIC: AgentInput = {
