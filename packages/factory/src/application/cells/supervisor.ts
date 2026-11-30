@@ -132,7 +132,7 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
 
   const killRunner = async (runner: RunnerProcess | null): Promise<void> => {
     if (runner === null || !processes.isGroupAlive(runner.pid)) return;
-    processes.signalGroup(runner.pid, 'SIGKILL');
+    await processes.signalGroup(runner.pid, 'SIGKILL');
     if (
       !(await goneWithin(
         () => processes.isGroupAlive(runner.pid),

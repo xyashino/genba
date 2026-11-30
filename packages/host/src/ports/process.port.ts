@@ -12,6 +12,8 @@ export type DetachedSpec = {
   cwd?: string;
 };
 
+export type ProcessEntry = { pid: number; parentPid: number };
+
 export type ProcessPort = {
   run(
     command: string,
@@ -24,10 +26,12 @@ export type ProcessPort = {
   parentPid(): number;
   terminate(pid: number): void;
   forceKill(pid: number): void;
-  /** signals the whole process group led by `pid` */
-  signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void;
+  /** signals the whole process group led by `pid`; resolves false when the signal was not delivered */
+  signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): Promise<boolean>;
   isGroupAlive(pid: number): boolean;
   /** the command line of a live process, else null; used to detect pid reuse */
   commandOf(pid: number): Promise<string | null>;
+  /** every process with its parent pid; null when unreadable or off Windows */
+  processTable(): Promise<ProcessEntry[] | null>;
   probeUrl(url: string): Promise<boolean>;
 };

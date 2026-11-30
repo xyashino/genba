@@ -1,5 +1,5 @@
 {
-  "globalPassThroughEnv": ["TMPDIR"],
+  "globalPassThroughEnv": ["TMPDIR", "ComSpec"],
   "$schema": "https://turborepo.com/schema.json",
   "ui": "tui",
   "agentGuidance": false,

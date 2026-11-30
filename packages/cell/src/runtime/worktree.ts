@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { shellCommandOf } from '@repo/host/process/shell';
 import { orderBranchOf } from '@repo/line/branch';
 import { CELL_DIR, DATA_DIR, WORKTREES_DIR } from '@repo/line/runtime-paths';
 import type { Hook } from '@repo/line/line';
@@ -23,7 +24,7 @@ const runHook = async (
     await job.note(`${name} start`, command);
     const end = await runTracked(
       job,
-      { command: 'sh', args: ['-c', command], cwd, env: {}, logPath },
+      { ...shellCommandOf(command), cwd, env: {}, logPath },
       hook.timeoutMs,
     );
     if (end.kind !== 'exited' || end.exitCode !== 0) {

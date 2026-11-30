@@ -36,7 +36,7 @@ export const createPidFile = (
       const path = pidPathOf(dataDir);
       mkdirSync(dataDir, { recursive: true });
       writeFileSync(path, `${pid}\n`, { mode: PID_MODE });
-      chmodSync(path, PID_MODE);
+      if (process.platform !== 'win32') chmodSync(path, PID_MODE);
     },
     acquire: async (dataDir, pid) => {
       const path = pidPathOf(dataDir);
