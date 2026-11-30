@@ -1,15 +1,18 @@
 ---
 title: Wiki and Dream Consolidation
-summary: Three-layer agentic memory layout, compact prompt indexing, merged-only dream gate, and cleanup
+summary: Three-layer memory, prompt indexing, merged-only dream gate, and doctor staleness checks
 paths:
   - .genba/wiki/**
   - packages/line/src/wiki.ts
   - packages/cell/src/builtin/roles/kaizen/**
   - apps/genba/src/cli/commands/dream.ts
+  - apps/genba/src/cli/commands/doctor.ts
   - apps/genba/src/builtin/lines/dream.yml
 sources:
   - decisions/20261129-215700-genba-add-brain-wiki.md
-verifiedAt: 1906b4d
+  - decisions/20261129-233049-genba-add-doctor-wiki-dream.md
+  - PR #47
+verifiedAt: 631772f
 ---
 # Wiki and Dream Consolidation
 
@@ -30,9 +33,16 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 ## Write Path (`genba dream`)
 
 - Never edit shared `.genba/wiki/` pages inside parallel feature PRs; consolidate via the serialized `dream` line (`kaizen` role -> `deliver` PR).
-- `genba dream [--now] [--dry-run] [--json]` checks Forge MR status for every local run with a `prNumber`:
-  - `closed` (unmerged): deletes `.genba-local/runs/<orderId>/` immediately.
+- `genba dream [--now] [--dry-run] [--json]` checks Forge PR status for every local run with a `prNumber`:
+  - `closed` (unmerged): deletes `.genba-local/runs/<orderId>/` (not with `--dry-run`).
   - `open`: keeps locally and waits.
   - `merged`: eligible for consolidation once `manifest.dream.everyMerged` (default `5`) is reached, or immediately with `--now`.
-- Once the wiki PR opens cleanly, consolidated `.genba-local/runs/<orderId>/` folders are deleted.
+- When the dream order exits successfully, the consolidated `.genba-local/runs/<orderId>/` folders are deleted.
+- The brief takes `HEAD`, the 20 newest `decisions/` entries by file name, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
 - Built-in `kaizen` role enforces `allowPaths: ['.genba/wiki/**']` and live broken-link validation.
+
+## Health Checks (`genba doctor`)
+
+- `wiki`: broken relative links fail; pages whose `paths` changed since `verifiedAt` warn. `dream runs`: warns once the local run summary count reaches `dream.everyMerged`, without forge calls.
+- Pitfall: `doctor` and the dream brief skip a page silently when `git diff <verifiedAt>..HEAD` fails. Set `verifiedAt` to a commit that stays reachable on the base branch; check it with `git merge-base --is-ancestor <sha> origin/main`.
+- `parseWikiPage` reads frontmatter with the YAML failsafe schema, so all-digit short SHAs keep leading zeros (`packages/line/src/wiki.ts`).
