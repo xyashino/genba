@@ -13,6 +13,45 @@ const replyOf = async (response: Promise<Response>) => {
   return { status: settled.status, body: (await settled.json()) as unknown };
 };
 
+const deliver = async (
+  call: ReturnType<typeof createTestApp>['call'],
+  slug: string,
+  prNumber: number,
+) => {
+  await call('POST', '/orders/import', {
+    body: { orders: [{ ...ORDER, slug }] },
+  });
+  const outcomes = [
+    { kind: 'passed', summary: 'built' },
+    {
+      kind: 'passed',
+      summary: '1 check(s) passed',
+      evidence: [{ kind: 'check', name: 'make test', commit: 'abc1234' }],
+    },
+    { kind: 'passed', summary: 'audited' },
+    {
+      kind: 'passed',
+      summary: 'delivered',
+      prUrl: `https://github.com/org/repo/pull/${prNumber}`,
+      prNumber,
+    },
+  ];
+  for (const outcome of outcomes) {
+    const claim = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    const jobId = (claim.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    await call('POST', `/jobs/${jobId}/complete`, {
+      token: CELL_TOKEN,
+      body: { cellId: 'cell-1', durationMs: 1, outcome },
+    });
+  }
+};
+
 describe('factory server', () => {
   it.each([
     ['a browser', { origin: 'http://127.0.0.1:7072' }],
@@ -202,6 +241,99 @@ describe('factory server', () => {
       status: 409,
       body: { type: 'invalid_state' },
     });
+  });
+
+  it('marks a delivered order merged once its PR is merged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'ship-login', 7);
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: { updates: [{ slug: 'ship-login', outcome: 'merged' }] },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/ship-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [{ slug: 'ship-login', status: 'merged' }],
+      skipped: [],
+    });
+    expect(detail.body).toMatchObject({
+      order: { status: 'merged', prOutcome: 'merged' },
+    });
+    expect(
+      (detail.body as { order: { mergedAt: string | null } }).order.mergedAt,
+    ).not.toBeNull();
+  });
+
+  it('marks a delivered order closed when its PR is closed unmerged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'drop-login', 8);
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: { updates: [{ slug: 'drop-login', outcome: 'closed' }] },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/drop-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [{ slug: 'drop-login', status: 'closed' }],
+      skipped: [],
+    });
+    expect(detail.body).toMatchObject({
+      order: { status: 'closed', prOutcome: 'closed', mergedAt: null },
+    });
+  });
+
+  it('skips orders that are not delivered and unknown slugs', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: {
+          updates: [
+            { slug: 'add-login', outcome: 'merged' },
+            { slug: 'no-such-order', outcome: 'closed' },
+          ],
+        },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/add-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [],
+      skipped: ['add-login', 'no-such-order'],
+    });
+    expect(detail.body).toMatchObject({ order: { status: 'queued' } });
+  });
+
+  it('keeps a child of a parent closed unmerged queued', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'drop-login', 8);
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [{ ...ORDER, slug: 'add-logout', parentSlug: 'drop-login' }],
+      },
+    });
+    await call('POST', '/orders/sync-prs', {
+      body: { updates: [{ slug: 'drop-login', outcome: 'closed' }] },
+    });
+
+    const claim = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/add-logout'));
+
+    expect(claim.body).toMatchObject({ assignment: null });
+    expect(detail.body).toMatchObject({ order: { status: 'queued' } });
   });
 
   it('lists incidents when openOnly is false', async () => {
