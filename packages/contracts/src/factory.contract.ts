@@ -52,3 +52,27 @@ export const trackRunnerContract = {
 export const shutdownContract = {
   out: { 200: z.object({ code: z.literal(200) }) },
 } satisfies ZodContract;
+
+const countSchema = z.number().int().min(0);
+const rateSchema = z.number().min(0).max(1).nullable();
+
+export const factoryStatsContract = {
+  out: {
+    200: z.object({
+      code: z.literal(200),
+      orders: z.object({
+        total: countSchema,
+        queued: countSchema,
+        running: countSchema,
+        blocked: countSchema,
+        delivered: countSchema,
+        merged: countSchema,
+        closed: countSchema,
+        cancelled: countSchema,
+      }),
+      firstPassYield: rateSchema,
+      autonomousRate: rateSchema,
+      mergeRate: rateSchema,
+    }),
+  },
+} satisfies ZodContract;
