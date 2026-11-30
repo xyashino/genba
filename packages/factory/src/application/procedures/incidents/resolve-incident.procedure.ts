@@ -49,7 +49,7 @@ const resolveIncident = (
       stepId ??
         steps.find((step) => step.id === incident.stepId)?.stationId ??
         null,
-      diagnosis ?? incident.diagnosis,
+      diagnosis ?? incident.diagnosis ?? incident.summary,
     );
     if ('error' in decision) {
       throw new InvalidState(decision.error);
