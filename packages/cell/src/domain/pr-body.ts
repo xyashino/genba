@@ -1,6 +1,9 @@
+import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import type { IncidentReason } from '@repo/contracts/enums';
-import { insertable } from './description.ts';
-import type { Section } from './description.ts';
+import { bodyOf, insertable } from './description.ts';
+import type { Body, Section } from './description.ts';
+import { DEFAULT_PR_TEMPLATE, templateLayout } from './pr-template.ts';
+import type { Field } from './pr-template.ts';
 
 const REASON_TEXT: Record<IncidentReason, string> = {
   step_retries_exhausted: 'the station failed on every allowed attempt',
@@ -16,10 +19,29 @@ const NONE = '_none_';
 const NO_CHECKS = 'No checks ran: nothing was verified automatically.';
 const SHORT_SHA = 7;
 const WHITESPACE_RUN = /(\s+)/;
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 const CELL_PATH = /\.cell\/[^\s`]*/g;
 const OBJECTIVE_HEADING = /^##\s+Objective\s*$/im;
 const NEXT_HEADING = /^#{1,2}\s/m;
 const FRONTMATTER_KEYS = 40;
+// Split with a capture group: odd parts are URLs, which a handoff keeps.
+const URL_PART = /(https?:\/\/[^\s`'"<>()[\]]+)/;
+const FILE_URL = /file:\/\/[^\s`'"<>()[\]]*/g;
+// Only system roots count: routes, slash commands and closing tags look the same otherwise. A short flag letter before a slash is a flag (`-L/opt/...`), not a relative path; after `<repo>` the slash is repo-relative. Home and root folders share the start, so `pages/home` and `/api/root` stay.
+const PATH_START = /(?:(?<=-[A-Za-z])|(?<![\w.~/]|<repo>))/.source;
+const HOME_PATH = new RegExp(
+  `${PATH_START}\\/(?:home|Users)\\/[^\\s/\`'"]+`,
+  'g',
+);
+const ROOT_PATH = new RegExp(`${PATH_START}\\/root(?=[\\s/\`'"]|$)`, 'gm');
+const LOCAL_PATH = new RegExp(
+  `${PATH_START}\\/(?:home|Users|root|tmp|var|opt|srv|usr|etc|mnt|media|private|Volumes|nix)(?![\\w.@+%-])(?:\\/[\\w.@+%-]+)*`,
+  'g',
+);
+// A user name is never a path segment or a version tag such as `actions/checkout@v4` or `bun@1.3.0`, but it follows `//` in `ssh://` and `git+ssh://` URLs; a host is a name or an IPv4 address.
+const USER_HOST =
+  /(?:(?<![\w./@-])|(?<=\/\/))[\w.+-]+@(?:\d{1,3}(?:\.\d{1,3}){3}(?!\d)|[A-Za-z][\w-]*(?:\.[\w-]+)*)/g;
 
 export type CheckRun = { command: string; commit: string };
 
@@ -50,6 +72,13 @@ export type DeliveryFacts = {
   stations: StationRow[];
 };
 
+export type CompletedStation = {
+  stationId: string;
+  /** subject of the station's checkpoint commit; null when it has none */
+  subject: string | null;
+  changes: string;
+};
+
 export type EscalationFacts = {
   slug: string;
   title: string;
@@ -58,6 +87,10 @@ export type EscalationFacts = {
   stationId: string | null;
   summary: string;
   diagnosis: string | null;
+  incidentId: string | null;
+  /** false for `run --once`: its queue, and so its incident resolution, is gone */
+  resumable: boolean;
+  completed: readonly CompletedStation[];
   draftPrUrl: string | null;
 };
 
@@ -118,8 +151,40 @@ const decisionsOf = (entries: readonly DecisionEntry[]): string =>
     )
     .join('\n');
 
+const completedText = (completed: readonly CompletedStation[]): string =>
+  completed
+    .map(({ stationId, subject, changes }) => {
+      const head =
+        subject === null
+          ? `- \`${stationId}\``
+          : `- \`${stationId}\`: ${subject}`;
+      return changes === ''
+        ? head
+        : [head, ...changes.split('\n').map((line) => `  ${line}`)].join('\n');
+    })
+    .join('\n');
+
+const resumeText = (incidentId: string, stationId: string | null): string => {
+  const step = stationId === null ? '' : ` --step ${stationId}`;
+  return [
+    '- Run on: the genba host of this repo',
+    `- Command: \`genba incident resolve ${incidentId} <resolution>${step}\``,
+    `- Resolutions: ${INCIDENT_RESOLUTIONS.map((resolution) => `\`${resolution}\``).join(', ')}`,
+  ].join('\n');
+};
+
 const present = (section: Section | null): Section[] =>
   section === null ? [] : [section];
+
+const scrubPlain = (text: string, repoRoot: string): string =>
+  stripCellPaths(
+    (repoRoot === '' ? text : text.split(repoRoot).join('<repo>'))
+      .replace(FILE_URL, '[local path]')
+      .replace(HOME_PATH, '~')
+      .replace(ROOT_PATH, '~')
+      .replace(LOCAL_PATH, '[local path]')
+      .replace(USER_HOST, '[user@host]'),
+  );
 
 // Token by token: a regex over the whole text backtracks quadratically on long words.
 export const stripCellPaths = (text: string): string =>
@@ -148,68 +213,57 @@ export const decisionOf = (path: string, text: string): DecisionEntry => ({
   why: frontmatterValue(text, 'why'),
 });
 
-export const deliverySections = (facts: DeliveryFacts): Section[] => {
-  const changes = facts.changes.trim();
-  const report = stripCellPaths(facts.report.trim());
-  const auditOutput = facts.audit?.output?.trim() ?? '';
-  return [
+/** Replaces the repo root, home folders and other absolute local paths, and `user@host`, so a handoff names neither. URLs are kept as written. Colour codes go first: their escape bytes would hide a path from the scrub. */
+export const scrubLocalPaths = (text: string, repoRoot: string): string =>
+  text
+    .replace(ANSI_ESCAPE, '')
+    .split(URL_PART)
+    .map((part, index) => (index % 2 === 1 ? part : scrubPlain(part, repoRoot)))
+    .join('');
+
+export const deliverySections = (
+  facts: DeliveryFacts,
+  template: string = DEFAULT_PR_TEMPLATE,
+): Body => {
+  const fields: Field[] = [
     {
-      heading: 'Summary',
+      name: 'summary',
       text: insertable(summaryOf(facts.objective, facts.title)),
       shrink: 7,
     },
-    ...present(
-      changes === ''
-        ? null
-        : { heading: 'Changes', text: insertable(changes), shrink: 5 },
-    ),
-    ...present(
-      facts.decisions.length === 0
-        ? null
-        : {
-            heading: 'Decision',
-            text: insertable(decisionsOf(facts.decisions)),
-            shrink: 6,
-          },
-    ),
-    { heading: 'Verification', text: verificationOf(facts) },
-    ...present(
-      auditOutput === ''
-        ? null
-        : {
-            heading: '',
-            details: 'Audit output',
-            text: insertable(auditOutput),
-            shrink: 3,
-          },
-    ),
     {
-      heading: '',
-      details: 'Work order',
+      name: 'changes',
+      text: insertable(facts.changes.trim()),
+      shrink: 5,
+    },
+    {
+      name: 'decision',
+      text: insertable(decisionsOf(facts.decisions)),
+      shrink: 6,
+    },
+    { name: 'verification', text: verificationOf(facts) },
+    {
+      name: 'audit_output',
+      text: insertable(facts.audit?.output?.trim() ?? ''),
+      shrink: 3,
+    },
+    {
+      name: 'work_order',
       text: insertable(`# ${facts.title}\n\n${facts.objective}`),
       shrink: 1,
     },
-    ...present(
-      report === ''
-        ? null
-        : {
-            heading: '',
-            details: 'Builder report',
-            text: insertable(report),
-            shrink: 2,
-          },
-    ),
-    ...present(
-      facts.stations.length === 0
-        ? null
-        : {
-            heading: '',
-            details: 'Stations',
-            text: stationsTable(facts.stations),
-            shrink: 4,
-          },
-    ),
+    {
+      name: 'builder_report',
+      text: insertable(stripCellPaths(facts.report.trim())),
+      shrink: 2,
+    },
+    {
+      name: 'stations',
+      text: facts.stations.length === 0 ? '' : stationsTable(facts.stations),
+      shrink: 4,
+    },
   ];
+  return bodyOf(fields, templateLayout(template));
 };
 
 export const escalationSections = (facts: EscalationFacts): Section[] => {
@@ -218,16 +272,32 @@ export const escalationSections = (facts: EscalationFacts): Section[] => {
     facts.reason === null
       ? 'unknown'
       : `${REASON_TEXT[facts.reason]} (\`${facts.reason}\`)`;
+  const completed = completedText(facts.completed);
   return [
     {
       heading: `genba stopped on order \`${facts.slug}\``,
-      text: `- Reason: ${reason}\n- Station: \`${facts.stationId ?? 'unknown'}\``,
+      text: [
+        `- Reason: ${reason}`,
+        `- Station: \`${facts.stationId ?? 'unknown'}\``,
+        ...(facts.incidentId === null
+          ? []
+          : [`- Incident: \`${facts.incidentId}\``]),
+      ].join('\n'),
     },
     {
       heading: 'Work Order',
       text: insertable(facts.objective.trim() || facts.title),
       shrink: 2,
     },
+    ...present(
+      completed === ''
+        ? null
+        : {
+            heading: 'Completed',
+            text: insertable(completed),
+            shrink: 1,
+          },
+    ),
     {
       heading: 'Failure',
       text: insertable(facts.summary.trim() || NONE),
@@ -236,6 +306,14 @@ export const escalationSections = (facts: EscalationFacts): Section[] => {
     ...present(
       diagnosis
         ? { heading: 'Diagnosis', text: insertable(diagnosis), shrink: 1 }
+        : null,
+    ),
+    ...present(
+      facts.resumable && facts.incidentId !== null
+        ? {
+            heading: 'Resume',
+            text: resumeText(facts.incidentId, facts.stationId),
+          }
         : null,
     ),
     ...present(

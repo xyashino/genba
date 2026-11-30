@@ -11,8 +11,8 @@ import type { ProcessPort } from '@repo/host/ports/process.port';
 import {
   ANDON_LABEL,
   ARG_BYTES_LIMIT,
+  andonBodyOf,
   andonMarkerOf,
-  andonSectionsOf,
   andonUpdateWarnings,
   bodyArgs,
   createdRefOf,
@@ -95,7 +95,7 @@ const createForge = (
         const next = fitTitle(title);
         const composed = composeDescription({
           existing: null,
-          sections: body,
+          body,
           title: next,
           limit: BODY_LIMIT,
         });
@@ -120,7 +120,7 @@ const createForge = (
       });
       const composed = composeDescription({
         existing: open.body ?? '',
-        sections: body,
+        body,
         title: next.record,
         limit: BODY_LIMIT,
       });
@@ -153,7 +153,7 @@ const createForge = (
         stdout,
         'gh issue list',
       ).find((issue) => issue.body?.includes(marker));
-      const sections = andonSectionsOf(orderSlug, body);
+      const sections = andonBodyOf(orderSlug, body);
       if (existing !== undefined) {
         const next = titleFor({
           existing: existing.title,
@@ -162,7 +162,7 @@ const createForge = (
         });
         const composed = composeDescription({
           existing: existing.body ?? '',
-          sections,
+          body: sections,
           title: next.record,
           limit: BODY_LIMIT,
         });
@@ -187,7 +187,7 @@ const createForge = (
       const next = fitTitle(title);
       const composed = composeDescription({
         existing: null,
-        sections,
+        body: sections,
         title: next,
         limit: BODY_LIMIT,
       });

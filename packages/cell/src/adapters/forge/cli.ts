@@ -2,7 +2,8 @@ import type { z } from 'zod';
 import { ForgeError } from '../../ports/forge.port.ts';
 import type { ForgeRef } from '../../ports/forge.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { Section } from '../../domain/description.ts';
+import { blocksBody } from '../../domain/description.ts';
+import type { Body, Section } from '../../domain/description.ts';
 import { redactSecrets } from '@repo/line/secrets';
 
 export const ANDON_LABEL = {
@@ -18,10 +19,11 @@ export const ARG_BYTES_LIMIT = 131_000;
 export const andonMarkerOf = (orderSlug: string): string =>
   `<!-- genba:andon:${orderSlug} -->`;
 
-export const andonSectionsOf = (
+export const andonBodyOf = (
   orderSlug: string,
   body: readonly Section[],
-): Section[] => [...body, { heading: '', text: andonMarkerOf(orderSlug) }];
+): Body =>
+  blocksBody([...body, { heading: '', text: andonMarkerOf(orderSlug) }]);
 
 // A token may create issues but not edit them: the found issue must stay linked.
 export const andonUpdateWarnings = async (

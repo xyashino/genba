@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -9,7 +9,9 @@ import {
 } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
+import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { EXIT } from '../domain/exit-codes.ts';
 import { FORGE_STATE_ENV } from '@repo/cell/__tests__/support/forge-state';
 import type { FakeForgeState } from '@repo/cell/__tests__/support/forge-state';
@@ -175,6 +177,9 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     );
     expect(existsSync(join(repo, '.genba', 'lines/standard.yml'))).toBe(true);
     expect(existsSync(join(repo, '.genba', 'roles/builder.md'))).toBe(false);
+    expect(
+      readFileSync(join(repo, '.genba', 'templates', 'pr.md'), 'utf8'),
+    ).toBe(DEFAULT_PR_TEMPLATE);
     expect(config).toMatchObject({
       rules: './.agents/rules',
       skills: './.agents/skills',
@@ -368,6 +373,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(issue!.body).toContain('broken.txt breaks make test');
       expect(issue!.body).not.toContain('## Diagnosis\n\n_none_');
       expect(issue!.body).toContain(draft!.url);
+      expect(draft!.body).toContain('## Work Order\n\nFORCE_FAILURE');
       const [incident] = JSON.parse(genba('incident', '--json'));
       expect(incident).toMatchObject({
         reason: 'step_retries_exhausted',
@@ -375,6 +381,57 @@ describe('standalone genba on a fresh non-Bun repo', () => {
         issueUrl: issue!.url,
         draftPrUrl: draft!.url,
       });
+      for (const body of [draft!.body, issue!.body]) {
+        expect(body).toContain(
+          '- `build`: feat(app): add greeting\n  - Adds the greeting file',
+        );
+        expect(body).not.toContain(repo);
+      }
+      expect(issue!.body).toContain('- Run on: the genba host of this repo');
+      expect(issue!.body).toContain(`- Incident: \`${incident.id}\``);
+      expect(issue!.body).toContain(
+        `genba incident resolve ${incident.id} <resolution> --step quality-gate`,
+      );
+      for (const resolution of INCIDENT_RESOLUTIONS) {
+        expect(issue!.body).toContain(`\`${resolution}\``);
+      }
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'keeps a token from a diagnosis path out of the draft and the andon issue',
+    async () => {
+      // Built at runtime so the repo's own scans never see a whole token in source.
+      const token = 'ghp_' + 'h'.repeat(36);
+      const incidentIds = () =>
+        (JSON.parse(genba('incident', '--json')) as { id: string }[]).map(
+          (entry) => entry.id,
+        );
+      const before = incidentIds();
+      genba(
+        'orders',
+        'import',
+        addOrder('leak-path', 'FORCE_FAILURE LEAK_DIAGNOSIS'),
+      );
+
+      const { order } = await settled('leak-path');
+
+      expect(order.status).toBe('blocked');
+      const draft = forge().prs.find((pr) => pr.branch === 'genba/leak-path');
+      const issue = forge().issues.find((item) =>
+        item.title.includes('leak-path'),
+      );
+      expect(draft).toBeDefined();
+      expect(issue).toBeDefined();
+      for (const body of [draft!.body, issue!.body]) {
+        expect(body).not.toContain(token);
+      }
+      const created = (
+        JSON.parse(genba('incident', '--json')) as { id: string }[]
+      ).filter((entry) => !before.includes(entry.id));
+      expect(created).toHaveLength(1);
+      genba('incident', 'resolve', created[0]!.id, 'cancel');
     },
     SETTLE_MS,
   );
@@ -904,6 +961,222 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     },
     SETTLE_MS,
   );
+
+  describe('PR template', () => {
+    const template = join(repo, '.genba', 'templates', 'pr.md');
+    const branchOf = (slug: string) =>
+      forge().prs.find((pr) => pr.branch === `genba/${slug}`);
+
+    const doctorCheck = (name: string) => {
+      const { stdout } = spawnSync(binary, ['doctor', '--json'], {
+        cwd: repo,
+        env,
+        encoding: 'utf8',
+      });
+      return (
+        JSON.parse(stdout) as { name: string; level: string; detail: string }[]
+      ).find((check) => check.name === name);
+    };
+
+    afterEach(() => {
+      rmSync(template, { force: true });
+    });
+
+    it('keeps an edited template on init and replaces it with --force', () => {
+      rmSync(join(repo, '.genba', 'config.json'));
+      writeFileSync(template, '# Edited\n\n{{summary}}\n');
+
+      genba('init');
+      expect(readFileSync(template, 'utf8')).toBe('# Edited\n\n{{summary}}\n');
+
+      genba('init', '--force');
+      expect(readFileSync(template, 'utf8')).toBe(DEFAULT_PR_TEMPLATE);
+    });
+
+    it('reports the built-in default when the repo has no template', () => {
+      expect(doctorCheck('pr template')).toMatchObject({
+        level: 'ok',
+        detail: 'built-in default',
+      });
+    });
+
+    it('reports a valid template as valid and names each problem of an invalid one', () => {
+      writeFileSync(template, '## Notes\n\n{{summary}}\n');
+      expect(doctorCheck('pr template')).toMatchObject({
+        level: 'ok',
+        detail: 'valid',
+      });
+
+      writeFileSync(template, '{{title}}\n{{summary\n');
+
+      expect(doctorCheck('pr template')).toMatchObject({
+        level: 'fail',
+        detail: expect.stringMatching(
+          /line 1: unknown placeholder \{\{title\}\}.*line 2: malformed placeholder/,
+        ),
+      });
+    });
+
+    it(
+      'lays out a delivered pull request as the custom template says',
+      async () => {
+        writeFileSync(
+          template,
+          '# Delivery notes\n\n{{summary}}\n\n## Checks\n\n{{verification}}\n',
+        );
+        genba(
+          'orders',
+          'import',
+          addOrder('custom-layout', 'Add a greeting file.'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('custom-layout');
+
+        expect(order.status).toBe('delivered');
+        const body = branchOf('custom-layout')!.body;
+        expect(body).toContain('# Delivery notes');
+        expect(body).toContain('## Checks');
+        expect(body).not.toContain('## Decision');
+        expect(body).toContain('<!-- genba:start -->');
+      },
+      SETTLE_MS,
+    );
+
+    it(
+      'delivers with the built-in layout when the template is missing',
+      async () => {
+        genba(
+          'orders',
+          'import',
+          addOrder('default-layout', 'Add a greeting file.'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('default-layout');
+
+        expect(order.status).toBe('delivered');
+        const body = branchOf('default-layout')!.body;
+        expect(body).toContain('## Summary');
+        expect(body).toContain('<summary>Audit output</summary>');
+      },
+      SETTLE_MS,
+    );
+
+    it(
+      'blocks an invalid template before any push and delivers once it is fixed',
+      async () => {
+        writeFileSync(template, '## Summary\n\n{{sumary}}\n');
+        genba(
+          'orders',
+          'import',
+          addOrder('bad-template', 'Add a greeting file.'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('bad-template');
+
+        expect(order.status).toBe('blocked');
+        // Only the escalation's draft exists: delivery stopped before its push.
+        expect(branchOf('bad-template')).toMatchObject({ draft: true });
+        const incident = (
+          JSON.parse(genba('incident', '--json')) as {
+            id: string;
+            summary: string;
+          }[]
+        ).find((entry) => entry.summary.includes('{{sumary}}'));
+        expect(incident!.summary).toContain('.genba/templates/pr.md');
+        expect(incident!.summary).toContain(
+          'line 3: unknown placeholder {{sumary}}',
+        );
+
+        writeFileSync(template, DEFAULT_PR_TEMPLATE);
+        genba('incident', 'resolve', incident!.id, 'retry_step');
+        const { order: delivered } = await settled('bad-template');
+
+        expect(delivered.status).toBe('delivered');
+        expect(branchOf('bad-template')).toMatchObject({ draft: false });
+      },
+      SETTLE_MS,
+    );
+
+    it(
+      'refuses a secret written in the template before any push',
+      async () => {
+        // Built at runtime so the repo's own scans never see a whole token in source.
+        const token = 'ghp_' + 'f'.repeat(36);
+        writeFileSync(template, `## Summary\n\n{{summary}}\n\n${token}\n`);
+        genba(
+          'orders',
+          'import',
+          addOrder('template-token', 'Add a greeting file.'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('template-token');
+
+        expect(order.status).toBe('blocked');
+        expect(git(origin, 'branch', '--list', 'genba/template-token')).toBe(
+          '',
+        );
+        expect(branchOf('template-token')).toBeUndefined();
+      },
+      SETTLE_MS,
+    );
+
+    it(
+      'refuses a secret in template text that the layout drops before any push',
+      async () => {
+        // Built at runtime so the repo's own scans never see a whole token in source.
+        const token = 'ghp_' + 'j'.repeat(36);
+        writeFileSync(
+          template,
+          `## Summary\n\n{{summary}}\n\n## Decision\n\n<!-- ${token} -->\n\n{{decision}}\n`,
+        );
+        genba(
+          'orders',
+          'import',
+          addOrder('dropped-token', 'Add a greeting file.'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('dropped-token');
+
+        expect(order.status).toBe('blocked');
+        expect(git(origin, 'branch', '--list', 'genba/dropped-token')).toBe('');
+        expect(branchOf('dropped-token')).toBeUndefined();
+      },
+      SETTLE_MS,
+    );
+
+    it(
+      'refuses a secret in the Builder report when the template has no report placeholder',
+      async () => {
+        writeFileSync(template, '## Summary\n\n{{summary}}\n');
+        genba(
+          'orders',
+          'import',
+          addOrder('report-token', 'Add a greeting file. LEAK_SECRET'),
+        );
+        genba('start', '1');
+
+        const { order } = await settled('report-token');
+
+        expect(order.status).toBe('blocked');
+        expect(git(origin, 'branch', '--list', 'genba/report-token')).toBe('');
+        expect(branchOf('report-token')).toBeUndefined();
+      },
+      SETTLE_MS,
+    );
+  });
+
+  it('names every incident resolution in help', () => {
+    const help = genba('--help');
+
+    for (const resolution of INCIDENT_RESOLUTIONS) {
+      expect(help).toContain(resolution);
+    }
+  });
 
   it('removes the `import` command', () => {
     const refusal = refusedBy(repo, 'import', addOrder('gone', 'Add.'));

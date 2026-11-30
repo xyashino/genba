@@ -94,7 +94,7 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
     'report.md',
     `## Changes\n- greeting\n\n## Checks\n- make test\n${leak}`,
   );
-  output('commit.txt', 'feat(app): add greeting\n');
+  output('commit.txt', 'feat(app): add greeting\n\n- Adds the greeting file\n');
   record({ event: 'done', ...report('done') });
 } else if (
   station === 'audit' &&
@@ -107,9 +107,13 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
   output('audit.md', '## Verdict\npass\n\n## Findings\nnone\n');
   record({ event: 'verdict', ...report('verdict pass') });
 } else if (station === 'mechanic') {
+  // Built at runtime so the repo's own scans never see a whole token in source.
+  const cause = text.includes('LEAK_DIAGNOSIS')
+    ? `/home/${'ghp_' + 'h'.repeat(36)}/broken.txt breaks make test`
+    : 'broken.txt breaks make test';
   output(
     'diagnosis.md',
-    '## Cause\nbroken.txt breaks make test\n\n## Action\nA human must remove it.\n',
+    `## Cause\n${cause}\n\n## Action\nA human must remove it.\n`,
   );
   record({ event: 'incident', ...report('incident escalate') });
 }

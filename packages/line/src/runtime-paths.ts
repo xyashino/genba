@@ -3,6 +3,7 @@ export const DAEMON_HOST = '127.0.0.1';
 export const MANIFEST_PATH = '.genba/config.json';
 export const LINES_DIR = '.genba/lines';
 export const ROLES_DIR = '.genba/roles';
+export const PR_TEMPLATE_PATH = '.genba/templates/pr.md';
 export const WIKI_DIR = '.genba/wiki';
 export const DECISIONS_DIR = 'decisions';
 export const DEFAULT_GUIDANCE_DIRS = {

@@ -1,5 +1,5 @@
 import type { PrOutcome } from '@repo/contracts/enums';
-import type { Section } from '../domain/description.ts';
+import type { Body, Section } from '../domain/description.ts';
 
 export type PublishPrSpec = {
   cwd: string;
@@ -7,7 +7,7 @@ export type PublishPrSpec = {
   baseBranch: string;
   title: string;
   /** genba's text only; the adapter keeps whatever a person wrote around it */
-  body: readonly Section[];
+  body: Body;
   draft: boolean;
 };
 

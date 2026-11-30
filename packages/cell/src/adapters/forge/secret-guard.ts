@@ -15,7 +15,7 @@ export const guardedForge = (forge: ForgePort): ForgePort => ({
   publishPr: async (spec) => {
     refuse([
       ...findSecrets('PR title', spec.title),
-      ...findSecrets('PR body', spec.body.map((s) => s.text).join('\n')),
+      ...findSecrets('PR body', spec.body.full),
     ]);
     return forge.publishPr(spec);
   },

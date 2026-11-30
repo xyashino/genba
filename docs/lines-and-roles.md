@@ -1,6 +1,6 @@
 # Lines, Roles, and Forge Andon
 
-Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/roles/<name>.md` is optional. `genba init` writes config and lines from templates embedded in the binary (`with { type: 'text' }`); it keeps existing files unless `--force`. Runtime reads repo files from the repo root (never order worktrees), falling back to built-in roles (`planner`, `builder`, `doctor`, `mechanic`) when `.genba/roles/<name>.md` is absent. A repo role may declare `extends: builtin:<name>` to inherit a built-in role and override only frontmatter or append repo notes. `genba doctor` parses every line and the roles they use.
+Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/roles/<name>.md` is optional. `genba init` writes config and lines from templates embedded in the binary (`with { type: 'text' }`), and the PR/MR body template `.genba/templates/pr.md`; it keeps existing files unless `--force`. Runtime reads repo files from the repo root (never order worktrees), falling back to built-in roles (`planner`, `builder`, `doctor`, `mechanic`) when `.genba/roles/<name>.md` is absent. A repo role may declare `extends: builtin:<name>` to inherit a built-in role and override only frontmatter or append repo notes. Lines have no built-in fallback; the PR/MR template is the one exception (see PR/MR Template below). `genba doctor` parses every line and the roles they use, and checks the PR/MR template.
 
 ## Repo Manifest (`.genba/config.json`)
 
@@ -155,9 +155,48 @@ Omitted `--feedback` / `--diagnosis` comes from `audit.md` / `diagnosis.md`. Exi
 | **Delivered**         | Push branch, open/update PR/MR with layout below                                | Save `prUrl`, `prNumber`, job runner / model / duration; merge sync in Phase 4 |
 | **Escalated (Andon)** | Push WIP branch, open Draft PR/MR + `genba:andon` Issue with Mechanic diagnosis | Save `issueUrl`, `draftPrUrl`; free Cell immediately                           |
 
+### PR/MR Template (`.genba/templates/pr.md`)
+
+One file for GitHub PRs and GitLab MRs, read from the repo root (never the order worktree). `genba init` writes it and keeps an existing file unless `--force`. Missing file: the built-in default, the layout under Delivered PR/MR Body. That is the one exception to "no built-in fallback": lines have none.
+
+Placeholders, each replaced by its section's text:
+
+| Placeholder          | Section                             |
+| :------------------- | :---------------------------------- |
+| `{{summary}}`        | `Summary`                           |
+| `{{changes}}`        | `Changes`                           |
+| `{{decision}}`       | `Decision`                          |
+| `{{verification}}`   | `Verification` (recorded runs only) |
+| `{{audit_output}}`   | `Audit output` (collapsed)          |
+| `{{work_order}}`     | `Work order` (collapsed)            |
+| `{{builder_report}}` | `Builder report` (collapsed)        |
+| `{{stations}}`       | `Stations` (collapsed)              |
+
+- Names are exact and each placeholder appears at most once; `{{ summary }}` is unknown.
+- Grammar: after CRLF and lone CR are read as LF and HTML comments are removed (an unclosed comment is a problem), every line is exactly one of:
+  - a. blank
+  - b. `{{name}}` alone (trimmed), known name
+  - c. ATX heading with static text: not empty, no `{{`, `}}` or `<`
+  - d. thematic break (`---`, `***`, `___`) with a blank line, or the file start, before it
+  - e. collapsed block: `<details>`, `<summary>LABEL</summary>` with LABEL one of `Audit output`, `Work order`, `Builder report`, `Stations`, one placeholder line other than `{{verification}}`, `</details>`; blank lines allowed between
+  - f. static text: no `{{`, `}}` or `<`; not a code fence; not a setext underline (`===`, `-`, `--`); not a line of list, quote or task markers only
+- Anything else is a problem, named by line and text: raw HTML (second `<summary>`, nested `<details>`, `<h2>`), code fences, setext headings, placeholders inline, in lists or in headings, unknown and malformed placeholders. A placeholder line directly above `---` is refused: put a blank line between them.
+- Rendering: an empty value removes its line, or its whole collapsed block. Then each heading whose section (subsections included) held a placeholder and now holds only blank lines and thematic breaks is dropped, so no empty heading is written. Static text and headings without placeholders stay, and inserted values are never dropped or changed, blank lines included. Runs of blank lines between template items collapse to one. HTML comments are removed from the output.
+- No `{{verification}}` in the template: genba appends `## Verification` with the recorded runs, when there are any.
+- Verification shows only recorded runs: a template cannot add a passed check. The guard covers every heading whose text contains `Verification` (any case) and the section holding `{{verification}}`: the text under the nearest heading above it, or the text before the first heading. A section runs to the next heading of the same or higher level, subsections included.
+  - A `Verification` heading must read exactly so and its section must hold `{{verification}}`.
+  - In those sections only `{{verification}}` may stand bare. Every other placeholder goes in a built-in collapsed block.
+  - Only a, b, d and e are allowed there: no f line and no subheading. Collapsed blocks keep their built-in labels.
+  - HTML or bold pseudo-headings, headings inside block quotes (`> ## Verification`) and text in other sections are not checked.
+- genba adds its markers even when the template has none; any `<!-- ... -->` comment written in the template is dropped.
+- Free text is kept and counts against the body limit below. Template size limit: 16 KiB, measured after CRLF and lone CR line endings are read as LF.
+- Secret check covers the raw template text and the raw Builder report too: a secret there stops delivery before any push, even when the layout drops it. Escalation also reads the raw goal, failure and diagnosis, so a token inside a scrubbed path still stops it.
+- `genba doctor` check `pr template`: `built-in default`, `valid`, or every problem, naming its line where it has one (unknown, malformed or repeated placeholder, empty, too large, unclosed comment, any line outside the grammar, template text, a heading or a non-built-in collapsed block in the verification section, a bare placeholder other than `{{verification}}` there, a `Verification` heading without `{{verification}}`).
+- Invalid template: delivery raises an `env_error` naming the file and each problem, before any push. Fix the file, then `genba incident resolve <id> retry_step`.
+
 ### Delivered PR/MR Body
 
-Sections, in order:
+Default layout (built-in template), sections in order:
 
 - `Summary`: order's `## Objective` section, else first paragraph, else title.
 - `Changes`: `commit.txt` body (behaviour list). Omitted when empty.
@@ -190,3 +229,28 @@ Secrets:
 - Redacted at sinks: timeline, process log, reported outcome, archived attempt files, log tails, forge CLI errors, `resolve-incident` diagnosis. An order whose slug, title or body holds a secret is refused at import.
 - The filter cannot catch every secret. Keep secrets out of orders, reports and code.
 - Live logs (herdr pane, `genba watch --full`) stay raw.
+
+### Blocked Handoff
+
+The draft PR/MR and the `genba:andon` issue carry the same handoff, in this order:
+
+- Order goal (`Work Order`).
+- `Completed`: each finished station, with the subject and behaviour list of its checkpoint commit when it has one.
+- Reason, failed station, `Failure`, `Diagnosis`.
+- `Incident`: the incident id.
+- `Resume`: `genba incident resolve <id> <resolution> --step <station>` on the genba host of the repo, and the valid resolutions (the same list `genba --help` prints).
+- Draft PR/MR link in the issue, when one exists.
+
+The handoff is scrubbed before it is written. The scrub covers the repo root, home folders, the roots below, `user@host` and `.cell/` paths only:
+
+- The repo root becomes `<repo>`; `/home/<user>`, `/Users/<user>` and `/root` become `~` where an absolute path starts, so `pages/home` and `GET /api/root` stay.
+- Absolute paths under `/tmp`, `/var`, `/opt`, `/srv`, `/usr`, `/etc`, `/mnt`, `/media`, `/private`, `/Volumes`, `/nix`, `/home`, `/Users` and `/root` become `[local path]` when not inside a word or path, so after `:`, `>`, `=` or `-L`/`-I` too. A route that starts with one of these names (for example `/home/feed`) is replaced as well.
+- ANSI colour codes are removed first, so a coloured path is still replaced.
+- `file://` URLs become `[local path]`; `user@host` and `user@IPv4` become `[user@host]`, also right after `//` (`ssh://`, `git+ssh://`, bare `//`); `.cell/` paths become `genba run file`.
+- Other routes, slash commands and closing tags are kept; `http(s)://` URLs are kept as written.
+- Not detected: other roots, bare host names and hosts inside URLs.
+
+The handoff is not templated.
+
+- `run --once` has no queue, so its handoff has no `Resume`.
+- Over the limit, `Completed` and `Diagnosis` are cut first, then `Work Order`; `Failure` is cut last. `Resume` and the markers are never cut.

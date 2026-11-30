@@ -20,8 +20,10 @@ export const slotOf = (cellId: string): number | null => {
 /** The temporary Cell of `run --once`: it has no slot, so the daemon leaves it alone. */
 export const onceIdOf = (suffix: string): string => `once-${suffix}`;
 
+export const isOnceCellId = (name: string): boolean => ONCE_ID.test(name);
+
 export const isCellId = (name: string): boolean =>
-  slotOf(name) !== null || ONCE_ID.test(name);
+  slotOf(name) !== null || isOnceCellId(name);
 
 export const cellDirOf = (cellId: string): string => `${CELLS_DIR}/${cellId}`;
 

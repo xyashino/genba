@@ -14,15 +14,23 @@ const UNDERLINE_LINE = /^([\s>]*)(=+|-+)\s*$/;
 const HTML_TAG = /<(\/?(?:details|summary|h[1-6])\b|!--)/gi;
 const TITLE_RECORD = /<!-- genba:title: (\S*) -->/;
 
-export type Section = {
-  /** rendered as `## heading`; empty when the section has none */
-  heading: string;
+export type Part = {
   text: string;
-  /** when set, the text sits in a collapsed block with this label */
-  details?: string;
-  /** lower ranks are cut first; a section without a rank is never cut */
+  /** lower ranks are cut first; a part without a rank is never cut */
   shrink?: number;
 };
+
+export type Section = Part & {
+  /** rendered as `## heading`; empty when the section has none */
+  heading: string;
+  /** when set, the text sits in a collapsed block with this label */
+  details?: string;
+};
+
+export type Layout<T extends Part> = (parts: readonly T[]) => string;
+
+/** `full`: genba's text as laid out, before any cut. `fit`: the same text shortened to a byte budget. */
+export type Body = { full: string; fit: (budget: number) => string };
 
 /** `body` null: keep the forge's description and send none. */
 export type Description = { body: string | null; warnings: string[] };
@@ -64,26 +72,35 @@ const markdownOf = ({ heading, text, details }: Section): string => {
 };
 
 const blocksOf = (sections: readonly Section[]): string =>
-  sections.map(markdownOf).join('\n\n');
+  sections
+    .filter((section) => section.text.trim() !== '')
+    .map(markdownOf)
+    .join('\n\n');
 
-const cutToFit = (sections: readonly Section[], budget: number): Section[] => {
-  const result = [...sections];
+const cutToFit = <T extends Part>(
+  parts: readonly T[],
+  layout: Layout<T>,
+  budget: number,
+): T[] => {
+  const result = [...parts];
   const shrinkable = result
-    .flatMap((section, index) =>
-      section.shrink === undefined ? [] : [{ index, rank: section.shrink }],
+    .flatMap((part, index) =>
+      part.shrink === undefined || part.text.trim() === ''
+        ? []
+        : [{ index, rank: part.shrink }],
     )
     .sort((left, right) => left.rank - right.rank);
   for (const { index } of shrinkable) {
-    if (sizeOf(blocksOf(result)) <= budget) break;
-    const section = result[index]!;
-    const excess = sizeOf(blocksOf(result)) - budget;
+    const size = sizeOf(layout(result));
+    if (size <= budget) break;
+    const part = result[index]!;
     const kept = Math.max(
       0,
-      section.text.length - excess - SHORTENED.length - SHORTENED_MARGIN,
+      part.text.length - (size - budget) - SHORTENED.length - SHORTENED_MARGIN,
     );
-    const body = section.text.slice(0, kept).trimEnd();
+    const body = part.text.slice(0, kept).trimEnd();
     result[index] = {
-      ...section,
+      ...part,
       text: body === '' ? SHORTENED : `${body}\n\n${SHORTENED}`,
     };
   }
@@ -130,14 +147,25 @@ export const recordedTitleOf = (body: string | null): string | null => {
   return encoded === undefined ? null : decodedTitleOf(encoded);
 };
 
+export const bodyOf = <T extends Part>(
+  parts: readonly T[],
+  layout: Layout<T>,
+): Body => ({
+  full: layout(parts),
+  fit: (budget) => layout(cutToFit(parts, layout, budget)),
+});
+
+export const blocksBody = (sections: readonly Section[]): Body =>
+  bodyOf(sections, blocksOf);
+
 export const composeDescription = ({
   existing,
-  sections,
+  body,
   title,
   limit,
 }: {
   existing: string | null;
-  sections: readonly Section[];
+  body: Body;
   /** the last title genba chose, or null when it never chose this one */
   title: string | null;
   limit: number;
@@ -152,12 +180,7 @@ export const composeDescription = ({
   if (budget <= 0) {
     return { body: null, warnings: [SIZE_WARNING] };
   }
-  const blocks = blocksOf(
-    cutToFit(
-      sections.filter((section) => section.text.trim() !== ''),
-      budget,
-    ),
-  );
+  const blocks = body.fit(budget);
   if (sizeOf(blocks) > budget) {
     return { body: null, warnings: [SIZE_WARNING] };
   }
