@@ -23,6 +23,20 @@ export const andonSectionsOf = (
   body: readonly Section[],
 ): Section[] => [...body, { heading: '', text: andonMarkerOf(orderSlug) }];
 
+// A token may create issues but not edit them: the found issue must stay linked.
+export const andonUpdateWarnings = async (
+  warnings: string[],
+  update: () => Promise<unknown>,
+): Promise<string[]> => {
+  try {
+    await update();
+    return warnings;
+  } catch (error) {
+    if (!(error instanceof ForgeError)) throw error;
+    return [...warnings, `andon issue not updated: ${error.message}`];
+  }
+};
+
 export const runForgeCli = async (
   process: ProcessPort,
   binary: string,

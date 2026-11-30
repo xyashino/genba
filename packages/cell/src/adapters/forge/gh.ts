@@ -13,6 +13,7 @@ import {
   ARG_BYTES_LIMIT,
   andonMarkerOf,
   andonSectionsOf,
+  andonUpdateWarnings,
   bodyArgs,
   createdRefOf,
   parseForgeJson,
@@ -165,15 +166,13 @@ const createForge = (
           title: next.record,
           limit: BODY_LIMIT,
         });
-        await patch(cwd, `issues/${existing.number}`, {
-          title: next.title,
-          ...bodyField(composed.body),
-        });
-        return {
-          url: existing.url,
-          number: existing.number,
-          warnings: composed.warnings,
-        };
+        const warnings = await andonUpdateWarnings(composed.warnings, () =>
+          patch(cwd, `issues/${existing.number}`, {
+            title: next.title,
+            ...bodyField(composed.body),
+          }),
+        );
+        return { url: existing.url, number: existing.number, warnings };
       }
       // Fails when the label exists; any other cause resurfaces from `issue create`.
       await process.run(

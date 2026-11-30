@@ -24,7 +24,7 @@ export type ForgeRef = {
 };
 
 export type ForgeResult = ForgeRef & {
-  /** shown to whoever runs genba; the write still happened */
+  /** shown to whoever runs genba; a failed andon issue update keeps its ref */
   warnings: string[];
 };
 

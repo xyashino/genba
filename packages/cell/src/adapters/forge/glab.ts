@@ -14,6 +14,7 @@ import {
   ARG_BYTES_LIMIT,
   andonMarkerOf,
   andonSectionsOf,
+  andonUpdateWarnings,
   bodyArgs,
   createdRefOf,
   parseForgeJson,
@@ -169,19 +170,17 @@ const createForge = (
           title: next.record,
           limit: BODY_LIMIT,
         });
-        await glab(
-          [
-            ...['issue', 'update', String(existing.iid)],
-            ...['--title', next.title],
-            ...bodyArgs('--description', composed.body),
-          ],
-          cwd,
+        const warnings = await andonUpdateWarnings(composed.warnings, () =>
+          glab(
+            [
+              ...['issue', 'update', String(existing.iid)],
+              ...['--title', next.title],
+              ...bodyArgs('--description', composed.body),
+            ],
+            cwd,
+          ),
         );
-        return {
-          url: existing.web_url,
-          number: existing.iid,
-          warnings: composed.warnings,
-        };
+        return { url: existing.web_url, number: existing.iid, warnings };
       }
       // Fails when the label exists; any other cause resurfaces from `issue create`.
       await process.run(
