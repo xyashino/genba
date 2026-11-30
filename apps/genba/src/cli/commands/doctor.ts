@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { BUILTIN_ROLES } from '@repo/cell/builtin/registry';
 import { guidanceKeyOf, resolveGuidance } from '@repo/cell/domain/guidance';
 import type { GuidanceEntry } from '@repo/cell/domain/guidance';
@@ -6,12 +6,14 @@ import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { agentsOf, checksOfLine, parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
+import { RUNS_DIR, runSummaryPathOf } from '@repo/line/cells';
 import {
   LINES_DIR,
   PR_TEMPLATE_PATH,
   rolePathOf,
 } from '@repo/line/runtime-paths';
 import type { RepoManifest } from '@repo/line/manifest';
+import { brokenWikiLinks, parseWikiPage } from '@repo/line/wiki';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { findDaemon } from '../daemon-link.ts';
@@ -26,6 +28,8 @@ const BINARY_SOURCES = [
   ':(exclude,glob)packages/nitpick/**',
   ':(exclude,glob)**/__tests__/**',
 ];
+// A verifiedAt starting with "--" would be read by git as an option, e.g. --output=<file>.
+const COMMIT_ID = /^[0-9a-f]{4,40}$/i;
 
 type Level = 'ok' | 'warn' | 'fail';
 
@@ -145,6 +149,82 @@ const lineChecks = async (
   ];
 };
 
+const wikiCheck = async (
+  deps: CliDeps,
+  root: string,
+  manifest: RepoManifest,
+): Promise<Check> => {
+  const entries = await deps.fs.filesAt(join(root, manifest.wiki));
+  const files = entries.filter((file) => file.endsWith('.md'));
+  if (files.length === 0) {
+    return { level: 'ok', name: 'wiki', detail: 'no wiki pages' };
+  }
+  const pages = await Promise.all(
+    files.map(async (file) => ({
+      path: relative(root, file).replaceAll('\\', '/'),
+      markdown: await deps.fs.readText(file),
+    })),
+  );
+  const known = new Set(
+    entries.map((file) => relative(root, file).replaceAll('\\', '/')),
+  );
+  const broken = pages.flatMap((page) =>
+    brokenWikiLinks(page.path, page.markdown, manifest.wiki, known).map(
+      (target) => `${page.path} -> ${target}`,
+    ),
+  );
+  const stale: string[] = [];
+  for (const page of pages) {
+    const { paths, verifiedAt } = parseWikiPage(page.path, page.markdown);
+    if (!verifiedAt || !COMMIT_ID.test(verifiedAt) || paths.length === 0) {
+      continue;
+    }
+    const diff = await deps.process.run(
+      'git',
+      ['diff', '--stat', `${verifiedAt}..HEAD`, '--', ...paths],
+      root,
+    );
+    if (diff.exitCode === 0 && diff.stdout.trim().length > 0) {
+      stale.push(page.path);
+    }
+  }
+  const problems = [
+    ...(broken.length > 0 ? [`broken links: ${broken.join(', ')}`] : []),
+    ...(stale.length > 0
+      ? [`paths changed since verifiedAt: ${stale.join(', ')}`]
+      : []),
+  ];
+  return {
+    level: broken.length > 0 ? 'fail' : stale.length > 0 ? 'warn' : 'ok',
+    name: 'wiki',
+    detail: [`${pages.length} pages`, ...problems].join('; '),
+  };
+};
+
+// Counts local run summaries only: the forge is never asked, so doctor stays offline.
+const dreamRunsCheck = async (
+  deps: CliDeps,
+  root: string,
+  manifest: RepoManifest,
+): Promise<Check> => {
+  const orderIds = await deps.fs.list(join(root, RUNS_DIR));
+  let pending = 0;
+  for (const orderId of orderIds) {
+    if (await deps.fs.exists(join(root, runSummaryPathOf(orderId)))) {
+      pending += 1;
+    }
+  }
+  const threshold = manifest.dream.everyMerged;
+  const summary = `${pending}/${threshold} run summaries pending`;
+  return pending >= threshold
+    ? {
+        level: 'warn',
+        name: 'dream runs',
+        detail: `${summary}: run \`genba dream\``,
+      }
+    : { level: 'ok', name: 'dream runs', detail: summary };
+};
+
 const herdrCheck = async (deps: CliDeps, root: string): Promise<Check> => {
   const status = await deps.process.run('herdr', ['status', 'server'], root);
   const running =
@@ -242,6 +322,8 @@ const checksOf = async (deps: CliDeps, root: string): Promise<Check[]> => {
       detail: authenticated ? 'authenticated' : 'not authenticated',
     },
     ...(await lineChecks(deps, root, manifest)),
+    await wikiCheck(deps, root, manifest),
+    await dreamRunsCheck(deps, root, manifest),
     ...(manifest.herdr ? [await herdrCheck(deps, root)] : []),
   ];
 };

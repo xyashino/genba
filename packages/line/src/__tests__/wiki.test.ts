@@ -35,6 +35,20 @@ describe('wiki page parsing and ranking', () => {
     });
   });
 
+  it('keeps an all-digit verifiedAt as text, leading zeros included', () => {
+    const page = parseWikiPage(
+      '.genba/wiki/factory.md',
+      '---\nverifiedAt: 1234567\n---',
+    );
+    const leadingZero = parseWikiPage(
+      '.genba/wiki/factory.md',
+      '---\nverifiedAt: 0123456\n---',
+    );
+
+    expect(page.verifiedAt).toBe('1234567');
+    expect(leadingZero.verifiedAt).toBe('0123456');
+  });
+
   it('ranks wiki pages matching order paths ahead of unrelated pages', () => {
     const pages = [
       parseWikiPage(
