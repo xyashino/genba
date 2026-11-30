@@ -89,7 +89,11 @@ const startDaemon = async (
       });
     }
     if (path.startsWith('/api/v1/orders?') && request.method === 'GET') {
-      return reply(200, { code: 200, items: orders, nextCursor: null });
+      return reply(200, {
+        code: 200,
+        items: orders.map((order) => ({ ...order, waitingOn: null })),
+        nextCursor: null,
+      });
     }
     if (path === '/api/v1/orders/sync-prs' && request.method === 'POST') {
       const body = (await bodyOf(request)) as {

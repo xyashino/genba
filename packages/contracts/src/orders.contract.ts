@@ -54,6 +54,10 @@ export const workOrderSchema = z.object({
   mergedAt: z.string().nullable(),
 });
 
+export const waitingOnSchema = z
+  .object({ slug: slugSchema, status: orderStatusSchema })
+  .nullable();
+
 export const listOrdersContract = {
   in: {
     query: paginationIn.extend({
@@ -62,7 +66,7 @@ export const listOrdersContract = {
     }),
   },
   out: {
-    200: pageOut(workOrderSchema),
+    200: pageOut(workOrderSchema.extend({ waitingOn: waitingOnSchema })),
   },
 } satisfies ZodContract;
 
@@ -129,3 +133,4 @@ export const syncPrsContract = {
 export type Evidence = z.infer<typeof evidenceSchema>;
 export type OrderStep = z.infer<typeof orderStepSchema>;
 export type WorkOrder = z.infer<typeof workOrderSchema>;
+export type WaitingOn = z.infer<typeof waitingOnSchema>;

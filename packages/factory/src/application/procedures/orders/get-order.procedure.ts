@@ -1,6 +1,7 @@
 import { getOrderContract } from '@repo/contracts/jobs.contract';
 import { NotFound } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
+import { waitingOnOf } from '../../orders/waiting-on.ts';
 
 export const getOrderProcedure = cliProcedure(getOrderContract)((
   { params },
@@ -11,6 +12,7 @@ export const getOrderProcedure = cliProcedure(getOrderContract)((
   return {
     code: 200 as const,
     order,
+    waitingOn: waitingOnOf(order, (slug) => ctx.store.findOrder(slug)),
     steps: ctx.store.stepsOf(order.id),
     jobs: ctx.store.jobsOf(order.id),
   };

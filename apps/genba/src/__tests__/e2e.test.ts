@@ -1290,4 +1290,25 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       ).trim(),
     ).toBe('imported 2, already known 0, not queued 0');
   });
+
+  it('shows a child waiting on its queued parent, and cancels the child with the parent', () => {
+    writeFileSync(
+      join(repo, 'wait-parent.md'),
+      '---\ntitle: wait parent\n---\nAdd.\n',
+    );
+    writeFileSync(
+      join(repo, 'wait-child.md'),
+      '---\ntitle: wait child\nparent: wait-parent\n---\nAdd.\n',
+    );
+
+    genba('orders', 'import', 'wait-parent.md', 'wait-child.md');
+    const queue = genba('queue');
+    const waiting = genba('order', 'wait-child');
+    genba('order', 'cancel', 'wait-parent');
+
+    expect(queue).toContain('queued, waiting on wait-parent (queued)');
+    expect(waiting).toContain('waiting on wait-parent (queued)');
+    expect(orderOf('wait-child').order.status).toBe('cancelled');
+    expect(genba('order', 'wait-child')).not.toContain('waiting on');
+  });
 });

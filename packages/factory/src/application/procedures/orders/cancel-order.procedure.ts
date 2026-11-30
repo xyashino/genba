@@ -4,6 +4,7 @@ import type { FactoryContext } from '../../core/context.ts';
 import { InvalidState, NotFound } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
 import { applyDecision } from '../../orders/apply-decision.ts';
+import { cancelQueuedDescendants } from '../../orders/cancel-queued-descendants.ts';
 
 const FINISHED = ['delivered', 'merged', 'closed', 'cancelled'];
 
@@ -21,6 +22,7 @@ const cancelOrder = (context: FactoryContext, key: string): StoredOrder =>
       orderStatus: 'cancelled',
       incident: { resolution: 'cancel', resolved: true },
     });
+    cancelQueuedDescendants(context, order);
     return context.store.findOrder(order.id)!;
   });
 

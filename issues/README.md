@@ -27,7 +27,6 @@ Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `
 | [No release publishes binaries](./release-binaries-not-published.md) | task | medium | confirmed |
 | [New worktree can start from stale base](./worktree-base-can-be-stale.md) | decision | medium | confirmed |
 | [Interrupted test run leaves daemons](./interrupted-test-run-leaves-daemons.md) | bug | medium | confirmed |
-| [Child waits forever on cancelled or blocked parent](./child-order-waits-on-dead-parent.md) | decision | low | confirmed |
 | [Runner can escape if Cell dies right after start](./runner-pid-tracking-window.md) | bug | low | likely |
 | [`.ts` import rule not enforced](./ts-import-paths-not-linted.md) | task | low | confirmed |
 | [Usage storage and cost deferred](./usage-storage-and-cost-deferred.md) | question | low | confirmed |
