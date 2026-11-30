@@ -12,7 +12,8 @@ Injectable autonomous software factory for any git repo. Wraps existing AI CLIs 
 ## Core Value
 
 - **60-second injection**: `genba init` auto-detects stack, verify checks, rules, runners, and git forge -> writes one `.genba/config.json`.
-- **Repo-agnostic engine**: binary ships templates for Lines (`fast`, `standard`, `feature`) and roles (`planner`, `builder`, `doctor`, `mechanic`); each repo owns its copies in `.genba/`.
+- **Repo-agnostic engine**: binary ships templates for Lines (`fast`, `standard`, `feature`) and roles (`planner`, `builder`, `doctor`, `mechanic`, `kaizen`); each repo owns its copies in `.genba/`.
+- **Repo knowledge wiki**: `.genba/wiki/` holds the committed knowledge pages. `genba dream` consolidates merged runs into them through the `kaizen` role and cleans closed runs; parallel orders never edit the wiki.
 - **Lower token waste**: Surgical role context, live `genba operator done` guards.
 - **Forge-native**: Opens PR/MR on delivery; pushes WIP Draft PR + `genba:andon` Issue on escalation (`gh` / `glab`).
 - **Provable ROI (`genba stats`)**: First-Pass Yield, Autonomous Rate, Merge Rate from local SQLite.
