@@ -15,6 +15,7 @@ import {
   ApiUnreachableError,
 } from '@repo/cell/ports/loopback-api.port';
 import { DREAM_LINE_TEMPLATE } from '../builtin/registry.ts';
+import { runClean } from './commands/clean.ts';
 import { runDoctor } from './commands/doctor.ts';
 import { runDream } from './commands/dream.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
@@ -57,6 +58,8 @@ const USAGE = `usage: genba <command>
                                Cell history in detail, then live
   dream [--now] [--dry-run] [--json]
                                consolidate merged runs into .genba/wiki/ and clean closed runs
+  clean [--dry-run] [--json]   remove closed runs and worktrees and branches of
+                               closed or merged orders
   operator <verb>              used by agents inside a station`;
 
 const parse = (argv: readonly string[]) =>
@@ -154,6 +157,8 @@ const route = (
       return first === undefined || first === 'list'
         ? runIncidentList(deps, { all: values.all, json })
         : null;
+    case 'clean':
+      return runClean(deps, { dryRun: values['dry-run'], json });
     case 'watch': {
       const { full, cell, order } = values;
       if (full) return json ? null : runWatchFull(deps, { cell, order });
