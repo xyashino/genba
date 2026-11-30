@@ -14,6 +14,15 @@ const GATE_OUTCOME = {
   evidence: [{ kind: 'check', name: 'make test', commit: 'abc1234' }],
 };
 
+type Call = ReturnType<typeof createTestApp>['call'];
+
+const child = (slug: string, parentSlug: string) => ({
+  ...ORDER,
+  slug,
+  title: slug,
+  parentSlug,
+});
+
 const replyOf = async (response: Promise<Response>) => {
   const settled = await response;
   return { status: settled.status, body: (await settled.json()) as unknown };
@@ -60,6 +69,50 @@ const deliver = async (
     body: { orders: [{ ...ORDER, slug }] },
   });
   await runJobs(call, deliveredBy(prNumber));
+};
+
+const itemOf = (body: unknown, slug: string) =>
+  (body as { items: { slug: string }[] }).items.find(
+    (item) => item.slug === slug,
+  );
+
+const statusesBySlug = (body: unknown) =>
+  Object.fromEntries(
+    (body as { items: { slug: string; status: string }[] }).items.map(
+      (item) => [item.slug, item.status],
+    ),
+  );
+
+const claim = (call: Call) =>
+  replyOf(
+    call('POST', '/cells/claims', {
+      token: CELL_TOKEN,
+      body: { cellId: 'cell-1' },
+    }),
+  );
+
+const finish = (call: Call, jobId: string, outcome: object) =>
+  replyOf(
+    call('POST', `/jobs/${jobId}/complete`, {
+      token: CELL_TOKEN,
+      body: { cellId: 'cell-1', durationMs: 1, outcome },
+    }),
+  );
+
+const jobIdOf = (reply: { body: unknown }) =>
+  (reply.body as { assignment: { job: { id: string } } }).assignment.job.id;
+
+const blockParent = async (call: Call) => {
+  await finish(call, jobIdOf(await claim(call)), {
+    kind: 'blocked',
+    reason: 'needs a human',
+  });
+  await finish(call, jobIdOf(await claim(call)), {
+    kind: 'escalated',
+    issueUrl: null,
+    draftPrUrl: null,
+    warning: null,
+  });
 };
 
 describe('factory server', () => {
@@ -344,6 +397,96 @@ describe('factory server', () => {
 
     expect(claim.body).toMatchObject({ assignment: null });
     expect(detail.body).toMatchObject({ order: { status: 'queued' } });
+  });
+
+  it('cancels queued children at every level when the parent is cancelled', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [
+          ORDER,
+          child('add-form', 'add-login'),
+          child('add-form-tests', 'add-form'),
+        ],
+      },
+    });
+
+    const cancelled = await replyOf(call('POST', '/orders/add-login/cancel'));
+    const listed = await replyOf(call('GET', '/orders'));
+
+    expect(cancelled.body).toMatchObject({ order: { status: 'cancelled' } });
+    expect(statusesBySlug(listed.body)).toEqual({
+      'add-login': 'cancelled',
+      'add-form': 'cancelled',
+      'add-form-tests': 'cancelled',
+    });
+  });
+
+  it('keeps queued children of a blocked parent and names the parent they wait on', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: { orders: [ORDER, child('add-form', 'add-login')] },
+    });
+    await blockParent(call);
+
+    const listed = await replyOf(call('GET', '/orders'));
+    const detail = await replyOf(call('GET', '/orders/add-form'));
+
+    expect(itemOf(listed.body, 'add-login')).toMatchObject({
+      status: 'blocked',
+      waitingOn: null,
+    });
+    expect(itemOf(listed.body, 'add-form')).toMatchObject({
+      status: 'queued',
+      waitingOn: { slug: 'add-login', status: 'blocked' },
+    });
+    expect(detail.body).toMatchObject({
+      order: { status: 'queued' },
+      waitingOn: { slug: 'add-login', status: 'blocked' },
+    });
+  });
+
+  it('names a queued parent in the wait reason of its child', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: { orders: [ORDER, child('add-form', 'add-login')] },
+    });
+
+    const listed = await replyOf(call('GET', '/orders'));
+
+    expect(itemOf(listed.body, 'add-form')).toMatchObject({
+      waitingOn: { slug: 'add-login', status: 'queued' },
+    });
+  });
+
+  it('cancels queued children when the blocked parent is resolved as cancel', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [
+          ORDER,
+          child('add-form', 'add-login'),
+          child('add-form-tests', 'add-form'),
+        ],
+      },
+    });
+    await blockParent(call);
+    const open = await replyOf(call('GET', '/incidents?openOnly=true'));
+    const incidentId = (open.body as { items: { id: string }[] }).items[0]!.id;
+
+    const resolved = await replyOf(
+      call('POST', `/incidents/${incidentId}/resolve`, {
+        body: { resolution: 'cancel' },
+      }),
+    );
+    const listed = await replyOf(call('GET', '/orders'));
+
+    expect(resolved.status).toBe(200);
+    expect(statusesBySlug(listed.body)).toEqual({
+      'add-login': 'cancelled',
+      'add-form': 'cancelled',
+      'add-form-tests': 'cancelled',
+    });
   });
 
   it('lists incidents when openOnly is false', async () => {

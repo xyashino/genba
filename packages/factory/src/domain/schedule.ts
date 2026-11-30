@@ -323,6 +323,9 @@ export const decideAfterJob = (input: DecisionInput): Decision => {
   };
 };
 
+export const isParentReady = (status: OrderStatus): boolean =>
+  PARENT_READY.includes(status);
+
 /** In-progress orders first, then priority, then age; a child waits for its parent. */
 export const rankCandidates = <T extends Candidate>(
   candidates: readonly T[],
@@ -332,8 +335,7 @@ export const rankCandidates = <T extends Candidate>(
       (order) =>
         (order.status === 'queued' || order.status === 'running') &&
         (order.parentSlug === null ||
-          (order.parentStatus !== null &&
-            PARENT_READY.includes(order.parentStatus))),
+          (order.parentStatus !== null && isParentReady(order.parentStatus))),
     )
     .sort(
       (a, b) =>

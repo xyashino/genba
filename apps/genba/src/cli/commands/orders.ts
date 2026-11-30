@@ -32,6 +32,9 @@ const detailOf = async (api: LoopbackApiPort, key: string) =>
     await api.request('GET', `/orders/${encodeURIComponent(key)}`),
   );
 
+const waitTextOf = ({ slug, status }: { slug: string; status: string }) =>
+  `waiting on ${slug} (${status})`;
+
 const filesOf = async (deps: CliDeps, path: string): Promise<string[]> => {
   const full = resolve(deps.cwd, path);
   if (!(await deps.fs.exists(full))) {
@@ -137,7 +140,9 @@ export const runQueue = async (
           ['ORDER', 'STATUS', 'PRIORITY', 'LINE', 'PR'],
           orders.map((order) => [
             order.slug,
-            order.status,
+            order.waitingOn === null
+              ? order.status
+              : `${order.status}, ${waitTextOf(order.waitingOn)}`,
             order.priority,
             order.line,
             order.prUrl ?? '',
@@ -158,10 +163,11 @@ export const runOrder = async (
     deps.out(JSON.stringify(detail, null, 2));
     return 0;
   }
-  const { order, steps, jobs } = detail;
+  const { order, waitingOn, steps, jobs } = detail;
   deps.out(
     [
       `${order.slug}: ${order.status} (${order.line}, ${order.priority})`,
+      ...(waitingOn === null ? [] : [waitTextOf(waitingOn)]),
       ...(order.prUrl === null ? [] : [`PR ${order.prUrl}`]),
       table(
         ['STATION', 'STATUS', 'ATTEMPTS'],

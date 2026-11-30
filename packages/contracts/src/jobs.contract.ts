@@ -11,6 +11,7 @@ import {
 import {
   evidenceSchema,
   orderStepSchema,
+  waitingOnSchema,
   workOrderSchema,
 } from './orders.contract.ts';
 
@@ -36,6 +37,7 @@ export const getOrderContract = {
     200: z.object({
       code: z.literal(200),
       order: workOrderSchema,
+      waitingOn: waitingOnSchema,
       steps: z.array(orderStepSchema),
       jobs: z.array(jobSchema),
     }),

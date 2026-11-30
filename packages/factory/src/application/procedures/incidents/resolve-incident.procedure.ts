@@ -11,6 +11,7 @@ import {
 } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
 import { applyDecision } from '../../orders/apply-decision.ts';
+import { cancelQueuedDescendants } from '../../orders/cancel-queued-descendants.ts';
 
 export type Resolution = {
   resolution: IncidentResolution;
@@ -54,6 +55,7 @@ const resolveIncident = (
       throw new InvalidState(decision.error);
     }
     applyDecision(context, order, decision);
+    if (resolution === 'cancel') cancelQueuedDescendants(context, order);
     if (diagnosis !== undefined) {
       context.store.updateIncident(incidentId, { diagnosis });
     }
