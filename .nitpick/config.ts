@@ -50,6 +50,7 @@ export default config({
     'create-pr': { source: './skills/create-pr' },
     'do-ui': { source: './skills/do-ui' },
     evidence: { source: './skills/evidence' },
+    'improve-factory': { source: './skills/improve-factory' },
     'plan-be': { source: './skills/plan-be' },
     'plan-db': { source: './skills/plan-db' },
     'plan-requirements': { source: './skills/plan-requirements' },
