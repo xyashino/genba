@@ -49,6 +49,8 @@ export const createForgeRouter = ({
       (await forgeAt(spec.cwd)).upsertAndonIssue(spec),
     getPrStatus: async (cwd, prNumber) =>
       (await forgeAt(cwd)).getPrStatus(cwd, prNumber),
+    getPrChecks: async (cwd, prNumber) =>
+      (await forgeAt(cwd)).getPrChecks(cwd, prNumber),
     checkAuth: async (cwd) => (await forgeAt(cwd)).checkAuth(cwd),
   };
 };

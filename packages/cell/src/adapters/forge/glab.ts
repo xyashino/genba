@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PrCheck } from '../../domain/ci.ts';
 import {
   TITLE_LIMIT,
   composeDescription,
@@ -53,6 +54,16 @@ const issuesSchema = z.array(
 const mrStateSchema = z.object({
   state: z.enum(['opened', 'locked', 'merged', 'closed']),
 });
+const mrPipelineSchema = z.object({
+  head_pipeline: z.object({ id: z.number().int().positive() }).nullish(),
+});
+const jobsSchema = z.array(
+  z.object({
+    name: z.string(),
+    status: z.string(),
+    retried: z.boolean().nullish(),
+  }),
+);
 
 // `locked` is GitLab's short-lived state while a merge is running.
 const MR_STATUS = {
@@ -63,6 +74,19 @@ const MR_STATUS = {
 } as const;
 
 const bareTitle = (title: string): string => title.replace(DRAFT_PREFIX, '');
+
+// A skipped job never ran, so it is not a check.
+const checkOf = ({
+  name,
+  status,
+}: z.infer<typeof jobsSchema>[number]): PrCheck | null => {
+  if (status === 'skipped') return null;
+  if (status === 'success') return { name, outcome: 'passing' };
+  if (status === 'failed' || status === 'canceled') {
+    return { name, outcome: 'failing' };
+  }
+  return { name, outcome: 'pending' };
+};
 
 const createForge = (
   process: ProcessPort,
@@ -90,6 +114,21 @@ const createForge = (
       const issues = parseForgeJson(issuesSchema, stdout, 'glab issue list');
       const found = issues.find((issue) => issue.description?.includes(marker));
       if (found !== undefined || issues.length < ISSUES_PER_PAGE) return found;
+    }
+  };
+  const pipelineJobsOf = async (cwd: string, pipelineId: number) => {
+    const jobs: z.infer<typeof jobsSchema> = [];
+    for (let page = 1; ; page += 1) {
+      const stdout = await glab(
+        [
+          'api',
+          `projects/:id/pipelines/${pipelineId}/jobs?per_page=${ISSUES_PER_PAGE}&page=${page}`,
+        ],
+        cwd,
+      );
+      const batch = parseForgeJson(jobsSchema, stdout, 'glab api');
+      jobs.push(...batch);
+      if (batch.length < ISSUES_PER_PAGE) return jobs;
     }
   };
   return {
@@ -219,6 +258,26 @@ const createForge = (
       );
       const { state } = parseForgeJson(mrStateSchema, stdout, 'glab mr view');
       return MR_STATUS[state];
+    },
+    getPrChecks: async (cwd, prNumber) => {
+      const stdout = await glab(
+        ['mr', 'view', String(prNumber), '--output', 'json'],
+        cwd,
+      );
+      const { head_pipeline: pipeline } = parseForgeJson(
+        mrPipelineSchema,
+        stdout,
+        'glab mr view',
+      );
+      if (!pipeline) return [];
+      const jobs = await pipelineJobsOf(cwd, pipeline.id);
+      // A retried job keeps its failed attempt in the list; the newest attempt decides.
+      return jobs
+        .filter((job) => job.retried !== true)
+        .flatMap((job) => {
+          const check = checkOf(job);
+          return check === null ? [] : [check];
+        });
     },
     checkAuth: async (cwd) => {
       const args = ['auth', 'status', ...(host ? ['--hostname', host] : [])];

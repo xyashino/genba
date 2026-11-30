@@ -80,6 +80,7 @@ const depsOf = (repo: string, installed: string[]): CliDeps => {
       getPrStatus: async () => {
         throw new Error('not used by doctor');
       },
+      getPrChecks: async () => [],
     }),
     out: () => {},
     err: () => {},

@@ -18,6 +18,7 @@ import {
 import { DREAM_LINE_TEMPLATE } from '../builtin/registry.ts';
 import { runClean } from './commands/clean.ts';
 import { runDoctor } from './commands/doctor.ts';
+import { runChecks } from './commands/checks.ts';
 import { runDream } from './commands/dream.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
 import { runInit } from './commands/init.ts';
@@ -50,6 +51,7 @@ const USAGE = `usage: genba <command>
   queue [--json]               list orders
   sync [--json]                record merged or closed PRs of delivered orders
   stats [--json]               OEE: first-pass yield, autonomous and merge rates
+  checks [--json]              CI result of each delivered PR
   order <slug> [--json]        show one order
   order cancel <slug>          cancel an order
   incident [--all] [--json]    list open incidents
@@ -142,6 +144,8 @@ const route = (
       return runSync(deps, { json });
     case 'stats':
       return runStats(deps, { json });
+    case 'checks':
+      return runChecks(deps, { json });
     case 'order':
       if (first === 'cancel') {
         return second === undefined ? null : runCancel(deps, second);

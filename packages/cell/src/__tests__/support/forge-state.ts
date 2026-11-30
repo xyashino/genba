@@ -10,6 +10,11 @@ export type FakeItem = {
   baseBranch?: string;
   draft?: boolean;
   label?: string;
+  /** GitHub `statusCheckRollup` items, as `gh pr view --json statusCheckRollup` prints them */
+  rollup?: unknown[];
+  /** GitLab head pipeline and its jobs, as `glab mr view` and the jobs API print them */
+  pipeline?: { id: number; status: string };
+  jobs?: { name: string; status: string; retried?: boolean }[];
 };
 
 export type FakeForgeState = {

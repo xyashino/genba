@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import { blocksBody } from '../domain/description.ts';
+import type { PrCheck } from '../domain/ci.ts';
 import { deliverySections, escalationSections } from '../domain/pr-body.ts';
 import type { DeliveryFacts, EscalationFacts } from '../domain/pr-body.ts';
 import { detectForgeRemote } from '../adapters/forge/detect.ts';
@@ -9,6 +10,7 @@ import { createGlabForge } from '../adapters/forge/glab.ts';
 import { createForgeRouter } from '../adapters/forge/router.ts';
 import { ForgeError } from '../ports/forge.port.ts';
 import { createFakeForge } from './support/forge-fixture.ts';
+import type { FakeItem } from './support/forge-state.ts';
 
 const FORGES = [
   { binary: 'gh', create: createGhForge, mr: 'pull', prCommand: 'pr' },
@@ -24,6 +26,61 @@ const FORGES = [
 const FAKE_GITHUB_TOKEN = 'ghp_' + 'a'.repeat(36);
 const GENBA_START = '<!-- genba:start -->';
 const GENBA_END = '<!-- genba:end -->';
+const CHECKS: Record<
+  'gh' | 'glab',
+  { fixture: Partial<FakeItem>; outcomes: PrCheck[] }
+> = {
+  gh: {
+    fixture: {
+      rollup: [
+        {
+          __typename: 'CheckRun',
+          name: 'build',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+        },
+        {
+          __typename: 'CheckRun',
+          name: 'lint',
+          status: 'COMPLETED',
+          conclusion: 'FAILURE',
+        },
+        {
+          __typename: 'CheckRun',
+          name: 'e2e',
+          status: 'IN_PROGRESS',
+          conclusion: '',
+        },
+        { __typename: 'StatusContext', context: 'ci/legacy', state: 'SUCCESS' },
+      ],
+    },
+    outcomes: [
+      { name: 'build', outcome: 'passing' },
+      { name: 'lint', outcome: 'failing' },
+      { name: 'e2e', outcome: 'pending' },
+      { name: 'ci/legacy', outcome: 'passing' },
+    ],
+  },
+  glab: {
+    fixture: {
+      pipeline: { id: 7, status: 'failed' },
+      jobs: [
+        { name: 'build', status: 'success' },
+        { name: 'lint', status: 'failed' },
+        { name: 'docs', status: 'skipped' },
+        { name: 'e2e', status: 'running' },
+        { name: 'unit', status: 'failed', retried: true },
+        { name: 'unit', status: 'success' },
+      ],
+    },
+    outcomes: [
+      { name: 'build', outcome: 'passing' },
+      { name: 'lint', outcome: 'failing' },
+      { name: 'e2e', outcome: 'pending' },
+      { name: 'unit', outcome: 'passing' },
+    ],
+  },
+};
 
 const setup = (forge: (typeof FORGES)[number]) => {
   const fake = createFakeForge(forge.binary);
@@ -270,6 +327,42 @@ describe.each(FORGES)('$binary forge', (forge) => {
     const signedOut = await port.checkAuth(fake.cwd);
 
     expect([signedIn, signedOut]).toEqual([true, false]);
+  });
+
+  describe('checks', () => {
+    it('reports no checks when the PR has none', async () => {
+      const { fake, port, pr } = setup(forge);
+      const { number } = await port.publishPr(pr);
+
+      const checks = await port.getPrChecks(fake.cwd, number);
+
+      expect(checks).toEqual([]);
+    });
+
+    it('reports each check with its outcome', async () => {
+      const { fake, port, pr } = setup(forge);
+      const { number } = await port.publishPr(pr);
+      const { fixture, outcomes } = CHECKS[forge.binary];
+      fake.update((state) => {
+        Object.assign(state.prs[0]!, fixture);
+      });
+
+      const checks = await port.getPrChecks(fake.cwd, number);
+
+      expect(checks).toEqual(outcomes);
+    });
+
+    it('raises a forge error when the lookup fails', async () => {
+      const { fake, port, pr } = setup(forge);
+      const { number } = await port.publishPr(pr);
+      fake.update((state) => {
+        state.failing.push(`${forge.prCommand} view`);
+      });
+
+      await expect(port.getPrChecks(fake.cwd, number)).rejects.toThrow(
+        ForgeError,
+      );
+    });
   });
 
   describe('layout', () => {

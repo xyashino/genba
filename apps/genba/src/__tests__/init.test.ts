@@ -47,6 +47,7 @@ const depsOf = (repo: string, installed: string[]): CliDeps => {
       getPrStatus: async () => {
         throw new Error('not used by init');
       },
+      getPrChecks: async () => [],
     }),
     out: () => {},
     err: () => {},
