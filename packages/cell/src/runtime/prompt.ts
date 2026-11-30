@@ -1,4 +1,5 @@
 import { relative } from 'node:path';
+import { toPosixPath } from '@repo/line/runtime-paths';
 import type { WikiPageSummary } from '@repo/line/wiki';
 import type { SkillSummary } from '../domain/guidance.ts';
 import type { RoleDefinition } from '../domain/role.ts';
@@ -6,6 +7,7 @@ import type { Workspace } from './context.ts';
 
 const NONE = '_none_';
 const PLAIN_ARG = /^[A-Za-z0-9_./:=-]+$/;
+const WIN_PLAIN_ARG = /^[A-Za-z0-9_./:\\=-]+$/;
 
 export type StationInput = { name: string; content: string };
 
@@ -26,8 +28,20 @@ export type PromptFooter = {
   inputs: readonly StationInput[];
 };
 
-const shellQuote = (value: string): string =>
-  PLAIN_ARG.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+const winQuote = (value: string): string => {
+  const escaped = value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+};
+
+const shellQuote = (
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string => {
+  if (platform === 'win32') {
+    return WIN_PLAIN_ARG.test(value) ? value : winQuote(value);
+  }
+  return PLAIN_ARG.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+};
 
 const readSection = (title: string, paths: readonly string[]): string[] =>
   paths.length === 0
@@ -72,8 +86,13 @@ const wikiSection = (wiki: readonly WikiPageSummary[]): string[] =>
         `Repo knowledge wiki. Read relevant pages on demand and follow their context and evidence links:\n\n${wiki.map(wikiLineOf).join('\n')}`,
       ];
 
-export const operatorCommandOf = (selfCommand: readonly string[]): string =>
-  [...selfCommand.map(shellQuote), 'operator'].join(' ');
+export const operatorCommandOf = (
+  selfCommand: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): string =>
+  [...selfCommand.map((part) => shellQuote(part, platform)), 'operator'].join(
+    ' ',
+  );
 
 export const orNone = (value: string | null | undefined): string =>
   value === null || value === undefined || value.trim() === '' ? NONE : value;
@@ -83,7 +102,7 @@ export const promptFooter = (
   footer: PromptFooter,
   verbs: readonly string[],
 ): string => {
-  const dir = relative(footer.workspace.path, footer.stationDir);
+  const dir = toPosixPath(relative(footer.workspace.path, footer.stationDir));
   const outputs = Object.values(footer.role.config.outputs).map((spec) => {
     const headings = spec.requiredHeadings?.length
       ? ` with markdown headings ${spec.requiredHeadings.join(', ')}`

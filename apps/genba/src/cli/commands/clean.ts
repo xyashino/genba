@@ -3,7 +3,7 @@ import type { PrOutcome } from '@repo/contracts/enums';
 import type { ForgePort } from '@repo/cell/probes';
 import { orderBranchOf } from '@repo/line/branch';
 import { RUNS_DIR, orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
-import { WORKTREES_DIR } from '@repo/line/runtime-paths';
+import { WORKTREES_DIR, toPosixPath } from '@repo/line/runtime-paths';
 import { parseRunSummary } from '@repo/line/wiki';
 import type { RunSummary } from '@repo/line/wiki';
 import type { CliDeps } from '../context.ts';
@@ -84,7 +84,7 @@ const branchSlugsOf = async (
 };
 
 const isRegenerable = (entry: string): boolean => {
-  const path = entry.replace(/\/$/, '');
+  const path = toPosixPath(entry).replace(/\/$/, '');
   return (
     REGENERABLE_ROOT_PATHS.has(path) ||
     path.split('/').some((segment) => REGENERABLE_SEGMENTS.has(segment))

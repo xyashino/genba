@@ -10,7 +10,7 @@ import {
 } from '../domain/guidance.ts';
 import { guidanceOf, renderRole } from '../domain/role.ts';
 import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
-import { DECISIONS_DIR } from '@repo/line/runtime-paths';
+import { DECISIONS_DIR, toPosixPath } from '@repo/line/runtime-paths';
 import { rankWikiPages } from '@repo/line/wiki';
 import type { OperatorResponse } from '../ports/operator.port.ts';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
@@ -359,7 +359,7 @@ export const runAgent = async (
   try {
     const line = job.catalog.commandLine(
       agent.runner,
-      relative(workspace.path, promptPath),
+      toPosixPath(relative(workspace.path, promptPath)),
       { model: agent.model, permission, headless: !job.manifest.herdr },
     )!;
     end = await runTracked(
