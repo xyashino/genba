@@ -8,9 +8,58 @@ const ORDER = {
   line: 'standard',
 };
 
+const GATE_OUTCOME = {
+  kind: 'passed',
+  summary: '1 check(s) passed',
+  evidence: [{ kind: 'check', name: 'make test', commit: 'abc1234' }],
+};
+
 const replyOf = async (response: Promise<Response>) => {
   const settled = await response;
   return { status: settled.status, body: (await settled.json()) as unknown };
+};
+
+const deliveredBy = (prNumber: number) => [
+  { kind: 'passed', summary: 'built' },
+  GATE_OUTCOME,
+  { kind: 'passed', summary: 'audited' },
+  {
+    kind: 'passed',
+    summary: 'delivered',
+    prUrl: `https://github.com/org/repo/pull/${prNumber}`,
+    prNumber,
+  },
+];
+
+const runJobs = async (
+  call: ReturnType<typeof createTestApp>['call'],
+  outcomes: object[],
+) => {
+  for (const outcome of outcomes) {
+    const claim = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    const jobId = (claim.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    await call('POST', `/jobs/${jobId}/complete`, {
+      token: CELL_TOKEN,
+      body: { cellId: 'cell-1', durationMs: 1, outcome },
+    });
+  }
+};
+
+const deliver = async (
+  call: ReturnType<typeof createTestApp>['call'],
+  slug: string,
+  prNumber: number,
+) => {
+  await call('POST', '/orders/import', {
+    body: { orders: [{ ...ORDER, slug }] },
+  });
+  await runJobs(call, deliveredBy(prNumber));
 };
 
 describe('factory server', () => {
@@ -204,12 +253,209 @@ describe('factory server', () => {
     });
   });
 
+  it('marks a delivered order merged once its PR is merged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'ship-login', 7);
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: { updates: [{ slug: 'ship-login', outcome: 'merged' }] },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/ship-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [{ slug: 'ship-login', status: 'merged' }],
+      skipped: [],
+    });
+    expect(detail.body).toMatchObject({
+      order: { status: 'merged', prOutcome: 'merged' },
+    });
+    expect(
+      (detail.body as { order: { mergedAt: string | null } }).order.mergedAt,
+    ).not.toBeNull();
+  });
+
+  it('marks a delivered order closed when its PR is closed unmerged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'drop-login', 8);
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: { updates: [{ slug: 'drop-login', outcome: 'closed' }] },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/drop-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [{ slug: 'drop-login', status: 'closed' }],
+      skipped: [],
+    });
+    expect(detail.body).toMatchObject({
+      order: { status: 'closed', prOutcome: 'closed', mergedAt: null },
+    });
+  });
+
+  it('skips orders that are not delivered and unknown slugs', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const sync = await replyOf(
+      call('POST', '/orders/sync-prs', {
+        body: {
+          updates: [
+            { slug: 'add-login', outcome: 'merged' },
+            { slug: 'no-such-order', outcome: 'closed' },
+          ],
+        },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/add-login'));
+
+    expect(sync.body).toEqual({
+      code: 200,
+      updated: [],
+      skipped: ['add-login', 'no-such-order'],
+    });
+    expect(detail.body).toMatchObject({ order: { status: 'queued' } });
+  });
+
+  it('keeps a child of a parent closed unmerged queued', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'drop-login', 8);
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [{ ...ORDER, slug: 'add-logout', parentSlug: 'drop-login' }],
+      },
+    });
+    await call('POST', '/orders/sync-prs', {
+      body: { updates: [{ slug: 'drop-login', outcome: 'closed' }] },
+    });
+
+    const claim = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    const detail = await replyOf(call('GET', '/orders/add-logout'));
+
+    expect(claim.body).toMatchObject({ assignment: null });
+    expect(detail.body).toMatchObject({ order: { status: 'queued' } });
+  });
+
   it('lists incidents when openOnly is false', async () => {
     const { call } = createTestApp();
 
     const reply = await replyOf(call('GET', '/incidents?openOnly=false'));
 
     expect(reply.body).toEqual({ code: 200, items: [], nextCursor: null });
+  });
+
+  it('reports null rates before any order ships', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const reply = await replyOf(call('GET', '/factory/stats'));
+
+    expect(reply.body).toEqual({
+      code: 200,
+      orders: {
+        total: 1,
+        queued: 1,
+        running: 0,
+        blocked: 0,
+        delivered: 0,
+        merged: 0,
+        closed: 0,
+        cancelled: 0,
+      },
+      firstPassYield: null,
+      autonomousRate: null,
+      mergeRate: null,
+    });
+  });
+
+  it('scores a clean delivery whose PR merged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'ship-login', 7);
+    await call('POST', '/orders/sync-prs', {
+      body: { updates: [{ slug: 'ship-login', outcome: 'merged' }] },
+    });
+
+    const reply = await replyOf(call('GET', '/factory/stats'));
+
+    expect(reply.body).toMatchObject({
+      orders: { total: 1, merged: 1 },
+      firstPassYield: 1,
+      autonomousRate: 1,
+      mergeRate: 1,
+    });
+  });
+
+  it('splits merge rate between PRs merged and closed unmerged', async () => {
+    const { call } = createTestApp();
+    await deliver(call, 'ship-login', 7);
+    await deliver(call, 'drop-login', 8);
+    await call('POST', '/orders/sync-prs', {
+      body: {
+        updates: [
+          { slug: 'ship-login', outcome: 'merged' },
+          { slug: 'drop-login', outcome: 'closed' },
+        ],
+      },
+    });
+
+    const reply = await replyOf(call('GET', '/factory/stats'));
+
+    expect(reply.body).toMatchObject({ mergeRate: 0.5 });
+  });
+
+  it('counts a station that needed a retry against first-pass yield', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await runJobs(call, [
+      { kind: 'passed', summary: 'built' },
+      GATE_OUTCOME,
+      { kind: 'failed', feedback: 'scope creep' },
+      { kind: 'passed', summary: 'built again' },
+      GATE_OUTCOME,
+      { kind: 'passed', summary: 'audited' },
+      {
+        kind: 'passed',
+        summary: 'delivered',
+        prUrl: 'https://github.com/org/repo/pull/9',
+        prNumber: 9,
+      },
+    ]);
+
+    const reply = await replyOf(call('GET', '/factory/stats'));
+
+    expect(reply.body).toMatchObject({
+      orders: { delivered: 1 },
+      firstPassYield: 0,
+      autonomousRate: 1,
+    });
+  });
+
+  it('leaves a blocked order out of every rate', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await runJobs(call, [
+      { kind: 'blocked', reason: 'needs a human' },
+      { kind: 'escalated', issueUrl: null, draftPrUrl: null, warning: null },
+    ]);
+
+    const reply = await replyOf(call('GET', '/factory/stats'));
+
+    expect(reply.body).toMatchObject({
+      orders: { total: 1, blocked: 1 },
+      firstPassYield: null,
+      autonomousRate: null,
+      mergeRate: null,
+    });
   });
 
   it('streams events as they happen', async () => {

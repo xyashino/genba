@@ -27,6 +27,8 @@ import {
   runRun,
 } from './commands/orders.ts';
 import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
+import { runStats } from './commands/stats.ts';
+import { runSync } from './commands/sync.ts';
 import { runTestPr } from './commands/test.ts';
 import { runWatchFull } from './commands/watch-full.ts';
 import { runOnce, runOrderOnce } from '../standalone/main.ts';
@@ -44,6 +46,8 @@ const USAGE = `usage: genba <command>
   run <order.md>               queue one order and follow it to the end
   run <order.md> --once        run it here: no daemon, no queue
   queue [--json]               list orders
+  sync [--json]                record merged or closed PRs of delivered orders
+  stats [--json]               OEE: first-pass yield, autonomous and merge rates
   order <slug> [--json]        show one order
   order cancel <slug>          cancel an order
   incident [--all] [--json]    list open incidents
@@ -129,6 +133,10 @@ const route = (
       return values.once ? runOnce(deps, first) : runRun(deps, first);
     case 'queue':
       return runQueue(deps, { json });
+    case 'sync':
+      return runSync(deps, { json });
+    case 'stats':
+      return runStats(deps, { json });
     case 'order':
       if (first === 'cancel') {
         return second === undefined ? null : runCancel(deps, second);

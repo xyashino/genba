@@ -104,6 +104,28 @@ export const importOrdersContract = {
   },
 } satisfies ZodContract;
 
+export const syncPrsContract = {
+  in: {
+    body: z.object({
+      updates: z.array(
+        z.object({
+          slug: slugSchema,
+          outcome: z.enum(['merged', 'closed']),
+        }),
+      ),
+    }),
+  },
+  out: {
+    200: z.object({
+      code: z.literal(200),
+      updated: z.array(
+        z.object({ slug: slugSchema, status: orderStatusSchema }),
+      ),
+      skipped: z.array(z.string()),
+    }),
+  },
+} satisfies ZodContract;
+
 export type Evidence = z.infer<typeof evidenceSchema>;
 export type OrderStep = z.infer<typeof orderStepSchema>;
 export type WorkOrder = z.infer<typeof workOrderSchema>;

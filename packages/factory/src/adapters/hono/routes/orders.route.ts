@@ -5,9 +5,11 @@ import { importOrdersProcedure } from '../../../application/procedures/orders/im
 import { listOrdersProcedure } from '../../../application/procedures/orders/list-orders.procedure.ts';
 import { getOrderProcedure } from '../../../application/procedures/orders/get-order.procedure.ts';
 import { cancelOrderProcedure } from '../../../application/procedures/orders/cancel-order.procedure.ts';
+import { syncPrsProcedure } from '../../../application/procedures/orders/sync-prs.procedure.ts';
 
 export const ordersRoute = new Hono<AppEnv>()
   .post('/import', honoAdapter(importOrdersProcedure))
+  .post('/sync-prs', honoAdapter(syncPrsProcedure))
   .get('/', honoAdapter(listOrdersProcedure))
   .get('/:id', honoAdapter(getOrderProcedure))
   .post('/:id/cancel', honoAdapter(cancelOrderProcedure));
