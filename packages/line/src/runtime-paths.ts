@@ -6,6 +6,7 @@ export const ROLES_DIR = '.genba/roles';
 export const PR_TEMPLATE_PATH = '.genba/templates/pr.md';
 export const WIKI_DIR = '.genba/wiki';
 export const DECISIONS_DIR = 'decisions';
+export const ORDERS_DIR = 'orders';
 export const DEFAULT_GUIDANCE_DIRS = {
   rules: '.agents/rules',
   skills: '.agents/skills',

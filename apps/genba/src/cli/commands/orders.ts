@@ -9,6 +9,7 @@ import {
 import { getOrderContract, jobSchema } from '@repo/contracts/jobs.contract';
 import { z } from 'zod';
 import { parseOrderMarkdown } from '@repo/line/order';
+import { ORDERS_DIR } from '@repo/line/runtime-paths';
 import type { ParsedOrder } from '@repo/line/order';
 import type { LoopbackApiPort } from '@repo/cell/ports/loopback-api.port';
 import type { CliDeps } from '../context.ts';
@@ -19,7 +20,6 @@ import { table } from '../output.ts';
 const POLL_MS = 500;
 const PAGE = 100;
 const SETTLED = ['delivered', 'merged', 'blocked', 'closed', 'cancelled'];
-const ORDERS_DIR = 'orders';
 
 const orderDetailSchema = getOrderContract.out[200].extend({
   order: workOrderSchema,

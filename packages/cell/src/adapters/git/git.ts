@@ -198,6 +198,20 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
       await git(['add', '--', ...paths], cwd);
       await git(['commit', '--no-verify', '-m', message, '--', ...paths], cwd);
     },
+    removeTracked: async (cwd, path, message) => {
+      const tracked =
+        (
+          await process.run(
+            GIT,
+            ['ls-files', '--error-unmatch', '--', path],
+            cwd,
+          )
+        ).exitCode === 0;
+      if (!tracked) return false;
+      await git(['rm', '-q', '--', path], cwd);
+      await git(['commit', '--no-verify', '-m', message, '--', path], cwd);
+      return true;
+    },
     push: async (cwd, branch, replacing) => {
       const args = ['push', '--no-verify', '--set-upstream', REMOTE, branch];
       try {

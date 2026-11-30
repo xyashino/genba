@@ -26,7 +26,11 @@ import type { ForgeResult } from '../ports/forge.port.ts';
 import type { CommitRecord } from '../ports/git.port.ts';
 import { operatorOf } from '@repo/line/line';
 import { isOnceCellId } from '@repo/line/cells';
-import { DECISIONS_DIR, PR_TEMPLATE_PATH } from '@repo/line/runtime-paths';
+import {
+  DECISIONS_DIR,
+  ORDERS_DIR,
+  PR_TEMPLATE_PATH,
+} from '@repo/line/runtime-paths';
 import { describeFindings } from '@repo/line/secrets';
 import { isSideStation } from '@repo/line/stations';
 import type { JobContext, Workspace } from './context.ts';
@@ -244,6 +248,11 @@ export const runDeliverStation = async (
       },
     };
   }
+  await job.git.removeTracked(
+    workspace.path,
+    join(ORDERS_DIR, `${order.slug}.md`),
+    `chore(orders): remove delivered ${order.slug}\n\n- Delete the delivered order file`,
+  );
   await job.note('push', workspace.branch);
   await pushBranch(job, workspace);
   let published: ForgeResult | undefined;

@@ -111,6 +111,41 @@ describe('git adapter', () => {
     expect(await port.remoteUrl(repo)).toBe(origin);
   });
 
+  it('deletes a tracked file in its own commit', async () => {
+    commitFile(repo, 'orders/a.md');
+
+    const removed = await port.removeTracked(
+      repo,
+      'orders/a.md',
+      'chore(orders): remove a',
+    );
+
+    expect(removed).toBe(true);
+    expect(existsSync(join(repo, 'orders/a.md'))).toBe(false);
+    expect(git(repo, 'log', '-1', '--format=%s')).toBe(
+      'chore(orders): remove a',
+    );
+    expect(git(repo, 'show', '--name-status', '--format=', 'HEAD')).toBe(
+      'D\torders/a.md',
+    );
+  });
+
+  it('leaves an untracked file alone', async () => {
+    writeFile(join(repo, 'orders/b.md'), 'b\n');
+
+    const removed = await port.removeTracked(
+      repo,
+      'orders/b.md',
+      'chore(orders): remove b',
+    );
+
+    expect(removed).toBe(false);
+    expect(existsSync(join(repo, 'orders/b.md'))).toBe(true);
+    expect(git(repo, 'log', '-1', '--format=%s')).toBe(
+      'chore(test): add README.md',
+    );
+  });
+
   it('writes the exclude pattern once', async () => {
     await port.excludeLocally(repo, '.cell/');
 

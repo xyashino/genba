@@ -27,6 +27,8 @@ export type GitPort = {
   deleteBranch(repoRoot: string, branch: string): Promise<void>;
   excludeLocally(worktree: string, pattern: string): Promise<void>;
   commit(cwd: string, paths: readonly string[], message: string): Promise<void>;
+  /** Deletes `path` and commits the deletion when it is tracked; false when it is not. */
+  removeTracked(cwd: string, path: string, message: string): Promise<boolean>;
   /**
    * `replacing`: the commit this branch's new history discards. The remote branch is
    * overwritten only while it still points there, so commits pushed by others survive.
