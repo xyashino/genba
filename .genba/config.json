@@ -6,5 +6,12 @@
   "git": {
     "provider": "github",
     "baseBranch": "main"
+  },
+  "mechanic": {
+    "profile": "mechanic",
+    "runner": "claude",
+    "model": "sonnet",
+    "timeout": "20m",
+    "permission": "read"
   }
 }

@@ -29,7 +29,7 @@ describe('Line files', () => {
       expect(line.changeover.root?.exec).toEqual(['git fetch origin']);
       expect(line.changeover.worktree?.exec).toEqual(['npm ci']);
       expect(checksOfLine(line)).toEqual(['npm test']);
-      expect(line.mechanic.model).toBe('sonnet');
+      expect(line.mechanic).toBeUndefined();
     }
   });
 

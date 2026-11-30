@@ -130,6 +130,7 @@ packages/cell/src/
 │   ├── station-operator.ts # Agent run + operator verbs
 │   ├── station-inspection.ts
 │   ├── station-mechanic.ts
+│   ├── mechanic-agent.ts   # Line mechanic, else the repo config's
 │   ├── station-deliver.ts  # PR, or Draft PR + Andon Issue
 │   ├── guard-validator.ts  # Live ROLE.md guards
 │   ├── prompt.ts           # ROLE.md footer: inputs, outputs, verbs

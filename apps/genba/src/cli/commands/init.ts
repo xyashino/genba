@@ -3,7 +3,7 @@ import { templateAssets } from '../../builtin/assets.ts';
 import { detectForgeRemote } from '@repo/cell/probes';
 import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { DETECTION_FILES, detectProject } from '../../domain/detect-project.ts';
-import { parseRepoManifest } from '@repo/line/manifest';
+import { DEFAULT_MECHANIC, parseRepoManifest } from '@repo/line/manifest';
 import {
   DATA_DIR,
   DEFAULT_GUIDANCE_DIRS,
@@ -29,6 +29,13 @@ const installedRunners = async (deps: CliDeps): Promise<string[]> => {
       ),
   );
   return found.filter((name) => name !== null);
+};
+
+// Model names are claude's, so another CLI uses its own default.
+const mechanicFor = (runner: string): typeof DEFAULT_MECHANIC => {
+  const agent = { ...DEFAULT_MECHANIC, runner };
+  if (runner !== 'claude') delete agent.model;
+  return agent;
 };
 
 const baseBranchOf = async (deps: CliDeps, root: string): Promise<string> => {
@@ -86,6 +93,7 @@ export const runInit = async (
       provider: remote?.provider ?? 'github',
       baseBranch: await baseBranchOf(deps, root),
     },
+    mechanic: mechanicFor(runner ?? 'claude'),
   };
   parseRepoManifest(manifest);
   await deps.fs.writeText(configPath, `${JSON.stringify(manifest, null, 2)}\n`);

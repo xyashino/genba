@@ -31,7 +31,7 @@ const hookSchema = z
   .strictObject({ timeout: timeoutMs, exec: z.array(text).min(1) })
   .transform(({ timeout, exec }) => ({ timeoutMs: timeout, exec }));
 
-const agentSchema = z
+export const agentSchema = z
   .strictObject({
     profile: text,
     runner: text,
@@ -84,7 +84,8 @@ const lineSchema = z
       })
       .default({}),
     operators: z.record(text, agentSchema),
-    mechanic: agentSchema,
+    /** omitted: the repo's `.genba/config.json` mechanic applies */
+    mechanic: agentSchema.optional(),
     stations: z
       .array(
         z.discriminatedUnion('kind', [
@@ -136,7 +137,7 @@ export type InspectionStation = Extract<
   StationDefinition,
   { kind: 'inspection' }
 >;
-export type AgentDefinition = LineDefinition['mechanic'];
+export type AgentDefinition = z.infer<typeof agentSchema>;
 export type Hook = NonNullable<LineDefinition['changeover']['root']>;
 
 export const parseLine = (yamlText: string): LineDefinition =>
@@ -149,7 +150,7 @@ export const operatorOf = (
 
 export const agentsOf = (line: LineDefinition): AgentDefinition[] => [
   ...Object.values(line.operators),
-  line.mechanic,
+  ...(line.mechanic ? [line.mechanic] : []),
 ];
 
 export const checksOfLine = (line: LineDefinition): string[] =>
