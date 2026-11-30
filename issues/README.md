@@ -29,6 +29,5 @@ Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `
 | [Interrupted test run leaves daemons](./interrupted-test-run-leaves-daemons.md) | bug | medium | confirmed |
 | [Child waits forever on cancelled or blocked parent](./child-order-waits-on-dead-parent.md) | decision | low | confirmed |
 | [Runner can escape if Cell dies right after start](./runner-pid-tracking-window.md) | bug | low | likely |
-| [Station logs vanish after delivery](./station-logs-lost-after-delivery.md) | task | low | confirmed |
 | [`.ts` import rule not enforced](./ts-import-paths-not-linted.md) | task | low | confirmed |
 | [Usage storage and cost deferred](./usage-storage-and-cost-deferred.md) | question | low | confirmed |
