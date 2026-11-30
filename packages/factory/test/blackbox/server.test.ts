@@ -14,6 +14,9 @@ const GATE_OUTCOME = {
   evidence: [{ kind: 'check', name: 'make test', commit: 'abc1234' }],
 };
 
+const FAILURE = 'toolchain missing';
+const DIAGNOSIS = 'install node 22';
+
 type Call = ReturnType<typeof createTestApp>['call'];
 
 const child = (slug: string, parentSlug: string) => ({
@@ -113,6 +116,46 @@ const blockParent = async (call: Call) => {
     draftPrUrl: null,
     warning: null,
   });
+};
+
+const completeClaimed = async (call: Call, outcome: object) => {
+  await finish(call, jobIdOf(await claim(call)), outcome);
+};
+
+const openIncidentId = async (call: Call): Promise<string> => {
+  const open = await replyOf(call('GET', '/incidents'));
+  return (open.body as { items: { id: string }[] }).items[0]!.id;
+};
+
+const blockedByFailure = async (call: Call): Promise<string> => {
+  await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+  await completeClaimed(call, { kind: 'env_error', detail: FAILURE });
+  await completeClaimed(call, {
+    kind: 'escalated',
+    issueUrl: null,
+    draftPrUrl: null,
+    warning: null,
+  });
+  return openIncidentId(call);
+};
+
+const blockedAfterMechanicHandsBack = async (call: Call): Promise<string> => {
+  await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+  await completeClaimed(call, { kind: 'failed', feedback: FAILURE });
+  await completeClaimed(call, { kind: 'failed', feedback: FAILURE });
+  await completeClaimed(call, {
+    kind: 'resolved',
+    resolution: 'restart_from_step',
+    diagnosis: DIAGNOSIS,
+    stationId: 'nowhere',
+  });
+  await completeClaimed(call, {
+    kind: 'escalated',
+    issueUrl: null,
+    draftPrUrl: null,
+    warning: null,
+  });
+  return openIncidentId(call);
 };
 
 describe('factory server', () => {
@@ -486,6 +529,68 @@ describe('factory server', () => {
       'add-login': 'cancelled',
       'add-form': 'cancelled',
       'add-form-tests': 'cancelled',
+    });
+  });
+
+  it.each(['restart_from_step', 'retry_step', 'restart_from_scratch'])(
+    'hands the failure to the rerun when a %s has no diagnosis',
+    async (resolution) => {
+      const { call } = createTestApp();
+      const incidentId = await blockedByFailure(call);
+
+      const resolved = await replyOf(
+        call('POST', `/incidents/${incidentId}/resolve`, {
+          body: { resolution, stepId: 'build' },
+        }),
+      );
+      const rerun = await claim(call);
+
+      expect(resolved.body).toMatchObject({ incident: { diagnosis: null } });
+      expect(rerun.body).toMatchObject({
+        assignment: { job: { stationId: 'build' }, feedback: FAILURE },
+      });
+    },
+  );
+
+  it('keeps a written diagnosis over the failure text', async () => {
+    const { call } = createTestApp();
+    const incidentId = await blockedByFailure(call);
+
+    const resolved = await replyOf(
+      call('POST', `/incidents/${incidentId}/resolve`, {
+        body: {
+          resolution: 'restart_from_step',
+          stepId: 'build',
+          diagnosis: DIAGNOSIS,
+        },
+      }),
+    );
+    const rerun = await claim(call);
+
+    expect(resolved.body).toMatchObject({
+      incident: { diagnosis: DIAGNOSIS },
+    });
+    expect(rerun.body).toMatchObject({
+      assignment: { feedback: DIAGNOSIS },
+    });
+  });
+
+  it('keeps a diagnosis already on the incident over the failure text', async () => {
+    const { call } = createTestApp();
+    const incidentId = await blockedAfterMechanicHandsBack(call);
+
+    const resolved = await replyOf(
+      call('POST', `/incidents/${incidentId}/resolve`, {
+        body: { resolution: 'restart_from_step', stepId: 'build' },
+      }),
+    );
+    const rerun = await claim(call);
+
+    expect(resolved.body).toMatchObject({
+      incident: { diagnosis: DIAGNOSIS },
+    });
+    expect(rerun.body).toMatchObject({
+      assignment: { job: { stationId: 'build' }, feedback: DIAGNOSIS },
     });
   });
 
