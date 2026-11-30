@@ -1,0 +1,167 @@
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { JobAssignment } from '@repo/contracts/jobs.contract';
+import type { FsPort, LockPort } from '@repo/host/ports/fs.port';
+import { runDirOf } from '@repo/line/cells';
+import { CELL_DIR } from '@repo/line/runtime-paths';
+import { ESCALATE_STATION } from '@repo/line/stations';
+import { runCellLoop } from '../runtime/loop.ts';
+import { CellStopped } from '../runtime/context.ts';
+import { runEscalation } from '../runtime/station-deliver.ts';
+import { WORKTREE_LOG, worktreePathOf } from '../runtime/worktree.ts';
+import type { GitPort } from '../ports/git.port.ts';
+import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
+import type { RunnerCatalogPort, RunnerPort } from '../ports/runner.port.ts';
+import type { OperatorEndpointPort } from '../ports/operator.port.ts';
+import type { ForgePort } from '../ports/forge.port.ts';
+
+// Vitest cannot load the `ROLE.md` text imports of the registry; this loop never reads built-in roles.
+vi.mock('../builtin/registry.ts', () => ({ BUILTIN_ROLES: {} }));
+
+vi.mock('../runtime/station-deliver.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runtime/station-deliver.ts')>()),
+  runEscalation: vi.fn(),
+}));
+
+vi.mock('../runtime/context.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runtime/context.ts')>()),
+  loadManifest: vi.fn(),
+  loadLine: vi.fn(),
+}));
+
+const REPO = '/repo';
+const SLUG = 'add-login';
+const ORDER_ID = 'order-1';
+const JOB_ID = 'job-1';
+const NOW = '2026-11-30T10:00:00.000Z';
+
+const assignment: JobAssignment = {
+  job: {
+    id: JOB_ID,
+    orderId: ORDER_ID,
+    stepId: 'step-escalate',
+    cellId: 'cell-1',
+    stationId: ESCALATE_STATION,
+    attempt: 1,
+    status: 'claimed',
+    runner: null,
+    model: null,
+    tier: null,
+    durationMs: null,
+    startedAt: NOW,
+    finishedAt: null,
+  },
+  order: {
+    id: ORDER_ID,
+    slug: SLUG,
+    title: 'Add login',
+    body: 'Build the login form',
+    line: 'default',
+    priority: 'medium',
+    status: 'running',
+    parentSlug: null,
+    planId: null,
+    prUrl: null,
+    prNumber: null,
+    prOutcome: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    startedAt: NOW,
+    deliveredAt: null,
+    mergedAt: null,
+  },
+  steps: [],
+  parentBranch: null,
+  freshWorktree: false,
+  feedback: null,
+  incident: null,
+};
+
+const unusedPort = (): never => {
+  throw new Error('not used by this test');
+};
+
+const fakeFs = (seed: Record<string, string>) => {
+  const files = new Map(Object.entries(seed));
+  const port: FsPort = {
+    readText: async (path) => {
+      const text = files.get(path);
+      if (text === undefined) throw new Error(`no file ${path}`);
+      return text;
+    },
+    writeText: async (path, text) => {
+      files.set(path, text);
+    },
+    appendText: async (path, text) => {
+      files.set(path, `${files.get(path) ?? ''}${text}`);
+    },
+    remove: async (path) => {
+      files.delete(path);
+    },
+    removeDir: unusedPort,
+    exists: async (path) => files.has(path),
+    list: unusedPort,
+    filesAt: async (path) =>
+      [...files.keys()]
+        .filter((file) => file === path || file.startsWith(`${path}/`))
+        .sort(),
+    readStdin: unusedPort,
+  };
+  return { port, files };
+};
+
+describe('cell loop run archive', () => {
+  it('keeps partial station logs and reports nothing when a job is aborted mid-run', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, ESCALATE_STATION);
+    const { port: fs, files } = fakeFs({
+      [join(stationDir, 'prompt.md')]: 'write the andon note',
+      [join(stationDir, 'step.log')]: 'partial output before the stop',
+      [join(stationDir, 'launch.sh')]: 'operator pane launcher',
+      [join(cellDir, WORKTREE_LOG)]: 'worktree hook output',
+    });
+    const requests: string[] = [];
+    let claimed = false;
+    const api: LoopbackApiPort = {
+      request: async (method, path) => {
+        requests.push(`${method} ${path}`);
+        if (claimed) return { code: 200, assignment: null };
+        claimed = true;
+        return { code: 200, assignment };
+      },
+      events: unusedPort,
+    };
+    const stop = new AbortController();
+    vi.mocked(runEscalation).mockImplementation(async () => {
+      stop.abort();
+      throw new CellStopped();
+    });
+
+    await runCellLoop({
+      cellId: 'cell-1',
+      repoRoot: REPO,
+      selfCommand: [],
+      git: {} as GitPort,
+      fs,
+      runner: {} as RunnerPort,
+      catalog: {} as RunnerCatalogPort,
+      operator: {} as OperatorEndpointPort,
+      rootLock: {} as LockPort,
+      forgeOf: (): ForgePort => unusedPort(),
+      trackRunner: async () => undefined,
+      signal: stop.signal,
+      api,
+      clock: { now: () => Date.parse(NOW), sleep: async () => undefined },
+      log: () => undefined,
+    });
+
+    const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
+    expect(files.get(join(target, 'prompt.md'))).toBe('write the andon note');
+    expect(files.get(join(target, 'step.log'))).toBe(
+      'partial output before the stop',
+    );
+    expect(files.get(join(target, WORKTREE_LOG))).toBe('worktree hook output');
+    expect(files.has(join(target, 'launch.sh'))).toBe(false);
+    expect(requests).toEqual(['POST /cells/claims']);
+  });
+});

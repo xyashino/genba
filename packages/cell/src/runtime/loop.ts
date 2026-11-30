@@ -119,6 +119,15 @@ const archive = async (
   }
 };
 
+const archiveOrNote = (
+  deps: LoopDeps,
+  assignment: JobAssignment,
+  note: CellDeps['note'],
+): Promise<void> =>
+  archive(deps, assignment).catch((error: unknown) =>
+    note('archive failed', String(error)),
+  );
+
 const writeRunSummary = async (
   deps: LoopDeps,
   assignment: JobAssignment,
@@ -229,7 +238,10 @@ const runJob = async (
     });
   } catch (error) {
     // A stopping Cell reports nothing: the daemon requeues the job once this process is gone.
-    if (error instanceof CellStopped || deps.signal.aborted) return;
+    if (error instanceof CellStopped || deps.signal.aborted) {
+      await archiveOrNote(deps, assignment, note);
+      return;
+    }
     run = {
       outcome: {
         kind: 'env_error',
@@ -240,9 +252,7 @@ const runJob = async (
   deps.log(`${order.slug} ${job.stationId} -> ${run.outcome.kind}`);
   const seconds = Math.round(Math.max(deps.clock.now() - started, 0) / 1000);
   await note(run.outcome.kind, `${seconds}s ${reasonOf(run.outcome)}`.trim());
-  await archive(deps, assignment).catch((error: unknown) =>
-    note('archive failed', String(error)),
-  );
+  await archiveOrNote(deps, assignment, note);
   await writeRunSummary(deps, assignment, run.outcome).catch((error: unknown) =>
     note('summary failed', String(error)),
   );

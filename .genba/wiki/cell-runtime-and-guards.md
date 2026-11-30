@@ -33,6 +33,6 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 
 ## Run Archiving & Summaries
 
-- Before reporting completion, `archive()` copies `.cell/<station>/` and worktree hook logs (excluding `*.sh*` launchers, secrets redacted) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` (`packages/cell/src/runtime/loop.ts`).
+- Before reporting completion, and also when a job is stopped or aborted mid-run, `archive()` copies `.cell/<station>/` and worktree hook logs (excluding `*.sh*` launchers, secrets redacted) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` (`packages/cell/src/runtime/loop.ts`).
 - On delivery or escalation, Cell writes a deterministic `.genba-local/runs/<orderId>/summary.md` used by `genba dream`.
-- Stopped/crashed jobs exit before `archive()`.
+- Crashed jobs (process killed before `archive()` runs) keep no logs.
