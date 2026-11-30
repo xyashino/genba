@@ -44,6 +44,35 @@ describe('Repo manifest parser', () => {
     }
   });
 
+  it('gives every repo the default mechanic when config omits it', () => {
+    expect(parseRepoManifest({ project: 'demo' }).mechanic).toEqual({
+      profile: 'mechanic',
+      runner: 'claude',
+      model: 'sonnet',
+      timeoutMs: 1_200_000,
+      permission: 'read',
+    });
+  });
+
+  it('reads a mechanic agent from config without a model', () => {
+    const manifest = parseRepoManifest({
+      project: 'demo',
+      mechanic: {
+        profile: 'mechanic',
+        runner: 'codex',
+        timeout: '5m',
+        permission: 'read',
+      },
+    });
+
+    expect(manifest.mechanic).toEqual({
+      profile: 'mechanic',
+      runner: 'codex',
+      timeoutMs: 300_000,
+      permission: 'read',
+    });
+  });
+
   it('rejects empty project names and invalid cell counts', () => {
     expect(() => parseRepoManifest({ project: '   ' })).toThrow();
     expect(() =>

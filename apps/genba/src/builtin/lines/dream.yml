@@ -9,13 +9,6 @@ operators:
     timeout: 30m
     permission: write
 
-mechanic:
-  profile: mechanic
-  runner: claude
-  model: sonnet
-  timeout: 20m
-  permission: read
-
 stations:
   - id: consolidate
     kind: operator

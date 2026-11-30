@@ -15,13 +15,6 @@ operators:
     timeout: 20m
     permission: read
 
-mechanic:
-  profile: mechanic
-  runner: claude
-  model: sonnet
-  timeout: 20m
-  permission: read
-
 stations:
   - id: build
     kind: operator

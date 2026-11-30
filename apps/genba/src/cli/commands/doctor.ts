@@ -89,7 +89,7 @@ const lineChecks = async (
       problems.push(`${file}: ${messageOf(error)}`);
     }
   }
-  const agents = lines.flatMap(agentsOf);
+  const agents = [...lines.flatMap(agentsOf), manifest.mechanic];
   const roles = [...new Set(agents.map((agent) => agent.profile))];
   for (const role of roles) {
     try {

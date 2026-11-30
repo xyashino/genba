@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import type { JobContext, Workspace } from './context.ts';
+import { mechanicOf } from './mechanic-agent.ts';
 import { readIfPresent, stationDirOf, tailOf } from './context.ts';
 import { runAgent } from './station-operator.ts';
 import type { AgentTask, StationRun } from './station-operator.ts';
@@ -43,7 +44,7 @@ export const runMechanicStation = async (
   job: JobContext,
   workspace: Workspace,
 ): Promise<StationRun> => {
-  const agent = job.line.mechanic;
+  const agent = mechanicOf(job);
   const { order, incident } = job.assignment;
   const outcome = await runAgent(job, {
     workspace,

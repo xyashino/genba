@@ -1,9 +1,20 @@
 import { forgeProviderSchema } from '@repo/contracts/enums';
 import { z } from 'zod';
+import { agentSchema } from './line.ts';
 import { DEFAULT_GUIDANCE_DIRS, WIKI_DIR } from './runtime-paths.ts';
 
 const DEFAULT_DREAM_EVERY_MERGED = 5;
 const nonEmptyTrimmed = z.string().trim().min(1);
+/** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
+export const DEFAULT_MECHANIC: AgentInput = {
+  profile: 'mechanic',
+  runner: 'claude',
+  model: 'sonnet',
+  timeout: '20m',
+  permission: 'read',
+};
+
+type AgentInput = z.input<typeof agentSchema>;
 
 // Agents read these inside their worktree, so the folder must be part of the repo.
 const repoDir = (fallback: string) =>
@@ -26,6 +37,8 @@ export const repoManifestSchema = z.object({
   wiki: repoDir(WIKI_DIR),
   /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
+  /** `prefault` parses the default, so the agent gets the same transforms as a written one */
+  mechanic: agentSchema.prefault(DEFAULT_MECHANIC),
   dream: z
     .object({
       everyMerged: z

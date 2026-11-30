@@ -19,7 +19,6 @@ type Template = {
   name: string;
   description: string;
   operators: Record<string, { runner: string; model?: string }>;
-  mechanic: { runner: string; model?: string };
   stations: { kind: string; exec?: string[] }[];
 };
 
@@ -32,7 +31,7 @@ const lineTextOf = (
   ).toJS() as Template;
   if (runner !== TEMPLATE_RUNNER) {
     // Template model names are claude's, so another CLI uses its own default.
-    for (const agent of [...Object.values(line.operators), line.mechanic]) {
+    for (const agent of Object.values(line.operators)) {
       agent.runner = runner;
       delete agent.model;
     }

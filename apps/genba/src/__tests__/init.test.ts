@@ -1,0 +1,93 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createGitAdapter } from '@repo/cell/adapters/git/git';
+import { createRunnerCatalog } from '@repo/cell/adapters/runners/catalog';
+import { createNodeFs } from '@repo/host/fs/node-fs';
+import { createProcessAdapter } from '@repo/host/process/spawn';
+import { runInit } from '../cli/commands/init.ts';
+import type { CliDeps } from '../cli/context.ts';
+
+const tempDirs: string[] = [];
+
+const gitRepo = (): string => {
+  const repo = mkdtempSync(join(tmpdir(), 'genba-init-'));
+  tempDirs.push(repo);
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  git('init', '-b', 'main');
+  git('config', 'user.name', 'genba test');
+  git('config', 'user.email', 'genba-test@example.invalid');
+  git('remote', 'add', 'origin', 'git@github.com:org/demo.git');
+  return repo;
+};
+
+const depsOf = (repo: string, installed: string[]): CliDeps => {
+  const processPort = createProcessAdapter();
+  return {
+    cwd: repo,
+    port: 7072,
+    selfCommand: ['genba'],
+    buildCommit: null,
+    fs: createNodeFs(),
+    readTextIfPresent: () => undefined,
+    git: createGitAdapter(processPort),
+    process: processPort,
+    catalog: createRunnerCatalog(async (binary) => installed.includes(binary)),
+    forgeOf: () => ({
+      checkAuth: async () => true,
+      publishPr: async () => {
+        throw new Error('not used by init');
+      },
+      upsertAndonIssue: async () => {
+        throw new Error('not used by init');
+      },
+      getPrStatus: async () => {
+        throw new Error('not used by init');
+      },
+    }),
+    out: () => {},
+    err: () => {},
+  };
+};
+
+const initRepo = async (installed: string[]) => {
+  const repo = gitRepo();
+  await runInit(depsOf(repo, installed), { force: false });
+  const config = JSON.parse(
+    readFileSync(join(repo, '.genba/config.json'), 'utf8'),
+  ) as { mechanic: Record<string, unknown> };
+  return { repo, mechanic: config.mechanic };
+};
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe('init mechanic', () => {
+  it('writes the mechanic with its claude model into the repo config', async () => {
+    const { mechanic } = await initRepo(['claude']);
+
+    expect(mechanic).toEqual({
+      profile: 'mechanic',
+      runner: 'claude',
+      model: 'sonnet',
+      timeout: '20m',
+      permission: 'read',
+    });
+  });
+
+  it('drops the model for another runner and keeps the mechanic out of the lines', async () => {
+    const { repo, mechanic } = await initRepo(['codex']);
+
+    expect(mechanic).toMatchObject({ runner: 'codex', permission: 'read' });
+    expect(mechanic).not.toHaveProperty('model');
+    expect(
+      readFileSync(join(repo, '.genba/lines/standard.yml'), 'utf8'),
+    ).not.toContain('mechanic:');
+  });
+});
