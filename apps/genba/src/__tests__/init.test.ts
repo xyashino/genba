@@ -31,6 +31,8 @@ const depsOf = (repo: string, installed: string[]): CliDeps => {
     port: 7072,
     selfCommand: ['genba'],
     buildCommit: null,
+    sourceDir: null,
+    binaryPath: process.execPath,
     fs: createNodeFs(),
     readTextIfPresent: () => undefined,
     git: createGitAdapter(processPort),

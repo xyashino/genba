@@ -11,6 +11,8 @@ export type CliDeps = {
   port: number;
   selfCommand: readonly string[];
   buildCommit: string | null;
+  sourceDir: string | null;
+  binaryPath: string;
   fs: FsPort;
   /** line files are read while the queue is being changed, which cannot wait */
   readTextIfPresent: (path: string) => string | undefined;

@@ -33,6 +33,7 @@ import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
 import { runStats } from './commands/stats.ts';
 import { runSync } from './commands/sync.ts';
 import { runTestPr } from './commands/test.ts';
+import { REPO_ENV, runUpdate } from './commands/update.ts';
 import { runWatchFull } from './commands/watch-full.ts';
 import { runOnce, runOrderOnce } from '../standalone/main.ts';
 import type { CliDeps } from './context.ts';
@@ -64,6 +65,9 @@ const USAGE = `usage: genba <command>
                                consolidate merged runs into .genba/wiki/ and clean closed runs
   clean [--dry-run] [--json]   remove closed runs and worktrees and branches of
                                closed or merged orders
+  update [--repo <path>] [--force] [--no-restart]
+                               pull the Genba checkout, rebuild and replace this binary,
+                               restart an idle daemon (--force: also a busy one)
   operator <verb>              used by agents inside a station`;
 
 const parse = (argv: readonly string[]) =>
@@ -83,6 +87,8 @@ const parse = (argv: readonly string[]) =>
       help: { type: 'boolean', short: 'h', default: false },
       step: { type: 'string' },
       diagnosis: { type: 'string' },
+      repo: { type: 'string' },
+      'no-restart': { type: 'boolean', default: false },
     },
   });
 
@@ -97,6 +103,9 @@ const depsOf = (): CliDeps => {
       typeof GENBA_BUILD_COMMIT === 'string'
         ? GENBA_BUILD_COMMIT || null
         : null,
+    sourceDir:
+      typeof GENBA_SOURCE_DIR === 'string' ? GENBA_SOURCE_DIR || null : null,
+    binaryPath: process.execPath,
     fs: createNodeFs(),
     readTextIfPresent: (path) =>
       existsSync(path) ? readFileSync(path, 'utf8') : undefined,
@@ -172,6 +181,12 @@ const route = (
         ? runWatch(deps, { json })
         : null;
     }
+    case 'update':
+      return runUpdate(deps, {
+        repo: values.repo || process.env[REPO_ENV] || undefined,
+        force: values.force,
+        noRestart: values['no-restart'],
+      });
     case 'dream':
       return runDream(
         deps,
@@ -186,7 +201,10 @@ const route = (
   }
 };
 
-export const runCli = async (argv: readonly string[]): Promise<number> => {
+export const runCli = async (
+  argv: readonly string[],
+  deps: CliDeps = depsOf(),
+): Promise<number> => {
   let parsed: ReturnType<typeof parse>;
   try {
     parsed = parse(argv);
@@ -201,7 +219,7 @@ export const runCli = async (argv: readonly string[]): Promise<number> => {
     return EXIT.ok;
   }
   try {
-    const result = route(depsOf(), parsed);
+    const result = route(deps, parsed);
     if (result === null) {
       console.error(USAGE);
       return EXIT.argument;
