@@ -11,7 +11,12 @@ const { default: repo } = (await import(
   pathToFileURL(join(nitpickDir, 'config.ts')).href
 )) as { default: Config };
 
-const NEW_SKILLS = ['supervise-orders', 'setup-genba', 'create-pr'];
+const NEW_SKILLS = [
+  'supervise-orders',
+  'setup-genba',
+  'create-pr',
+  'improve-factory',
+];
 const REMOVED =
   /async-implement|boss-factory|factory-install|feature-workflow|run-workflow|plan-domain|plan-fe|plan-ui|romantic-app|omino|ask_question|run_workflow|best-of-n|TodoWrite/;
 const LINK = /\]\(([^)\s]+)\)/g;
