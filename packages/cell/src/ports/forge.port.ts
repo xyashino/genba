@@ -1,5 +1,6 @@
 import type { PrOutcome } from '@repo/contracts/enums';
 import type { Body, Section } from '../domain/description.ts';
+import type { PrCheck } from '../domain/ci.ts';
 
 export type PublishPrSpec = {
   cwd: string;
@@ -32,6 +33,7 @@ export type ForgePort = {
   publishPr(spec: PublishPrSpec): Promise<ForgeResult>;
   upsertAndonIssue(spec: AndonIssueSpec): Promise<ForgeResult>;
   getPrStatus(cwd: string, prNumber: number): Promise<PrOutcome>;
+  getPrChecks(cwd: string, prNumber: number): Promise<PrCheck[]>;
   checkAuth(cwd: string): Promise<boolean>;
 };
 

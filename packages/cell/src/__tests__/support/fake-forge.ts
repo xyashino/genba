@@ -57,6 +57,7 @@ const SPECS: Record<'gh' | 'glab', Record<string, string[]>> = {
       '--yes',
     ],
     'mr view': ['--output='],
+    api: [],
     'issue list': ['--label=', '--output=', '--page=', '--per-page='],
     'issue create': ['--label=', '--title=', '--description=', '--yes'],
     'issue update': ['--title=', '--description='],
@@ -217,6 +218,23 @@ switch (command) {
     break;
   }
   case 'api': {
+    if (!github) {
+      const url = new URL(positional[0] ?? '', 'https://forge.invalid/');
+      const [, pipelineId] =
+        /^\/projects\/[^/]+\/pipelines\/(\d+)\/jobs$/.exec(url.pathname) ??
+        fail('404 Not Found');
+      const pipeline = state.prs.find(
+        (pr) => String(pr.pipeline?.id) === pipelineId,
+      );
+      const perPage = Number(url.searchParams.get('per_page'));
+      const start = (Number(url.searchParams.get('page')) - 1) * perPage;
+      print(
+        (pipeline?.jobs ?? [])
+          .slice(start, start + perPage)
+          .map((job) => ({ ...job, retried: job.retried ?? false })),
+      );
+      break;
+    }
     const [, kind, number] =
       /^repos\/\{owner\}\/\{repo\}\/(pulls|issues)\/(\d+)$/.exec(
         positional[0] ?? '',
@@ -255,12 +273,20 @@ switch (command) {
     });
     break;
   }
-  case 'pr view':
-    print({ state: byNumber(state.prs).state.toUpperCase() });
+  case 'pr view': {
+    const pr = byNumber(state.prs);
+    print({
+      state: pr.state.toUpperCase(),
+      statusCheckRollup: pr.rollup ?? [],
+    });
     break;
+  }
   case 'mr view': {
-    const { state: status } = byNumber(state.prs);
-    print({ state: status === 'open' ? 'opened' : status });
+    const pr = byNumber(state.prs);
+    print({
+      state: pr.state === 'open' ? 'opened' : pr.state,
+      head_pipeline: pr.pipeline ?? null,
+    });
     break;
   }
   case 'issue list': {

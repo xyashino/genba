@@ -150,6 +150,7 @@ const depsOf = (
       upsertAndonIssue: vi.fn(),
       checkAuth: async () => true,
       getPrStatus: async (_cwd, prNumber) => prStates[prNumber] ?? 'open',
+      getPrChecks: async () => [],
     }),
     out: (line) => outputs.push(line),
     err: vi.fn(),

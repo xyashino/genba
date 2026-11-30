@@ -20,7 +20,7 @@ genba run order.md --once      # same, without daemon or queue
 
 Order file: markdown, optional frontmatter (`title`, `line`, `priority`, `depends_on`). File name is the slug.
 
-Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import <path>...`), `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba sync` (records merged or closed PRs), `genba stats` (yield and merge rates), `genba incident`, `genba stop`. `genba dream [--now] [--dry-run] [--json]` consolidates merged runs into `.genba/wiki/` and cleans closed ones. `genba --help` lists all commands.
+Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import <path>...`), `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba sync` (records merged or closed PRs), `genba stats` (yield and merge rates), `genba checks` (CI of delivered PRs), `genba incident`, `genba stop`. `genba dream [--now] [--dry-run] [--json]` consolidates merged runs into `.genba/wiki/` and cleans closed ones. `genba --help` lists all commands.
 
 In this repo, `genba doctor` warns when the binary lags behind the checked out sources.
 

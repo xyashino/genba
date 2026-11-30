@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PrCheck } from '../../domain/ci.ts';
 import {
   composeDescription,
   fitTitle,
@@ -26,6 +27,8 @@ const PR_URL = /https:\/\/\S+\/pull\/(\d+)/;
 const ISSUE_URL = /https:\/\/\S+\/issues\/(\d+)/;
 const ISSUE_SCAN_LIMIT = '1000';
 const BODY_LIMIT = Math.min(65_536, ARG_BYTES_LIMIT);
+const PASSING_CONCLUSIONS = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
+const PENDING_STATES = ['PENDING', 'EXPECTED'];
 
 const refShape = { number: z.number().int().positive(), url: z.url() };
 const openPrsSchema = z.array(
@@ -46,12 +49,49 @@ const issuesSchema = z.array(
 const prStateSchema = z.object({
   state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
 });
+const rollupSchema = z.object({
+  statusCheckRollup: z.array(
+    z.discriminatedUnion('__typename', [
+      z.object({
+        __typename: z.literal('CheckRun'),
+        name: z.string(),
+        status: z.string(),
+        conclusion: z.string(),
+      }),
+      z.object({
+        __typename: z.literal('StatusContext'),
+        context: z.string(),
+        state: z.string(),
+      }),
+    ]),
+  ),
+});
 
 const PR_STATUS = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const;
 
 // Omitting the field keeps the forge's current body.
 const bodyField = (body: string | null): Record<string, string> =>
   body === null ? {} : { body };
+
+const outcomeOf = (
+  item: z.infer<typeof rollupSchema>['statusCheckRollup'][number],
+): PrCheck['outcome'] => {
+  if (item.__typename === 'CheckRun') {
+    if (item.status !== 'COMPLETED') return 'pending';
+    return PASSING_CONCLUSIONS.includes(item.conclusion)
+      ? 'passing'
+      : 'failing';
+  }
+  if (PENDING_STATES.includes(item.state)) return 'pending';
+  return item.state === 'SUCCESS' ? 'passing' : 'failing';
+};
+
+const checkOf = (
+  item: z.infer<typeof rollupSchema>['statusCheckRollup'][number],
+): PrCheck => ({
+  name: item.__typename === 'CheckRun' ? item.name : item.context,
+  outcome: outcomeOf(item),
+});
 
 const createForge = (
   process: ProcessPort,
@@ -210,6 +250,17 @@ const createForge = (
       );
       const { state } = parseForgeJson(prStateSchema, stdout, 'gh pr view');
       return PR_STATUS[state];
+    },
+    getPrChecks: async (cwd, prNumber) => {
+      const stdout = await gh(
+        ['pr', 'view', String(prNumber), '--json', 'statusCheckRollup'],
+        cwd,
+      );
+      return parseForgeJson(
+        rollupSchema,
+        stdout,
+        'gh pr view',
+      ).statusCheckRollup.map(checkOf);
     },
     checkAuth: async (cwd) => {
       const args = ['auth', 'status', ...(host ? ['--hostname', host] : [])];

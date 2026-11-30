@@ -129,6 +129,7 @@ const forgeWith = (
     if (failing.includes(prNumber)) throw new Error('gh pr view failed');
     return prStates[prNumber] ?? 'open';
   },
+  getPrChecks: async () => [],
 });
 
 const depsOf = (
