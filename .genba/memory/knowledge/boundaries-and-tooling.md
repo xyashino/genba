@@ -6,6 +6,8 @@ paths:
   - packages/**
   - .nitpick/**
   - turbo.json
+  - docs/architecture.md
+  - docs/boundaries.md
 sources:
   - docs/architecture.md
   - docs/boundaries.md
@@ -21,9 +23,11 @@ sources:
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
   - .genba/memory/decisions/20261130-232729-genba-add-update-command.md
   - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
-verifiedAt: ab2abba
+verifiedAt: 6bc2628
 ---
 # Boundaries and Tooling
+
+Full package and ownership reference: `docs/architecture.md`, `docs/boundaries.md`.
 
 See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md), and [Order Lifecycle and Factory](./order-lifecycle.md).
 

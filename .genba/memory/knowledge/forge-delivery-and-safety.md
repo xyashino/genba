@@ -8,6 +8,7 @@ paths:
   - packages/cell/src/domain/pr-template.ts
   - packages/cell/src/domain/description.ts
   - packages/line/src/secrets.ts
+  - docs/lines-and-roles.md
 sources:
   - docs/lines-and-roles.md
   - .genba/memory/decisions/20261128-184108-genba-make-delivery-pr-body-safe.md
@@ -17,9 +18,11 @@ sources:
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: ab2abba
+verifiedAt: 6bc2628
 ---
 # Forge Delivery and Safety
+
+Full PR template grammar, body limits and handoff scrub rules: `docs/lines-and-roles.md`.
 
 See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md), and [Order Lifecycle and Factory](./order-lifecycle.md).
 

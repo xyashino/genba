@@ -8,6 +8,8 @@ paths:
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
   - apps/genba/src/cli/commands/stats.ts
+  - docs/lines-and-roles.md
+  - docs/boundaries.md
 sources:
   - .genba/memory/decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md
   - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
@@ -16,9 +18,13 @@ sources:
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
   - packages/cell/src/adapters/forge/gh.ts
-verifiedAt: 9c72e98
+  - docs/lines-and-roles.md
+  - docs/boundaries.md
+verifiedAt: 6bc2628
 ---
 # Order Lifecycle and Factory
+
+Full rules for retries and incidents: `docs/lines-and-roles.md`.
 
 See [Index](./index.md), [Boundaries and Tooling](./boundaries-and-tooling.md), and [Forge Delivery and Safety](./forge-delivery-and-safety.md).
 

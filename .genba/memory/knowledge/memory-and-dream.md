@@ -8,12 +8,16 @@ paths:
   - apps/genba/src/cli/commands/dream.ts
   - apps/genba/src/cli/commands/doctor.ts
   - apps/genba/src/builtin/lines/dream.yml
+  - docs/lines-and-roles.md
 sources:
   - .genba/memory/decisions/20261129-215700-genba-add-brain-wiki.md
   - .genba/memory/decisions/20261129-233049-genba-add-doctor-wiki-dream.md
-verifiedAt: ab2abba
+  - docs/lines-and-roles.md
+verifiedAt: 6bc2628
 ---
 # Memory and Dream Consolidation
+
+Full command and layout reference: `docs/lines-and-roles.md`.
 
 See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.md).
 

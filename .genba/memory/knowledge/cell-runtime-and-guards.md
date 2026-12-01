@@ -5,6 +5,8 @@ paths:
   - packages/cell/**
   - packages/line/**
   - apps/genba/src/cli/commands/clean.ts
+  - docs/lines-and-roles.md
+  - docs/boundaries.md
 sources:
   - docs/lines-and-roles.md
   - .genba/memory/decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md
@@ -16,9 +18,12 @@ sources:
   - .genba/memory/decisions/20261130-020000-repo-add-doctor-all-findings.md
   - .genba/memory/decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
-verifiedAt: ab2abba
+  - docs/boundaries.md
+verifiedAt: 6bc2628
 ---
 # Cell Runtime and Guards
+
+Full line and role reference: `docs/lines-and-roles.md`.
 
 See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety.md), [Order Lifecycle and Factory](./order-lifecycle.md), and [Memory and Dream Consolidation](./memory-and-dream.md).
 

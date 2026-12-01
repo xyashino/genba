@@ -49,11 +49,12 @@ Layers:
    - `sources`: repo file paths that back the page (`.genba/memory/sessions/...`, docs, source files). Required in `knowledge/` and `notes/`. Never PR numbers or URLs.
    - `paths` (knowledge and notes): repo path globs the page covers
    - `verifiedAt` (knowledge and notes): short git SHA on `HEAD`
-7. Link related pages with relative Markdown links (`[Topic](./topic.md)`).
-8. Check pages whose `paths` changed since `verifiedAt`: resolve contradictions against current code, prune outdated facts. Bump `verifiedAt` only on pages you checked.
-9. Add a decision record only for a choice that affects later work and whose reason a source states. Never infer a reason. Follow the format of existing records; else frontmatter `summary`, `why`, `sources` and a short bullet list. Skip choices a record already covers.
-10. Never rewrite a record. To replace one, add a new record with `supersedes: <old file name without .md>`. Knowledge and notes cite the newer record, never a replaced one.
-11. Edit files under `.genba/memory/` only. Never modify code, configs or tests.
+7. When the repo has reference docs, they hold the detail: summarize and link, never copy. List each doc a page relies on in its `paths` and `sources`, so a doc change flags the page. Never edit the docs; report a doc that contradicts the code.
+8. Link related pages with relative Markdown links (`[Topic](./topic.md)`).
+9. Check pages whose `paths` changed since `verifiedAt`: resolve contradictions against current code, prune outdated facts. Bump `verifiedAt` only on pages you checked.
+10. Add a decision record only for a choice that affects later work and whose reason a source states. Never infer a reason. Follow the format of existing records; else frontmatter `summary`, `why`, `sources` and a short bullet list. Skip choices a record already covers.
+11. Never rewrite a record. To replace one, add a new record with `supersedes: <old file name without .md>`. Knowledge and notes cite the newer record, never a replaced one.
+12. Edit files under `.genba/memory/` only. Never modify code, configs or tests.
 
 ## Deliverables
 
