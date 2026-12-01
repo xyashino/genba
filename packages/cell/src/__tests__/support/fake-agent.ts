@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { reportedRules } from './rules-parser.ts';
 
 export const AGENT_LOG_ENV = 'FAKE_AGENT_LOG';
 // Once this file exists, a forced failure stops failing.
@@ -47,11 +48,7 @@ record({
   event: 'start',
   interactive: !process.argv.includes('-p'),
   model,
-  rules: [
-    ...(/## Rules\n\n[^\n]*\n\n((?:- .*\n?)+)/.exec(text)?.[1] ?? '').matchAll(
-      /`([^`]+)`/g,
-    ),
-  ].map((match) => match[1]),
+  rules: reportedRules(text),
   genbaEnv: Object.keys(process.env)
     .filter((key) => key.startsWith('GENBA_'))
     .sort(),
