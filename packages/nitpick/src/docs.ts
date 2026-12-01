@@ -22,9 +22,13 @@ type Output = {
   copy?: boolean;
 };
 
+type Item = { importance: Importance; text: string };
+
 const DEFAULT_OUTPUT: Output[] = [{ path: '.ai', root: 'AGENTS.md' }];
 const REF = /\{\{ref:([^}\s]+)\}\}/g;
 const RELATIVE_LINK = /\]\((?![a-z][a-z0-9+.-]*:|#|\/)([^)\s]+)\)/gi;
+const ITEM = /^\d+\. \((A|O|D|I)\) (.*)$/;
+const LONE_LINK = /^\[[^\]]+\]\([^)]*\)$/;
 
 const TRIGGERS: [Importance, string][] = [
   ['A', 'always_on'],
@@ -101,6 +105,14 @@ const keysIn = (text: string): string[] =>
 
 const link = (from: string, to: string, label: string): string =>
   `[${label}](${posix.relative(posix.dirname(from), to)})`;
+
+const itemsOf = (text: string): Item[] =>
+  text.split('\n').flatMap((line) => {
+    const match = ITEM.exec(line);
+    return match
+      ? [{ importance: match[1] as Importance, text: match[2] as string }]
+      : [];
+  });
 
 const readSources = (
   refs: Record<string, string>,
@@ -248,6 +260,12 @@ export const buildDocs = (
   const [primary = DEFAULT_OUTPUT[0] as Output, ...others] =
     config.output ?? [];
   const rules = listRules(config);
+  const groups = [
+    ...new Set([
+      ...Object.keys(config.rules),
+      ...Object.keys(config.ruleFiles ?? {}),
+    ]),
+  ];
   const agents = Object.entries(config.agents ?? {}).map(([id, unit]) => ({
     ...unit,
     id,
@@ -322,7 +340,7 @@ export const buildDocs = (
     if (ids.has(id)) problems.push(`Duplicate id "${id}"`);
     ids.add(id);
   }
-  for (const group of Object.keys(config.rules)) {
+  for (const group of groups) {
     if (!GROUP_NAME.test(group)) {
       problems.push(`Group "${group}": use letters, digits, "_" or "-"`);
     }
@@ -351,6 +369,16 @@ export const buildDocs = (
     );
   }
 
+  const groupBodies = new Map<string, string>();
+  for (const [group, doc] of Object.entries(config.ruleFiles ?? {})) {
+    const body = resolveDoc(
+      { file: doc.file },
+      `Group "${group}"`,
+      groupPath(group),
+    );
+    if (body !== undefined) groupBodies.set(group, body.trim());
+  }
+
   const titleOf = (group: string): string =>
     group
       .split('-')
@@ -376,14 +404,20 @@ export const buildDocs = (
     : undefined;
   const sections: string[] = config.entry ? [(entry ?? '').trim()] : [header];
 
-  const indexShown = rules.length > 0 && (primary.toc?.rules ?? true);
+  const indexShown =
+    (rules.length > 0 || groupBodies.size > 0) && (primary.toc?.rules ?? true);
   if (indexShown) {
-    const index = Object.keys(config.rules).flatMap((group) => {
+    const index = groups.flatMap((group) => {
       const listed = rules.filter((rule) => rule.group === group);
-      if (listed.length === 0) return [];
-      return [
-        `### ${titleOf(group)}`,
-        '',
+      const prose = itemsOf(groupBodies.get(group) ?? '').filter(
+        ({ text }) => !LONE_LINK.test(text),
+      );
+      const lines = [
+        ...prose.map(({ importance, text }) => {
+          const label = `(${importance}) ${link('root.md', groupPath(group), group)}`;
+          const summary = summaryOf(text);
+          return summary ? `- ${label}: ${summary}` : `- ${label}`;
+        }),
         ...listed.map((rule) => {
           const to = ownsFile(rule.doc)
             ? instructionPath(rule.id)
@@ -392,8 +426,9 @@ export const buildDocs = (
           const label = `(${rule.importance}) ${link('root.md', to, rule.id)}`;
           return summary ? `- ${label}: ${summary}` : `- ${label}`;
         }),
-        '',
       ];
+      if (lines.length === 0) return [];
+      return [`### ${titleOf(group)}`, '', ...lines, ''];
     });
     sections.push(
       ['## Rules', '', AODI_LEGEND, '', ...index].join('\n').trimEnd(),
@@ -401,20 +436,21 @@ export const buildDocs = (
   }
 
   const groupFiles = new Map<string, string>();
-  for (const group of Object.keys(config.rules)) {
+  for (const group of groups) {
     const file = groupPath(group);
     const title = titleOf(group);
-    const text = `## ${title}\n\n${list(group, file)}\n`;
+    const prose = groupBodies.get(group);
+    const text = `## ${title}\n\n${prose ?? list(group, file)}\n`;
+    const importances = [
+      ...itemsOf(prose ?? '').map(({ importance }) => importance),
+      ...rules
+        .filter((rule) => rule.group === group)
+        .map((rule) => rule.importance),
+    ];
     groupFiles.set(
       file,
       primary.triggers
-        ? withTrigger(
-            text,
-            rules
-              .filter((rule) => rule.group === group)
-              .map((rule) => rule.importance),
-            `${title} rules`,
-          )
+        ? withTrigger(text, importances, `${title} rules`)
         : text,
     );
   }

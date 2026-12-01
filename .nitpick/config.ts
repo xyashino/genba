@@ -3,12 +3,6 @@ import { aodiFramework } from '@repo/nitpick/rules/aodi-framework';
 import { decisionLog } from '@repo/nitpick/rules/decision-log';
 import { richCommit } from '@repo/nitpick/rules/rich-commit';
 import { mswBackendMocks } from '@repo/nitpick/rules/msw-backend-mocks';
-import type { Importance } from '@repo/nitpick/config';
-
-const md = (importance: Importance, path: string) => ({
-  importance,
-  doc: { file: `./rules/${path}.md`, inline: true },
-});
 
 export default config({
   output: [
@@ -65,28 +59,12 @@ export default config({
   rules: {
     git: {
       'rich-commit': richCommit,
-      'git-no-artifacts': md('A', 'git/git-no-artifacts'),
     },
     testing: {
       'msw-backend-mocks': {
         ...mswBackendMocks,
-        doc: { file: './rules/testing/msw-backend-mocks.md' },
+        doc: { file: './rules/msw-backend-mocks.md' },
       },
-      'testing-black-box-aaa': md('A', 'testing/testing-black-box-aaa'),
-      'testing-no-implementation-details': md(
-        'I',
-        'testing/testing-no-implementation-details',
-      ),
-      'testing-story-names': md('A', 'testing/testing-story-names'),
-      'testing-no-gherkin': md('A', 'testing/testing-no-gherkin'),
-      'testing-behaviors': md('A', 'testing/testing-behaviors'),
-      'testing-ts-public-interface': md(
-        'A',
-        'testing/testing-ts-public-interface',
-      ),
-      'testing-no-internals': md('A', 'testing/testing-no-internals'),
-      'testing-pyramid': md('A', 'testing/testing-pyramid'),
-      'testing-recovery': md('A', 'testing/testing-recovery'),
     },
     general: {
       'decision-log': decisionLog({
@@ -94,25 +72,14 @@ export default config({
           /^(repo|genba|hub|obeya|contracts|prompt|nitpick|contract-kit|sqlite-kit|eslint-config|typescript-config|docs|ci)(\/[a-z][a-z0-9-]*)?$/,
         ],
       }),
-      'general-minimal-text': md('A', 'general/general-minimal-text'),
-      'general-prefer-ascii': md('I', 'general/general-prefer-ascii'),
-      'general-caveman-markdown': md('A', 'general/general-caveman-markdown'),
-      'general-follow-conventions': md(
-        'A',
-        'general/general-follow-conventions',
-      ),
     },
-    coding: {
-      'coding-minimal-code': md('A', 'coding/coding-minimal-code'),
-      'coding-minimal-comments': md('A', 'coding/coding-minimal-comments'),
-      'coding-export-order': md('A', 'coding/coding-export-order'),
-    },
-    security: {
-      'security-sensitive-data': md('A', 'security/security-sensitive-data'),
-    },
-    typescript: {
-      'ts-strict': md('A', 'typescript/ts-strict'),
-      'ts-exhaustive': md('I', 'typescript/ts-exhaustive'),
-    },
+  },
+  ruleFiles: {
+    git: { file: './rules/git.md' },
+    testing: { file: './rules/testing.md' },
+    general: { file: './rules/general.md' },
+    coding: { file: './rules/coding.md' },
+    security: { file: './rules/security.md' },
+    typescript: { file: './rules/typescript.md' },
   },
 });
