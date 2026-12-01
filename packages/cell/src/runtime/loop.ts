@@ -11,7 +11,7 @@ import { runDirOf, runSummaryPathOf, timelinePathOf } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
 import { redactSecrets, redactStrings } from '@repo/line/secrets';
-import { formatRunSummary } from '@repo/line/wiki';
+import { formatRunSummary } from '@repo/line/memory';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';

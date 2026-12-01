@@ -2,8 +2,8 @@ import { join, relative } from 'node:path';
 import type { ParsedOrder } from '@repo/line/order';
 import { RUNS_DIR, orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
 import { DECISIONS_DIR } from '@repo/line/runtime-paths';
-import { parseRunSummary, parseWikiPage } from '@repo/line/wiki';
-import type { RunSummary } from '@repo/line/wiki';
+import { parseRunSummary, parseMemoryPage } from '@repo/line/memory';
+import type { RunSummary } from '@repo/line/memory';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 
@@ -54,15 +54,15 @@ const headShortShaOf = async (deps: CliDeps, root: string): Promise<string> => {
 const stalenessNotesOf = async (
   deps: CliDeps,
   root: string,
-  wikiDir: string,
+  memoryDir: string,
 ): Promise<string[]> => {
-  const files = (await deps.fs.filesAt(join(root, wikiDir))).filter((file) =>
+  const files = (await deps.fs.filesAt(join(root, memoryDir))).filter((file) =>
     file.endsWith('.md'),
   );
   const notes: string[] = [];
   for (const file of files) {
     const rel = relative(root, file).replaceAll('\\', '/');
-    const page = parseWikiPage(rel, await deps.fs.readText(file));
+    const page = parseMemoryPage(rel, await deps.fs.readText(file));
     if (!page.verifiedAt || page.paths.length === 0) continue;
     const args = [
       'diff',
@@ -97,15 +97,15 @@ const recentDecisionsOf = async (
 const buildDreamBody = async (
   deps: CliDeps,
   root: string,
-  wikiDir: string,
+  memoryDir: string,
   merged: readonly MergedRun[],
 ): Promise<string> => {
   const headSha = await headShortShaOf(deps, root);
   const decisions = await recentDecisionsOf(deps, root);
-  const stale = await stalenessNotesOf(deps, root, wikiDir);
+  const stale = await stalenessNotesOf(deps, root, memoryDir);
   const sections = [
     '## Objective',
-    `Consolidate durable repo knowledge from ${merged.length} merged run(s) into \`${wikiDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
+    `Consolidate durable repo knowledge from ${merged.length} merged run(s) into \`${memoryDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
     '## Merged Runs',
     ...merged.map(
       ({ summary, markdown }) =>
@@ -117,7 +117,9 @@ const buildDreamBody = async (
           decisions.map((path) => `- \`${path}\``).join('\n'),
         ]
       : []),
-    ...(stale.length > 0 ? ['## Potentially Stale Wiki Pages', ...stale] : []),
+    ...(stale.length > 0
+      ? ['## Potentially Stale Memory Pages', ...stale]
+      : []),
   ];
   return sections.join('\n\n');
 };
@@ -140,7 +142,7 @@ const emitReport = (
   deps.out(lines.join('\n'));
 };
 
-/** Consolidates merged local runs into `.genba/wiki/` and cleans up closed or consolidated runs. */
+/** Consolidates merged local runs into `.genba/memory/` and cleans up closed or consolidated runs. */
 export const runDream = async (
   deps: CliDeps,
   options: DreamOptions,
@@ -204,8 +206,8 @@ export const runDream = async (
 
   const order: ParsedOrder = {
     slug: dreamSlugOf(new Date()),
-    title: `docs(wiki): consolidate knowledge from ${merged.length} merged run${merged.length === 1 ? '' : 's'}`,
-    body: await buildDreamBody(deps, root, manifest.wiki, merged),
+    title: `docs(memory): consolidate knowledge from ${merged.length} merged run${merged.length === 1 ? '' : 's'}`,
+    body: await buildDreamBody(deps, root, manifest.memory, merged),
     line: DREAM_LINE,
     priority: 'low',
     parentSlug: null,

@@ -14,13 +14,8 @@ sources:
   - decisions/20261130-015654-genba-add-stats-command.md
   - decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
   - decisions/20261130-101820-genba-add-checks-command.md
-  - PR #44
-  - PR #49
-  - PR #50
-  - PR #53
-  - PR #54
-  - PR #67
-  - PR #68
+  - decisions/20261201-002224-nitpick-simplify-rule-files.md
+  - packages/cell/src/adapters/forge/gh.ts
 verifiedAt: 9c72e98
 ---
 # Order Lifecycle and Factory

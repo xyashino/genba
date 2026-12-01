@@ -16,10 +16,7 @@ sources:
   - decisions/20261129-224849-genba-add-pr-templates.md
   - decisions/20261130-000527-genba-fix-andon-issue-link.md
   - decisions/20261130-101820-genba-add-checks-command.md
-  - PR #45
-  - PR #53
   - decisions/20261130-223328-repo-remove-order-on-merge.md
-  - PR #61
 verifiedAt: 9c72e98
 ---
 # Forge Delivery and Safety

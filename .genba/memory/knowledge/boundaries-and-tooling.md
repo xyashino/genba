@@ -21,13 +21,6 @@ sources:
   - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
   - decisions/20261130-232729-genba-add-update-command.md
   - decisions/20261201-002224-nitpick-simplify-rule-files.md
-  - PR #48
-  - PR #56
-  - PR #57
-  - PR #60
-  - PR #62
-  - PR #65
-  - PR #67
 verifiedAt: 9c72e98
 ---
 # Boundaries and Tooling

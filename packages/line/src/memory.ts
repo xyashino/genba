@@ -8,7 +8,7 @@ const MD_LINK = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const SUMMARY_OUTCOMES = new Set<RunSummaryOutcome>(['delivered', 'escalated']);
 
-export type WikiPageSummary = {
+export type MemoryPage = {
   path: string;
   title?: string;
   summary?: string;
@@ -77,19 +77,13 @@ const pathTokensOf = (pattern: string): string =>
     .replace(/\/?\*.*$/, '')
     .replace(/\/+$/, '');
 
-const matchesOrderText = (
-  page: WikiPageSummary,
-  normalizedOrder: string,
-): boolean =>
+const matchesOrderText = (page: MemoryPage, normalizedOrder: string): boolean =>
   page.paths.some((pattern) => {
     const prefix = pathTokensOf(pattern).toLowerCase();
     return prefix.length > 0 && normalizedOrder.includes(prefix);
   });
 
-export const parseWikiPage = (
-  path: string,
-  markdown: string,
-): WikiPageSummary => {
+export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
   const normalized = normalizePath(path);
   // Failsafe keeps every scalar as text: core YAML reads an all-digit short SHA as a number and drops leading zeros.
   const parsed = parseFrontmatter(markdown, 'failsafe');
@@ -109,13 +103,13 @@ export const parseWikiPage = (
   };
 };
 
-export const rankWikiPages = (
-  pages: readonly WikiPageSummary[],
+export const rankMemoryPages = (
+  pages: readonly MemoryPage[],
   orderText: string,
-): WikiPageSummary[] => {
+): MemoryPage[] => {
   const normalizedOrder = orderText.toLowerCase();
-  const relevant: WikiPageSummary[] = [];
-  const rest: WikiPageSummary[] = [];
+  const relevant: MemoryPage[] = [];
+  const rest: MemoryPage[] = [];
   for (const page of pages) {
     if (matchesOrderText(page, normalizedOrder)) {
       relevant.push(page);
@@ -123,19 +117,19 @@ export const rankWikiPages = (
       rest.push(page);
     }
   }
-  const byPath = (a: WikiPageSummary, b: WikiPageSummary): number =>
+  const byPath = (a: MemoryPage, b: MemoryPage): number =>
     a.path.localeCompare(b.path);
   return [...relevant.sort(byPath), ...rest.sort(byPath)];
 };
 
-export const brokenWikiLinks = (
+export const brokenMemoryLinks = (
   pagePath: string,
   markdown: string,
-  wikiDir: string,
-  knownWikiPaths: ReadonlySet<string>,
+  memoryDir: string,
+  knownPaths: ReadonlySet<string>,
 ): string[] => {
   const baseDir = posix.dirname(normalizePath(pagePath));
-  const rootPrefix = `${normalizePath(wikiDir).replace(/\/+$/, '')}/`;
+  const rootPrefix = `${normalizePath(memoryDir).replace(/\/+$/, '')}/`;
   const broken = new Set<string>();
   const cleaned = stripCode(markdown);
   for (const match of cleaned.matchAll(MD_LINK)) {
@@ -146,7 +140,7 @@ export const brokenWikiLinks = (
     if (targetPath === '') continue;
     const resolved = posix.normalize(posix.join(baseDir, targetPath));
     if (!resolved.startsWith(rootPrefix)) continue;
-    if (!knownWikiPaths.has(resolved)) broken.add(rawTarget);
+    if (!knownPaths.has(resolved)) broken.add(rawTarget);
   }
   return [...broken].sort();
 };

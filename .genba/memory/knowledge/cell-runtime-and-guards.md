@@ -15,17 +15,12 @@ sources:
   - decisions/20261130-004743-genba-move-mechanic-config.md
   - decisions/20261130-020000-repo-add-doctor-all-findings.md
   - decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
-  - PR #42
-  - PR #48
-  - PR #51
-  - PR #55
   - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
-  - PR #62
 verifiedAt: 9c72e98
 ---
 # Cell Runtime and Guards
 
-See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety.md), [Order Lifecycle and Factory](./order-lifecycle.md), and [Wiki and Dream Consolidation](./wiki-and-dream.md).
+See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety.md), [Order Lifecycle and Factory](./order-lifecycle.md), and [Memory and Dream Consolidation](./memory-and-dream.md).
 
 ## Worktrees & Commits
 
@@ -39,8 +34,8 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 
 - Roles are loaded from repo root (never the worktree) so agents cannot edit their own guards (`packages/cell/src/runtime/context.ts`).
 - `requireDiff` checks changes since the order base (`orderPaths`), so a retry after finished edits can still report (`packages/cell/src/domain/role.ts`).
-- `allowPaths` restricts edits to matching globs (used by `kaizen` for `.genba/wiki/**`); `forbidPaths` blocks matching globs.
-- Changed `.md` files inside `manifest.wiki` are checked live for broken relative wiki links (`packages/cell/src/runtime/guard-validator.ts`).
+- `allowPaths` restricts edits to matching globs (used by `kaizen` for `.genba/memory/**`); `forbidPaths` blocks matching globs.
+- A change under `manifest.memory` runs the whole memory check live: links, frontmatter, repo-file sources (`packages/cell/src/domain/memory.ts`).
 - Note: `changedPaths` relies on git and does not catch ignored files or `.git/` writes (`issues/changed-paths-guard-blind-spots.md`).
 
 ## Mechanic and Doctor
@@ -58,7 +53,7 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 
 ## `genba clean`
 
-- Removes run folders of `closed` PRs. Merged run folders stay for [`genba dream`](./wiki-and-dream.md) (`apps/genba/src/cli/commands/clean.ts`).
+- Removes run folders of `closed` PRs. Merged run folders stay for [`genba dream`](./memory-and-dream.md) (`apps/genba/src/cli/commands/clean.ts`).
 - Removes a worktree and local `genba/<slug>` only for finished PR branches or branches merged into base. It keeps any with an open run, no commits of their own in the reflog, or uncommitted work.
 - Ignored files count as work (e.g. `.env`), except known regenerable output such as `node_modules`, `dist`, and `.cell`.
 - All PR statuses are read before any deletion. Orders are removed before run folders, which hold the PR evidence.

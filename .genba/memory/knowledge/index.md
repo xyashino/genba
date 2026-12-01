@@ -1,5 +1,5 @@
 ---
-title: Genba Knowledge Wiki Index
+title: Genba Knowledge Index
 summary: Entry map for repo boundaries, cell runtime, order lifecycle, forge delivery, and dream consolidation
 paths:
   - apps/**
@@ -10,7 +10,7 @@ sources:
   - decisions/20261129-215700-genba-add-brain-wiki.md
 verifiedAt: 9c72e98
 ---
-# Genba Knowledge Wiki
+# Genba Knowledge
 
 Compiled current truth for agents working on this repo. Follow context links between pages and evidence links to `docs/`, `decisions/`, and source files.
 
@@ -18,4 +18,4 @@ Compiled current truth for agents working on this repo. Follow context links bet
 - [Cell Runtime and Guards](./cell-runtime-and-guards.md) - Worktrees, checkpoint commits, `ROLE.md` guards, mechanic config, run archiving, and `genba clean`
 - [Order Lifecycle and Factory](./order-lifecycle.md) - Parent gating, cancel cascade, incident rerun feedback, `sync`, `checks`, and `stats`
 - [Forge Delivery and Safety](./forge-delivery-and-safety.md) - Order file removal, PR templates, Andon handoff, secret scanning, and GitHub/GitLab CLI quirks
-- [Wiki and Dream Consolidation](./wiki-and-dream.md) - Wiki indexing, `kaizen`, `genba dream` cleanup, and `doctor` checks
+- [Memory and Dream Consolidation](./memory-and-dream.md) - Memory layers, knowledge indexing, `kaizen`, `genba dream` cleanup, and `doctor` checks

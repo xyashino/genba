@@ -6,12 +6,12 @@ import type { AgentDefinition, OperatorStation } from '@repo/line/line';
 import {
   resolveGuidance,
   skillIndexOf,
-  wikiIndexOf,
+  knowledgeIndexOf,
 } from '../domain/guidance.ts';
 import { guidanceOf, renderRole } from '../domain/role.ts';
 import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
 import { DECISIONS_DIR, toPosixPath } from '@repo/line/runtime-paths';
-import { rankWikiPages } from '@repo/line/wiki';
+import { rankMemoryPages } from '@repo/line/memory';
 import type { OperatorResponse } from '../ports/operator.port.ts';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
@@ -280,16 +280,19 @@ export const runAgent = async (
       detail: `role "${profile}" requires missing files: ${missing.join(', ')}`,
     };
   }
-  const wikiPages = await wikiIndexOf(
+  const knowledge = await knowledgeIndexOf(
     job.fs,
     workspace.path,
-    job.manifest.wiki,
+    job.manifest.memory,
   );
   const { order } = job.assignment;
   const guidance = {
     rules: rules.files,
     skills: await skillIndexOf(job.fs, workspace.path, skills.files),
-    wiki: rankWikiPages(wikiPages, `${order.title}\n${order.body}`),
+    memory: {
+      dir: job.manifest.memory,
+      pages: rankMemoryPages(knowledge, `${order.title}\n${order.body}`),
+    },
     fallback: await presentIn(job, workspace, RULE_FILES),
   };
   const stationDir = stationDirOf(workspace, stationId);

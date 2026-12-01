@@ -13,7 +13,7 @@ import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
 import type { ParsedOrder } from '@repo/line/order';
-import { formatRunSummary } from '@repo/line/wiki';
+import { formatRunSummary } from '@repo/line/memory';
 import { runDream } from '../cli/commands/dream.ts';
 import type { CliDeps } from '../cli/context.ts';
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { agentSchema } from './line.ts';
 import {
   DEFAULT_GUIDANCE_DIRS,
-  WIKI_DIR,
+  MEMORY_DIR,
   isEscapingPath,
   toPosixPath,
 } from './runtime-paths.ts';
@@ -41,8 +41,10 @@ export const repoManifestSchema = z.object({
   rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
   /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
   skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
-  /** folder holding the repo knowledge wiki pages */
-  wiki: repoDir(WIKI_DIR),
+  /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
+  memory: repoDir(MEMORY_DIR),
+  // Unknown keys are ignored, so an old custom folder would be dropped silently.
+  wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
   /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
   /** `prefault` parses the default, so the agent gets the same transforms as a written one */

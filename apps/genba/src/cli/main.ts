@@ -62,7 +62,7 @@ const USAGE = `usage: genba <command>
   watch --full [--cell <name>] [--order <slug>]
                                Cell history in detail, then live
   dream [--now] [--dry-run] [--json]
-                               consolidate merged runs into .genba/wiki/ and clean closed runs
+                               consolidate merged runs into .genba/memory/ and clean closed runs
   clean [--dry-run] [--json]   remove closed runs and worktrees and branches of
                                closed or merged orders
   update [--repo <path>] [--force] [--no-restart]
