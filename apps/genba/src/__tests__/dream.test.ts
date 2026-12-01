@@ -14,12 +14,13 @@ import { createProcessAdapter } from '@repo/host/process/spawn';
 import { orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
 import type { ParsedOrder } from '@repo/line/order';
 import { formatRunSummary } from '@repo/line/memory';
+import type { RunSummary } from '@repo/line/memory';
 import { runDream } from '../cli/commands/dream.ts';
 import type { CliDeps } from '../cli/context.ts';
 
 const tempDirs: string[] = [];
 
-const makeRepo = (everyMerged = 2): string => {
+const makeRepo = (everyMerged = 2, keepRunsDays = 0): string => {
   const dir = mkdtempSync(join(tmpdir(), 'genba-dream-'));
   tempDirs.push(dir);
   mkdirSync(join(dir, '.genba'), { recursive: true });
@@ -27,7 +28,7 @@ const makeRepo = (everyMerged = 2): string => {
     join(dir, '.genba/config.json'),
     JSON.stringify({
       project: 'demo',
-      dream: { everyMerged },
+      dream: { everyMerged, keepRunsDays },
     }),
   );
   return dir;
@@ -38,6 +39,7 @@ const writeRun = (
   orderId: string,
   slug: string,
   prNumber?: number,
+  extra: Partial<RunSummary> = {},
 ): void => {
   const path = join(repo, runSummaryPathOf(orderId));
   mkdirSync(join(repo, orderRunsDirOf(orderId)), { recursive: true });
@@ -55,6 +57,7 @@ const writeRun = (
       recordedAt: '2026-11-29T20:00:00.000Z',
       stations: [{ stationId: 'build', status: 'passed', attemptsUsed: 1 }],
       notes: [],
+      ...extra,
     }),
   );
 };
@@ -63,6 +66,7 @@ const depsOf = (
   repo: string,
   prStates: Record<number, PrOutcome>,
   outputs: string[],
+  missingOnBranch: readonly string[] = [],
 ): CliDeps => ({
   cwd: repo,
   port: 7072,
@@ -76,6 +80,12 @@ const depsOf = (
   process: {
     ...createProcessAdapter(),
     run: async (_cmd, args) => {
+      if (
+        args.includes('cat-file') &&
+        missingOnBranch.some((id) => args.at(-1)?.includes(id))
+      ) {
+        return { exitCode: 128, stdout: '', stderr: '' };
+      }
       if (args.includes('--git-common-dir')) {
         return { exitCode: 0, stdout: `${join(repo, '.git')}\n`, stderr: '' };
       }
@@ -96,6 +106,32 @@ const depsOf = (
   out: (line) => outputs.push(line),
   err: vi.fn(),
 });
+
+const dreamOpening = (repo: string, prNumber: number) =>
+  vi.fn(async (_deps: CliDeps, order: ParsedOrder) => {
+    writeRun(repo, 'ord-dream', order.slug, prNumber, { line: 'dream' });
+    return 0;
+  });
+
+const dream = async (
+  repo: string,
+  prStates: Record<number, PrOutcome>,
+  execute: ReturnType<typeof dreamOpening>,
+  missingOnBranch: readonly string[] = [],
+) => {
+  const outputs: string[] = [];
+  await runDream(
+    depsOf(repo, prStates, outputs, missingOnBranch),
+    { now: false, dryRun: false, json: true },
+    execute,
+  );
+  return JSON.parse(outputs[0]!) as {
+    ready: string[];
+    consolidating: string[];
+    consolidatedRuns: string[];
+    expired: string[];
+  };
+};
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -124,39 +160,100 @@ describe('genba dream', () => {
     expect(existsSync(join(repo, orderRunsDirOf('ord-open')))).toBe(true);
     expect(existsSync(join(repo, orderRunsDirOf('ord-merged')))).toBe(true);
     expect(JSON.parse(outputs[0]!)).toMatchObject({
-      merged: ['ord-merged'],
+      ready: ['ord-merged'],
       open: ['ord-open'],
       cleanedClosed: ['ord-closed'],
       consolidated: false,
     });
   });
 
-  it('consolidates merged runs into dream order and clears them once PR succeeds', async () => {
+  it('keeps consolidated runs until the memory PR merges and retention ends', async () => {
     const repo = makeRepo(2);
     writeRun(repo, 'ord-1', 'first-pr', 21);
     writeRun(repo, 'ord-2', 'second-pr', 22);
-    writeRun(repo, 'ord-open', 'still-open', 23);
-    const outputs: string[] = [];
-    let capturedOrder: ParsedOrder | undefined;
-    const execute = vi.fn(async (_deps: CliDeps, order: ParsedOrder) => {
-      capturedOrder = order;
-      return 0;
-    });
+    const execute = dreamOpening(repo, 90);
+    const states: Record<number, PrOutcome> = { 21: 'merged', 22: 'merged' };
 
-    const code = await runDream(
-      depsOf(repo, { 21: 'merged', 22: 'merged', 23: 'open' }, outputs),
-      { now: false, dryRun: false, json: true },
-      execute,
-    );
+    const first = await dream(repo, { ...states, 90: 'open' }, execute);
+    const whileOpen = await dream(repo, { ...states, 90: 'open' }, execute);
 
-    expect(code).toBe(0);
+    expect(first.consolidatedRuns).toEqual(['ord-1', 'ord-2']);
+    expect(whileOpen.consolidating).toEqual(['ord-1', 'ord-2']);
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(capturedOrder?.line).toBe('dream');
-    expect(capturedOrder?.body).toContain('first-pr (PR #21)');
-    expect(capturedOrder?.body).toContain('second-pr (PR #22)');
+    expect(execute.mock.calls[0]![1].body).toContain('first-pr (PR #21)');
+    expect(execute.mock.calls[0]![1].body).toContain(
+      '`.genba/memory/sessions/ord-2.md`',
+    );
+    expect(existsSync(join(repo, orderRunsDirOf('ord-1')))).toBe(true);
+
+    const merged = await dream(repo, { ...states, 90: 'merged' }, execute);
+
+    expect(merged.expired).toEqual(
+      expect.arrayContaining(['ord-1', 'ord-2', 'ord-dream']),
+    );
     expect(existsSync(join(repo, orderRunsDirOf('ord-1')))).toBe(false);
-    expect(existsSync(join(repo, orderRunsDirOf('ord-2')))).toBe(false);
-    expect(existsSync(join(repo, orderRunsDirOf('ord-open')))).toBe(true);
+  });
+
+  it('keeps full logs of merged memory within the retention days', async () => {
+    const repo = makeRepo(1, 30);
+    writeRun(repo, 'ord-1', 'first-pr', 21, {
+      recordedAt: new Date().toISOString(),
+    });
+    const execute = dreamOpening(repo, 90);
+    await dream(repo, { 21: 'merged' }, execute);
+
+    const report = await dream(repo, { 21: 'merged', 90: 'merged' }, execute);
+
+    expect(report.ready).toEqual([]);
+    expect(existsSync(join(repo, orderRunsDirOf('ord-1')))).toBe(true);
+  });
+
+  it('takes the runs again when the memory PR closes unmerged', async () => {
+    const repo = makeRepo(1);
+    writeRun(repo, 'ord-1', 'first-pr', 21);
+    const execute = dreamOpening(repo, 90);
+    await dream(repo, { 21: 'merged', 90: 'open' }, execute);
+
+    await dream(repo, { 21: 'merged', 90: 'closed' }, execute);
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(existsSync(join(repo, orderRunsDirOf('ord-1')))).toBe(true);
+  });
+
+  it('retries a run whose session summary never reached the memory branch', async () => {
+    const repo = makeRepo(1);
+    writeRun(repo, 'ord-1', 'first-pr', 21);
+    writeRun(repo, 'ord-2', 'second-pr', 22);
+    const execute = dreamOpening(repo, 90);
+    const states: Record<number, PrOutcome> = {
+      21: 'merged',
+      22: 'merged',
+      90: 'open',
+    };
+
+    const first = await dream(repo, states, execute, ['ord-2']);
+    const second = await dream(repo, states, execute);
+
+    expect(first.consolidatedRuns).toEqual(['ord-1']);
+    expect(second.consolidatedRuns).toEqual(['ord-2']);
+  });
+
+  it('learns from escalated runs and takes a rerun of the order again', async () => {
+    const repo = makeRepo(1);
+    writeRun(repo, 'ord-1', 'stuck-order', undefined, {
+      outcome: 'escalated',
+    });
+    const execute = dreamOpening(repo, 90);
+
+    const first = await dream(repo, { 90: 'open' }, execute);
+    writeRun(repo, 'ord-1', 'stuck-order', 31, {
+      recordedAt: '2026-11-30T20:00:00.000Z',
+    });
+    const rerun = await dream(repo, { 31: 'merged', 90: 'open' }, execute);
+
+    expect(first.consolidatedRuns).toEqual(['ord-1']);
+    expect(execute.mock.calls[0]![1].body).toContain('escalated, not merged');
+    expect(rerun.consolidatedRuns).toEqual(['ord-1']);
   });
 
   it('keeps merged local runs when dream consolidation fails', async () => {

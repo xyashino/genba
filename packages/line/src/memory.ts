@@ -6,6 +6,7 @@ const FENCE_BLOCK = /```[\s\S]*?```/g;
 const INLINE_CODE = /`[^`\n]+`/g;
 const MD_LINK = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+export const DREAM_LINE = 'dream';
 const SUMMARY_OUTCOMES = new Set<RunSummaryOutcome>(['delivered', 'escalated']);
 
 export type MemoryPage = {

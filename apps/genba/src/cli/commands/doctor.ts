@@ -6,7 +6,7 @@ import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { agentsOf, checksOfLine, parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
-import { RUNS_DIR, runSummaryPathOf } from '@repo/line/cells';
+import { RUNS_DIR, dreamMarkPathOf, runSummaryPathOf } from '@repo/line/cells';
 import {
   LINES_DIR,
   PR_TEMPLATE_PATH,
@@ -14,7 +14,11 @@ import {
   toPosixPath,
 } from '@repo/line/runtime-paths';
 import type { RepoManifest } from '@repo/line/manifest';
-import { parseMemoryPage } from '@repo/line/memory';
+import {
+  DREAM_LINE,
+  parseMemoryPage,
+  parseRunSummary,
+} from '@repo/line/memory';
 import { memoryProblemsOf } from '@repo/cell/domain/memory';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
@@ -204,9 +208,11 @@ const dreamRunsCheck = async (
   const orderIds = await deps.fs.list(join(root, RUNS_DIR));
   let pending = 0;
   for (const orderId of orderIds) {
-    if (await deps.fs.exists(join(root, runSummaryPathOf(orderId)))) {
-      pending += 1;
-    }
+    const path = join(root, runSummaryPathOf(orderId));
+    if (!(await deps.fs.exists(path))) continue;
+    if (await deps.fs.exists(join(root, dreamMarkPathOf(orderId)))) continue;
+    const summary = parseRunSummary(await deps.fs.readText(path));
+    if (summary?.line !== DREAM_LINE) pending += 1;
   }
   const threshold = manifest.dream.everyMerged;
   const summary = `${pending}/${threshold} run summaries pending`;

@@ -2,7 +2,11 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import type { FsPort, LockPort } from '@repo/host/ports/fs.port';
-import { runDirOf } from '@repo/line/cells';
+import {
+  runDirOf,
+  runFailuresPathOf,
+  runSummaryPathOf,
+} from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { ESCALATE_STATION } from '@repo/line/stations';
 import { runCellLoop } from '../runtime/loop.ts';
@@ -110,7 +114,84 @@ const fakeFs = (seed: Record<string, string>) => {
   return { port, files };
 };
 
+// Runs the loop until it has claimed the one job and found the queue empty.
+const runOneJob = async (
+  fs: FsPort,
+  stop: AbortController,
+): Promise<string[]> => {
+  const requests: string[] = [];
+  let claimed = false;
+  const api: LoopbackApiPort = {
+    request: async (method, path) => {
+      requests.push(`${method} ${path}`);
+      if (path !== '/cells/claims') return { code: 200 };
+      if (claimed) {
+        stop.abort();
+        return { code: 200, assignment: null };
+      }
+      claimed = true;
+      return { code: 200, assignment };
+    },
+    events: unusedPort,
+  };
+  await runCellLoop({
+    cellId: 'cell-1',
+    repoRoot: REPO,
+    selfCommand: [],
+    git: {} as GitPort,
+    fs,
+    runner: {} as RunnerPort,
+    catalog: {} as RunnerCatalogPort,
+    operator: {} as OperatorEndpointPort,
+    rootLock: {} as LockPort,
+    forgeOf: (): ForgePort => unusedPort(),
+    trackRunner: async () => undefined,
+    signal: stop.signal,
+    api,
+    clock: { now: () => Date.parse(NOW), sleep: async () => undefined },
+    log: () => undefined,
+  });
+  return requests;
+};
+
 describe('cell loop run archive', () => {
+  it('lists earlier failures in the summary of an escalated run', async () => {
+    const { port: fs, files } = fakeFs({
+      [join(REPO, runFailuresPathOf(ORDER_ID))]:
+        'quality-gate attempt 1 failed: check `bun test` exited 1\n',
+    });
+    vi.mocked(runEscalation).mockResolvedValue({
+      outcome: {
+        kind: 'escalated',
+        issueUrl: null,
+        draftPrUrl: null,
+        warning: null,
+      },
+    });
+
+    await runOneJob(fs, new AbortController());
+
+    expect(files.get(join(REPO, runSummaryPathOf(ORDER_ID)))).toContain(
+      '- quality-gate attempt 1 failed: check `bun test` exited 1',
+    );
+  });
+
+  it('records why a failed attempt failed, without its secrets', async () => {
+    const { port: fs, files } = fakeFs({});
+    vi.mocked(runEscalation).mockResolvedValue({
+      outcome: {
+        kind: 'failed',
+        feedback: `push refused\nfor ghp_${'a'.repeat(36)}`,
+      },
+    });
+
+    await runOneJob(fs, new AbortController());
+
+    expect(files.get(join(REPO, runFailuresPathOf(ORDER_ID)))).toBe(
+      'escalate attempt 1 failed: push refused for [redacted GitHub token]\n',
+    );
+  });
+
   it('keeps partial station logs and reports nothing when a job is aborted mid-run', async () => {
     const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
     const stationDir = join(cellDir, ESCALATE_STATION);
@@ -120,40 +201,13 @@ describe('cell loop run archive', () => {
       [join(stationDir, 'launch.sh')]: 'operator pane launcher',
       [join(cellDir, WORKTREE_LOG)]: 'worktree hook output',
     });
-    const requests: string[] = [];
-    let claimed = false;
-    const api: LoopbackApiPort = {
-      request: async (method, path) => {
-        requests.push(`${method} ${path}`);
-        if (claimed) return { code: 200, assignment: null };
-        claimed = true;
-        return { code: 200, assignment };
-      },
-      events: unusedPort,
-    };
     const stop = new AbortController();
     vi.mocked(runEscalation).mockImplementation(async () => {
       stop.abort();
       throw new CellStopped();
     });
 
-    await runCellLoop({
-      cellId: 'cell-1',
-      repoRoot: REPO,
-      selfCommand: [],
-      git: {} as GitPort,
-      fs,
-      runner: {} as RunnerPort,
-      catalog: {} as RunnerCatalogPort,
-      operator: {} as OperatorEndpointPort,
-      rootLock: {} as LockPort,
-      forgeOf: (): ForgePort => unusedPort(),
-      trackRunner: async () => undefined,
-      signal: stop.signal,
-      api,
-      clock: { now: () => Date.parse(NOW), sleep: async () => undefined },
-      log: () => undefined,
-    });
+    const requests = await runOneJob(fs, stop);
 
     const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
     expect(files.get(join(target, 'prompt.md'))).toBe('write the andon note');

@@ -1,14 +1,30 @@
 import { join, relative } from 'node:path';
 import type { ParsedOrder } from '@repo/line/order';
-import { RUNS_DIR, orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
-import { DECISIONS_DIR } from '@repo/line/runtime-paths';
-import { parseRunSummary, parseMemoryPage } from '@repo/line/memory';
+import {
+  RUNS_DIR,
+  dreamMarkPathOf,
+  orderRunsDirOf,
+  runSummaryPathOf,
+} from '@repo/line/cells';
+import { orderBranchOf } from '@repo/line/branch';
+import { DECISIONS_DIR, SESSIONS_DIR } from '@repo/line/runtime-paths';
+import {
+  DREAM_LINE,
+  parseRunSummary,
+  parseMemoryPage,
+} from '@repo/line/memory';
 import type { RunSummary } from '@repo/line/memory';
+import type { ForgePort } from '@repo/cell/probes';
+import { z } from 'zod';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 
-const DREAM_LINE = 'dream';
 const RECENT_DECISIONS = 20;
+const MS_PER_DAY = 86_400_000;
+const dreamMarkSchema = z.object({
+  recordedAt: z.string(),
+  prNumber: z.number().int().positive(),
+});
 
 export type DreamOptions = {
   now: boolean;
@@ -21,20 +37,25 @@ export type ExecuteDreamOrder = (
   order: ParsedOrder,
 ) => Promise<number>;
 
-type MergedRun = {
+type Run = {
   orderId: string;
   summary: RunSummary;
   markdown: string;
 };
 
+type RunState =
+  'ready' | 'open' | 'consolidating' | 'closed' | 'expired' | 'kept' | 'noPr';
+
 type DreamReport = {
   threshold: number;
-  merged: string[];
+  ready: string[];
   open: string[];
+  consolidating: string[];
   cleanedClosed: string[];
+  expired: string[];
   skippedNoPr: string[];
   consolidated: boolean;
-  cleanedConsolidated: string[];
+  consolidatedRuns: string[];
 };
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
@@ -94,22 +115,28 @@ const recentDecisionsOf = async (
   return entries.map((name) => `${DECISIONS_DIR}/${name}`);
 };
 
+const sessionPathOf = (memoryDir: string, orderId: string): string =>
+  `${memoryDir}/${SESSIONS_DIR}/${orderId}.md`;
+
 const buildDreamBody = async (
   deps: CliDeps,
   root: string,
   memoryDir: string,
-  merged: readonly MergedRun[],
+  runs: readonly Run[],
 ): Promise<string> => {
   const headSha = await headShortShaOf(deps, root);
   const decisions = await recentDecisionsOf(deps, root);
   const stale = await stalenessNotesOf(deps, root, memoryDir);
   const sections = [
     '## Objective',
-    `Consolidate durable repo knowledge from ${merged.length} merged run(s) into \`${memoryDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
-    '## Merged Runs',
-    ...merged.map(
-      ({ summary, markdown }) =>
-        `### ${summary.slug} (PR #${summary.prNumber})\n\n${markdown.trim()}`,
+    `Consolidate durable repo knowledge from ${runs.length} run(s) into \`${memoryDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
+    '## Runs',
+    ...runs.map(({ orderId, summary, markdown }) =>
+      [
+        `### ${summary.slug} (${summary.prNumber === undefined ? 'escalated, not merged' : `PR #${summary.prNumber}`})`,
+        `Write the session summary to \`${sessionPathOf(memoryDir, orderId)}\`.`,
+        markdown.trim(),
+      ].join('\n\n'),
     ),
     ...(decisions.length > 0
       ? [
@@ -134,15 +161,113 @@ const emitReport = (
     return;
   }
   const lines = [
-    `merged: ${report.merged.length}/${report.threshold}, open: ${report.open.length}, cleaned closed: ${report.cleanedClosed.length}`,
+    `ready: ${report.ready.length}/${report.threshold}, open: ${report.open.length}, awaiting memory PR: ${report.consolidating.length}, cleaned closed: ${report.cleanedClosed.length}, expired: ${report.expired.length}`,
     ...(report.consolidated
-      ? [`consolidated and cleaned: ${report.cleanedConsolidated.join(', ')}`]
+      ? [`consolidated: ${report.consolidatedRuns.join(', ')}`]
       : []),
   ];
   deps.out(lines.join('\n'));
 };
 
-/** Consolidates merged local runs into `.genba/memory/` and cleans up closed or consolidated runs. */
+const loadRuns = async (deps: CliDeps, root: string): Promise<Run[]> => {
+  const runsRoot = join(root, RUNS_DIR);
+  if (!(await deps.fs.exists(runsRoot))) return [];
+  const runs: Run[] = [];
+  for (const orderId of (await deps.fs.list(runsRoot)).sort()) {
+    const summaryPath = join(root, runSummaryPathOf(orderId));
+    if (!(await deps.fs.exists(summaryPath))) continue;
+    const markdown = await deps.fs.readText(summaryPath);
+    const summary = parseRunSummary(markdown);
+    if (summary !== null) runs.push({ orderId, summary, markdown });
+  }
+  return runs;
+};
+
+// A mark from an older summary is void: the order ran again after that dream.
+const dreamPrOf = async (
+  deps: CliDeps,
+  root: string,
+  { orderId, summary }: Run,
+): Promise<number | null> => {
+  const path = join(root, dreamMarkPathOf(orderId));
+  if (!(await deps.fs.exists(path))) return null;
+  const mark = dreamMarkSchema.safeParse(
+    JSON.parse(await deps.fs.readText(path)),
+  );
+  return mark.success && mark.data.recordedAt === summary.recordedAt
+    ? mark.data.prNumber
+    : null;
+};
+
+const stateOf = async (
+  deps: CliDeps,
+  root: string,
+  forge: ForgePort,
+  run: Run,
+  keepRunsDays: number,
+): Promise<RunState> => {
+  const { summary } = run;
+  const age = Date.now() - Date.parse(summary.recordedAt);
+  const aged = age >= keepRunsDays * MS_PER_DAY ? 'expired' : 'kept';
+  // A dream's own run teaches nothing new and would count toward the next dream.
+  if (summary.line === DREAM_LINE) {
+    const open =
+      summary.prNumber !== undefined &&
+      (await forge.getPrStatus(root, summary.prNumber)) === 'open';
+    return open ? 'kept' : aged;
+  }
+  const dreamPr = await dreamPrOf(deps, root, run);
+  if (dreamPr !== null) {
+    const status = await forge.getPrStatus(root, dreamPr);
+    if (status === 'merged') return aged;
+    if (status === 'open') return 'consolidating';
+  }
+  if (summary.outcome === 'escalated') return 'ready';
+  if (summary.prNumber === undefined) return 'noPr';
+  const status = await forge.getPrStatus(root, summary.prNumber);
+  return status === 'merged' ? 'ready' : status;
+};
+
+// Only runs whose session summary reached the dream branch are marked; the rest run again.
+const markConsolidated = async (
+  deps: CliDeps,
+  root: string,
+  memoryDir: string,
+  slug: string,
+  runs: readonly Run[],
+): Promise<string[]> => {
+  const prNumber = (await loadRuns(deps, root)).find(
+    (run) => run.summary.slug === slug,
+  )?.summary.prNumber;
+  if (prNumber === undefined) {
+    deps.err('dream opened no pull request: the runs stay for the next dream');
+    return [];
+  }
+  const marked: string[] = [];
+  for (const { orderId, summary } of runs) {
+    const session = sessionPathOf(memoryDir, orderId);
+    const found = await deps.process.run(
+      'git',
+      ['cat-file', '-e', `${orderBranchOf(slug)}:${session}`],
+      root,
+    );
+    if (found.exitCode !== 0) {
+      deps.err(`${session} is missing: ${orderId} stays for the next dream`);
+      continue;
+    }
+    await deps.fs.writeText(
+      join(root, dreamMarkPathOf(orderId)),
+      `${JSON.stringify({ recordedAt: summary.recordedAt, prNumber })}\n`,
+    );
+    marked.push(orderId);
+  }
+  return marked;
+};
+
+/**
+ * Consolidates merged and escalated runs into repo memory. Closed runs are removed;
+ * consolidated runs stay until their memory PR merged and `keepRunsDays` passed.
+ */
 export const runDream = async (
   deps: CliDeps,
   options: DreamOptions,
@@ -151,63 +276,51 @@ export const runDream = async (
   const root = await repoRootOf(deps);
   const manifest = await manifestOf(deps, root);
   const forge = deps.forgeOf(manifest);
-  const runsRoot = join(root, RUNS_DIR);
-  const orderIds = (await deps.fs.exists(runsRoot))
-    ? (await deps.fs.list(runsRoot)).sort()
-    : [];
+  const { everyMerged: threshold, keepRunsDays } = manifest.dream;
 
-  const merged: MergedRun[] = [];
-  const open: string[] = [];
-  const cleanedClosed: string[] = [];
-  const skippedNoPr: string[] = [];
-
-  for (const orderId of orderIds) {
-    const summaryPath = join(root, runSummaryPathOf(orderId));
-    if (!(await deps.fs.exists(summaryPath))) continue;
-    const markdown = await deps.fs.readText(summaryPath);
-    const summary = parseRunSummary(markdown);
-    if (summary === null) continue;
-    if (summary.prNumber === undefined) {
-      skippedNoPr.push(orderId);
-      continue;
-    }
-    const status = await forge.getPrStatus(root, summary.prNumber);
-    if (status === 'closed') {
-      if (!options.dryRun) {
-        await deps.fs.removeDir(join(root, orderRunsDirOf(orderId)));
-      }
-      cleanedClosed.push(orderId);
-    } else if (status === 'open') {
-      open.push(orderId);
-    } else {
-      merged.push({ orderId, summary, markdown });
+  const byState: Record<RunState, Run[]> = {
+    ready: [],
+    open: [],
+    consolidating: [],
+    closed: [],
+    expired: [],
+    kept: [],
+    noPr: [],
+  };
+  for (const run of await loadRuns(deps, root)) {
+    byState[await stateOf(deps, root, forge, run, keepRunsDays)].push(run);
+  }
+  if (!options.dryRun) {
+    for (const { orderId } of [...byState.closed, ...byState.expired]) {
+      await deps.fs.removeDir(join(root, orderRunsDirOf(orderId)));
     }
   }
 
-  const threshold = manifest.dream.everyMerged;
-  const ready =
-    merged.length > 0 && (options.now || merged.length >= threshold);
-  if (!ready || options.dryRun) {
-    emitReport(
-      deps,
-      {
-        threshold,
-        merged: merged.map((item) => item.orderId),
-        open,
-        cleanedClosed,
-        skippedNoPr,
-        consolidated: false,
-        cleanedConsolidated: [],
-      },
-      options.json,
-    );
+  const idsOf = (state: RunState): string[] =>
+    byState[state].map((run) => run.orderId);
+  const report: DreamReport = {
+    threshold,
+    ready: idsOf('ready'),
+    open: idsOf('open'),
+    consolidating: idsOf('consolidating'),
+    cleanedClosed: idsOf('closed'),
+    expired: idsOf('expired'),
+    skippedNoPr: idsOf('noPr'),
+    consolidated: false,
+    consolidatedRuns: [],
+  };
+
+  const runs = byState.ready;
+  const due = runs.length > 0 && (options.now || runs.length >= threshold);
+  if (!due || options.dryRun) {
+    emitReport(deps, report, options.json);
     return 0;
   }
 
   const order: ParsedOrder = {
     slug: dreamSlugOf(new Date()),
-    title: `docs(memory): consolidate knowledge from ${merged.length} merged run${merged.length === 1 ? '' : 's'}`,
-    body: await buildDreamBody(deps, root, manifest.memory, merged),
+    title: `docs(memory): consolidate knowledge from ${runs.length} run${runs.length === 1 ? '' : 's'}`,
+    body: await buildDreamBody(deps, root, manifest.memory, runs),
     line: DREAM_LINE,
     priority: 'low',
     parentSlug: null,
@@ -216,25 +329,14 @@ export const runDream = async (
   };
 
   const exitCode = await executeOrder(deps, order);
-  const cleanedConsolidated: string[] = [];
-  if (exitCode === 0) {
-    for (const item of merged) {
-      await deps.fs.removeDir(join(root, orderRunsDirOf(item.orderId)));
-      cleanedConsolidated.push(item.orderId);
-    }
-  }
+  const consolidatedRuns =
+    exitCode === 0
+      ? await markConsolidated(deps, root, manifest.memory, order.slug, runs)
+      : [];
 
   emitReport(
     deps,
-    {
-      threshold,
-      merged: merged.map((item) => item.orderId),
-      open,
-      cleanedClosed,
-      skippedNoPr,
-      consolidated: exitCode === 0,
-      cleanedConsolidated,
-    },
+    { ...report, consolidated: exitCode === 0, consolidatedRuns },
     options.json,
   );
   return exitCode;

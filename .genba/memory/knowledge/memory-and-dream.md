@@ -1,6 +1,6 @@
 ---
 title: Memory and Dream Consolidation
-summary: Three-layer memory, prompt indexing, merged-only dream gate, and doctor staleness checks
+summary: Three-layer memory, prompt indexing, dream gate, and doctor staleness checks
 paths:
   - .genba/memory/**
   - packages/line/src/memory.ts
@@ -33,12 +33,12 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 ## Write Path (`genba dream`)
 
 - Never edit shared `.genba/memory/` pages inside parallel feature PRs; consolidate via the serialized `dream` line (`kaizen` role -> `deliver` PR).
-- `genba dream [--now] [--dry-run] [--json]` checks Forge PR status for every local run with a `prNumber`:
-  - `closed` (unmerged): deletes `.genba-local/runs/<orderId>/` (not with `--dry-run`).
-  - `open`: keeps locally and waits.
-  - `merged`: eligible for consolidation once `manifest.dream.everyMerged` (default `5`) is reached, or immediately with `--now`.
+- `genba dream [--now] [--dry-run] [--json]` takes delivered runs whose PR merged plus escalated runs, once `manifest.dream.everyMerged` (default `5`) are ready, or with `--now`.
+- A delivered run with a `closed` PR is deleted (not with `--dry-run`); `open` waits.
 - A `merged` run may not be on `main` ([stacked PR pitfall](./order-lifecycle.md)). Verify its code is in `HEAD` before recording facts from it.
-- When the dream order exits successfully, the consolidated `.genba-local/runs/<orderId>/` folders are deleted.
+- A run is marked (`dream.json`) only when its `sessions/<orderId>.md` is on the dream branch. Folders are deleted only after that memory PR merges and `dream.keepRunsDays` (default `30`) pass; a closed memory PR makes the runs ready again.
+- `dream` line runs are never consolidated, so a memory PR does not count toward the next dream.
+- `summary.md` notes carry each failure and review feedback from `failures.log` (`packages/cell/src/runtime/loop.ts`).
 - The brief takes `HEAD`, the 20 newest `decisions/` entries by file name, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
 - Built-in `kaizen` role enforces `allowPaths: ['.genba/memory/**']` and live broken-link validation.
 

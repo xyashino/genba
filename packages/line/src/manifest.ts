@@ -9,6 +9,7 @@ import {
 } from './runtime-paths.ts';
 
 const DEFAULT_DREAM_EVERY_MERGED = 5;
+const DEFAULT_DREAM_KEEP_RUNS_DAYS = 30;
 const nonEmptyTrimmed = z.string().trim().min(1);
 /** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
 export const DEFAULT_MECHANIC: AgentInput = {
@@ -57,8 +58,15 @@ export const repoManifestSchema = z.object({
         .min(1)
         .max(100)
         .default(DEFAULT_DREAM_EVERY_MERGED),
+      /** how long full logs of consolidated runs stay on this machine */
+      keepRunsDays: z
+        .number()
+        .int()
+        .min(0)
+        .max(3650)
+        .default(DEFAULT_DREAM_KEEP_RUNS_DAYS),
     })
-    .default({ everyMerged: DEFAULT_DREAM_EVERY_MERGED }),
+    .prefault({}),
   git: z
     .object({
       provider: forgeProviderSchema.default('github'),

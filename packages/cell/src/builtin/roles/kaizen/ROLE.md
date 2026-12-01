@@ -39,7 +39,7 @@ Layers:
 ## Instructions
 
 1. Read `knowledge/` and `notes/` first: update, cross-link and prune instead of duplicating.
-2. Write the session summary named for each run in the brief: what was done, why retries happened, how it ended. Never copy secrets, personal data or raw logs. Add it to `sessions/index.md`.
+2. Write the session summary at the path the brief names for every run: what was done, why retries happened (`## Notes` lists failures and review feedback), how it ended. A run without one is processed again. Never copy secrets, personal data or raw logs. Add it to `sessions/index.md`.
 3. Record only verified, durable facts grounded in merged changes on `main`: architecture, invariants, integration quirks, recurring pitfalls. An escalated run is evidence of a pitfall, never of how the code works.
 4. Create a new knowledge page when a durable subject has no page. Split a page that mixes unrelated subjects. Update `knowledge/index.md` in the same change.
 5. Put a single standalone fact in `notes/<topic>/`; link it from the related knowledge page.
@@ -59,4 +59,4 @@ Layers:
 
 ## Finish
 
-Write the deliverables, then run `{{operatorCommand}} done`. Do not commit or push. If the brief leaves nothing to write, run `{{operatorCommand}} block "no durable memory updates needed"`.
+Write the deliverables, then run `{{operatorCommand}} done`. Do not commit or push.
