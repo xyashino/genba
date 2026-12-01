@@ -18,9 +18,11 @@ Factory is a Hono HTTP/SSE server (`createApp()` -> `app.fetch` / `app.request()
 
 ### `apps/` (3 Deployables)
 
+Only `apps/genba` exists. `apps/hub` and `apps/web` are planned ([migration.md](./migration.md) phases 5-6); their sections and rules below describe the target.
+
 | App          | Artifact                       | Responsibility                                                                                                                                                                                                                         |
 | :----------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI (`init`, `doctor`, `start`, `scale`, `stop`, `run`, `orders import`, `queue`, `order`, `incident`, `watch`), `genba operator` verb client, built-in init templates, `--once` composition |
+| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI (`init`, `doctor`, `start`, `scale`, `stop`, `run`, `orders import`, `queue`, `order`, `incident`, `watch`), `genba operator` verb client, built-in line templates, `--once` composition |
 | `apps/hub`   | Optional `genba-hub` server    | Standalone multi-factory Hono server: Factory registry, read projections, SSE fan-out, command outbox. Never embedded in `genba`                                                                                                       |
 | `apps/web`   | Optional supervisor Web UI     | Single frontend app targeting `apps/hub` or local Factory loopback (no `web` vs `web-demo` split)                                                                                                                                      |
 
@@ -33,7 +35,7 @@ Factory is a Hono HTTP/SSE server (`createApp()` -> `app.fetch` / `app.request()
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                  |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                              |
 | **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                                                |
-| **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline` (zero IO)                                                                                                                     |
+| **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                                                                     |
 | **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                                              |
 | **2: Runtimes**      | `packages/cell`                                                            | Worker runtime: Cell loop, Order worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`), `ROLE.md` guards, adapters (`git`, `forge`, `runners`, `operator-endpoint`), read-only `@repo/cell/probes` |
 | **Tooling**          | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs                                                                                                                                                 |
@@ -115,7 +117,7 @@ Holds `domain/`, `ports/`, `adapters/`, `runtime/`, `builtin/` (built-in `ROLE.m
 
 ```text
 packages/cell/src/
-├── domain/                 # Pure role parsing, guidance, pr-body, quota helpers
+├── domain/                 # Role parsing, guidance, memory check, pr-body, quota helpers; IO only through ports
 ├── builtin/                # Built-in ROLE.md templates and their registry
 ├── ports/                  # git, forge, runner, operator, loopback-api
 ├── adapters/
@@ -142,7 +144,7 @@ packages/cell/src/
 
 ```text
 apps/genba/src/
-├── builtin/                # Embedded init templates: lines/*.yml & roles/*/ROLE.md (`with { type: 'text' }`)
+├── builtin/                # Embedded line templates: lines/*.yml (`with { type: 'text' }`)
 ├── domain/                 # detect-project.ts, exit-codes.ts
 ├── operator/               # `genba operator <verb>` zero-state client + exit mapping
 ├── standalone/             # `genba run --once` wiring (@repo/factory/embedded + @repo/cell)
