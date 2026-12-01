@@ -6,15 +6,19 @@ import type { Workspace } from './context.ts';
 
 const NONE = '_none_';
 const PLAIN_ARG = /^[A-Za-z0-9_./:=-]+$/;
+const RULE_BYTE_BUDGET = 16_384;
+const LEADING_FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
 export type StationInput = { name: string; content: string };
 
+export type RuleFile = { path: string; content: string };
+
 export type Guidance = {
-  rules: readonly string[];
+  rules: readonly RuleFile[];
   skills: readonly SkillSummary[];
   wiki?: readonly WikiPageSummary[];
   /** instruction files the repo has, used when the role lists no rules */
-  fallback: readonly string[];
+  fallback: readonly RuleFile[];
 };
 
 export type PromptFooter = {
@@ -36,6 +40,33 @@ const readSection = (title: string, paths: readonly string[]): string[] =>
         `## ${title}`,
         `Read each file in full before you start, including every file it links as a rule. They are mandatory:\n\n${paths.map((path) => `- \`${path}\``).join('\n')}`,
       ];
+
+const rulesSection = ({
+  rules,
+  fallback,
+}: Pick<Guidance, 'rules' | 'fallback'>): string[] => {
+  const files = rules.length > 0 ? rules : fallback;
+  if (files.length === 0) return [];
+  const bodies = files.map(({ path, content }) => ({
+    path,
+    body: content.replace(LEADING_FRONTMATTER, '').trim(),
+  }));
+  const bytes = bodies.reduce(
+    (total, { body }) => total + Buffer.byteLength(body),
+    0,
+  );
+  if (bytes > RULE_BYTE_BUDGET) {
+    return readSection(
+      'Rules',
+      files.map(({ path }) => path),
+    );
+  }
+  return [
+    '## Rules',
+    'Mandatory. Follow every rule below in full. Read any linked file that is not listed here.',
+    ...bodies.map(({ path, body }) => `### ${path}\n\n${body}`),
+  ];
+};
 
 const skillLineOf = ({ path, name, description }: SkillSummary): string => {
   if (name && description) return `- \`${path}\` - ${name}: ${description}`;
@@ -78,7 +109,14 @@ export const operatorCommandOf = (selfCommand: readonly string[]): string =>
 export const orNone = (value: string | null | undefined): string =>
   value === null || value === undefined || value.trim() === '' ? NONE : value;
 
-/** What the Cell adds to every role: rules, skills index, inputs, where outputs go, and how to report. */
+/** Rules come first so every runner reads them before the role body. */
+export const assemblePrompt = (
+  guidance: Pick<Guidance, 'rules' | 'fallback'>,
+  body: string,
+  footer: string,
+): string => [...rulesSection(guidance), body, footer].join('\n\n');
+
+/** What the Cell adds to every role: skills index, inputs, where outputs go, and how to report. */
 export const promptFooter = (
   footer: PromptFooter,
   verbs: readonly string[],
@@ -93,9 +131,8 @@ export const promptFooter = (
       : '';
     return `- \`${dir}/${spec.file}\`${headings}${format}`;
   });
-  const { rules, skills, wiki = [], fallback } = footer.guidance;
+  const { skills, wiki = [] } = footer.guidance;
   return [
-    ...readSection('Rules', rules.length > 0 ? rules : fallback),
     ...skillsSection(skills),
     ...wikiSection(wiki),
     ...(footer.inputs.length === 0

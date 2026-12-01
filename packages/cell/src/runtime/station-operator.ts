@@ -27,8 +27,13 @@ import {
   restoreWorktree,
 } from './guard-validator.ts';
 import type { GuardTarget } from './guard-validator.ts';
-import { operatorCommandOf, orNone, promptFooter } from './prompt.ts';
-import type { StationInput } from './prompt.ts';
+import {
+  assemblePrompt,
+  operatorCommandOf,
+  orNone,
+  promptFooter,
+} from './prompt.ts';
+import type { RuleFile, StationInput } from './prompt.ts';
 
 const RULE_FILES: readonly string[] = [
   'AGENTS.md',
@@ -155,6 +160,20 @@ const readAll = async (
     }),
   );
   return found.filter(Boolean).join('\n\n');
+};
+
+const readRules = async (
+  job: JobContext,
+  workspace: Workspace,
+  paths: readonly string[],
+): Promise<RuleFile[]> => {
+  const found = await Promise.all(
+    paths.map(async (path) => {
+      const content = await readIfPresent(job.fs, join(workspace.path, path));
+      return content === undefined ? null : { path, content };
+    }),
+  );
+  return found.filter((file): file is RuleFile => file !== null);
 };
 
 const roleInputsOf = async (
@@ -287,10 +306,17 @@ export const runAgent = async (
   );
   const { order } = job.assignment;
   const guidance = {
-    rules: rules.files,
+    rules: await readRules(job, workspace, rules.files),
+    fallback:
+      rules.files.length > 0
+        ? []
+        : await readRules(
+            job,
+            workspace,
+            await presentIn(job, workspace, RULE_FILES),
+          ),
     skills: await skillIndexOf(job.fs, workspace.path, skills.files),
     wiki: rankWikiPages(wikiPages, `${order.title}\n${order.body}`),
-    fallback: await presentIn(job, workspace, RULE_FILES),
   };
   const stationDir = stationDirOf(workspace, stationId);
   // An output left by an earlier attempt must not satisfy this one.
@@ -298,19 +324,20 @@ export const runAgent = async (
     await job.fs.remove(join(stationDir, file));
   }
   const operatorCommand = operatorCommandOf(job.selfCommand);
-  const prompt = `${renderRole(role, {
-    ...task.inputs,
-    operatorCommand,
-  })}\n\n${promptFooter(
-    {
-      guidance,
-      role,
-      workspace,
-      stationDir,
-      operatorCommand,
-      inputs: task.stationInputs,
-    },
-    task.verbs,
+  const prompt = `${assemblePrompt(
+    guidance,
+    renderRole(role, { ...task.inputs, operatorCommand }),
+    promptFooter(
+      {
+        guidance,
+        role,
+        workspace,
+        stationDir,
+        operatorCommand,
+        inputs: task.stationInputs,
+      },
+      task.verbs,
+    ),
   )}${adrNoteOf(job, permission)}\n`;
   const promptPath = join(stationDir, PROMPT_FILE);
   await job.fs.writeText(promptPath, prompt);
