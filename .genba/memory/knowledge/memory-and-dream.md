@@ -1,8 +1,7 @@
 ---
 title: Memory and Dream Consolidation
-summary: Three-layer memory, prompt indexing, dream gate, and doctor staleness checks
+summary: Memory layers, decision records, prompt indexing, dream gate and doctor checks
 paths:
-  - .genba/memory/**
   - packages/line/src/memory.ts
   - packages/cell/src/domain/memory.ts
   - packages/cell/src/builtin/roles/kaizen/**
@@ -12,17 +11,24 @@ paths:
 sources:
   - .genba/memory/decisions/20261129-215700-genba-add-brain-wiki.md
   - .genba/memory/decisions/20261129-233049-genba-add-doctor-wiki-dream.md
-verifiedAt: 9c72e98
+verifiedAt: ab2abba
 ---
 # Memory and Dream Consolidation
 
 See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.md).
 
-## Three Memory Layers
+## Memory Layers
 
 - **Episodic (`.genba-local/runs/<orderId>/`)**: raw station logs plus deterministic `summary.md` written on delivery or escalation.
-- **Semantic (`.genba/memory/`: `knowledge/`, `notes/`, `sessions/`)**: Git-committed Markdown pages with YAML frontmatter (`title`, `summary`, `paths`, `sources`, `verifiedAt`), lateral context links (`[Topic](./topic.md)`), and evidence links (sessions, docs, source paths).
+- **Semantic (`.genba/memory/`: `knowledge/`, `notes/`, `sessions/`, `decisions/`)**: Git-committed Markdown pages with YAML frontmatter (`title`, `summary`, `paths`, `sources`, `verifiedAt`), lateral context links (`[Topic](./topic.md)`), and evidence links (sessions, docs, source paths).
 - **Procedural (`.agents/skills/`, `.agents/rules/`, `.genba/roles/`)**: reusable workflows and mandatory rules.
+
+## Decision Records
+
+- `decisions/` is optional. Records need `summary` and `why`; they are added by `kaizen`, or by an order whose line sets `requireAdr`.
+- `supersedes` must name an existing record, and knowledge or notes may not cite the replaced one (`packages/cell/src/domain/memory.ts`).
+- Product features must not require records: target repos may have none.
+- In this repo every change adds one, checked by the nitpick `decision-log` rule.
 
 ## Read Path (Prompt Injection)
 
@@ -32,7 +38,8 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 
 ## Write Path (`genba dream`)
 
-- Never edit shared `.genba/memory/` pages inside parallel feature PRs; consolidate via the serialized `dream` line (`kaizen` role -> `deliver` PR).
+- Parallel feature PRs add only decision records to shared memory; other pages are written by the serialized `dream` line (`kaizen` role -> `deliver` PR).
+- `dream` reads run summaries only: it cannot build memory from existing code.
 - `genba dream [--now] [--dry-run] [--json]` takes delivered runs whose PR merged plus escalated runs, once `manifest.dream.everyMerged` (default `5`) are ready, or with `--now`.
 - A delivered run with a `closed` PR is deleted (not with `--dry-run`); `open` waits.
 - A `merged` run may not be on `main` ([stacked PR pitfall](./order-lifecycle.md)). Verify its code is in `HEAD` before recording facts from it.
@@ -44,6 +51,6 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 
 ## Health Checks (`genba doctor`)
 
-- `memory`: broken links, missing frontmatter and non-file sources fail; pages whose `paths` changed since `verifiedAt` warn. `dream runs`: warns once the local run summary count reaches `dream.everyMerged`, without forge calls.
+- `memory`: broken links, missing frontmatter, non-file sources and replaced citations fail; pages whose `paths` changed since `verifiedAt` warn. `dream runs`: warns once the local run summary count reaches `dream.everyMerged`, without forge calls.
 - Pitfall: `doctor` and the dream brief skip a page silently when `git diff <verifiedAt>..HEAD` fails. Set `verifiedAt` to a commit that stays reachable on the base branch; check it with `git merge-base --is-ancestor <sha> origin/main`.
 - `parseMemoryPage` reads frontmatter with the YAML failsafe schema, so all-digit short SHAs keep leading zeros (`packages/line/src/memory.ts`).

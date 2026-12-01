@@ -17,7 +17,7 @@ sources:
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: 9c72e98
+verifiedAt: ab2abba
 ---
 # Forge Delivery and Safety
 
@@ -25,7 +25,7 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 
 ## GitHub & GitLab Quirks
 
-- GitHub PR and issue edits MUST use `gh api` (not `gh pr edit`), because `gh pr edit` 2.46 fails on Projects (classic) (`.genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md`).
+- GitHub PR and issue edits MUST use `gh api` (not `gh pr edit`), because `gh pr edit` of older releases [fails on Projects (classic)](../notes/forge/gh-edit-uses-api.md) (`.genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md`).
 - Andon issue lookup matches the body marker without relying on label filters so issues do not duplicate.
 - A refused Andon issue update (`gh` or `glab`) still returns the found issue, with an `andon issue not updated` warning, so the incident keeps its link.
 - CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` and head pipeline jobs on `glab`, ignoring retried and skipped `glab` jobs. On `gh`, a `SKIPPED` conclusion counts as passing.
@@ -35,6 +35,10 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 
 - After the secret scan and before the push, `deliver` deletes a tracked `orders/<slug>.md` in its own `chore(orders)` commit, so delivered orders are not imported again after merge (`packages/cell/src/runtime/station-deliver.ts`).
 - `GitPort.removeTracked` leaves untracked order files alone and commits with `--no-verify` (`packages/cell/src/adapters/git/git.ts`).
+
+## Decision Records
+
+- `requireAdr` needs exactly one new file under `<memory>/decisions/`; the PR `Decision` section lists new files there (`packages/cell/src/runtime/station-deliver.ts`).
 
 ## PR Template
 

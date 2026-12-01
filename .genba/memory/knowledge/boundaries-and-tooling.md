@@ -21,7 +21,7 @@ sources:
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
   - .genba/memory/decisions/20261130-232729-genba-add-update-command.md
   - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
-verifiedAt: 9c72e98
+verifiedAt: ab2abba
 ---
 # Boundaries and Tooling
 
@@ -39,9 +39,9 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 
 - ESLint flags `as unknown as` (`no-restricted-syntax`) with `--max-warnings 0`; build real or partial adapters instead of double-casting in tests.
 - `packages/cell` and `apps/genba` Vitest both transform `.md` text imports (`packages/cell/vitest.config.ts`).
-- CI hosts have no runner CLIs (`claude`, `herdr`), but the local gate does. Tests must not probe the real PATH: use a stub binary or `createRunnerCatalog(async () => true)` (`.genba/lessons/builder.md`).
+- CI hosts have no runner CLIs (`claude`, `herdr`), but the local gate does. Tests [must not probe the real PATH](../notes/testing/no-runner-clis-in-ci.md): use a stub binary or `createRunnerCatalog(async () => true)` (`.genba/lessons/builder.md`).
 - `.agents/`, `.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, and `.mcp.json` are gitignored and generated from `.nitpick/` via `bun run nitpick:sync`.
-- Commit-msg hook runs `bun run nitpick:check`, which verifies sync state, strict `rich-commit` format, and exactly one new staged `.genba/memory/decisions/` ADR per non-decisions commit.
+- Commit-msg hook runs `bun run nitpick:check`, which verifies sync state, strict `rich-commit` format, and exactly one new staged `.genba/memory/decisions/` ADR per non-decisions commit. Genba's own commits [skip hooks](../notes/git/genba-commits-skip-hooks.md); on PRs CI runs the check over the range, allowing at most one new entry per commit.
 - One `.genba/memory/decisions/` entry per order: a retry edits it. Body bullets are at most 240 characters. In Markdown tables, change only the needed rows, without re-padding (`.genba/lessons/builder.md`).
 - `bun run ci:verify` runs Prettier, ESLint, TypeScript, Vitest (including e2e), and single-binary build across all packages.
 
@@ -65,7 +65,7 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 ## Build Stamp
 
 - The genba binary embeds `git rev-parse HEAD` as `GENBA_BUILD_COMMIT` and the checkout root as `GENBA_SOURCE_DIR` (`apps/genba/package.json`).
-- The commit is not part of the turbo cache key, so `@repo/genba#build` has `cache: false` in `turbo.json`. Keep it uncached, or a commit with an unchanged tree replays an old stamp.
+- The commit is not part of the turbo cache key, so `@repo/genba#build` has `cache: false` in `turbo.json`. [Keep it uncached](../notes/build/genba-build-uncached.md), or a commit with an unchanged tree replays an old stamp.
 
 ## `genba update`
 

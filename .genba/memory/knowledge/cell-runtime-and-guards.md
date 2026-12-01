@@ -16,7 +16,7 @@ sources:
   - .genba/memory/decisions/20261130-020000-repo-add-doctor-all-findings.md
   - .genba/memory/decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
-verifiedAt: 9c72e98
+verifiedAt: ab2abba
 ---
 # Cell Runtime and Guards
 
@@ -35,7 +35,7 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 - Roles are loaded from repo root (never the worktree) so agents cannot edit their own guards (`packages/cell/src/runtime/context.ts`).
 - `requireDiff` checks changes since the order base (`orderPaths`), so a retry after finished edits can still report (`packages/cell/src/domain/role.ts`).
 - `allowPaths` restricts edits to matching globs (used by `kaizen` for `.genba/memory/**`); `forbidPaths` blocks matching globs.
-- A change under `manifest.memory` runs the whole memory check live: links, frontmatter, repo-file sources (`packages/cell/src/domain/memory.ts`).
+- A change under `manifest.memory` runs the memory check live: links, frontmatter, repo-file sources, replaced decisions (`packages/cell/src/domain/memory.ts`). A station changing only `decisions/` gets problems of its own files; any other memory change checks every page (`packages/cell/src/runtime/guard-validator.ts`).
 - Note: `changedPaths` relies on git and does not catch ignored files or `.git/` writes (`issues/changed-paths-guard-blind-spots.md`).
 
 ## Mechanic and Doctor
@@ -48,7 +48,8 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 
 - `archive()` copies `.cell/<station>/` and worktree hook logs (excluding `*.sh*` launchers, secrets redacted) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` (`packages/cell/src/runtime/loop.ts`).
 - It runs before completion is reported, and when a job is stopped or aborted. A stopped job reports no completion; an archive error only adds an `archive failed` note.
-- On delivery or escalation, Cell writes a deterministic `.genba-local/runs/<orderId>/summary.md` used by `genba dream`.
+- On delivery or escalation, Cell writes a deterministic `.genba-local/runs/<orderId>/summary.md` used by `genba dream`: stations, notes, and quoted order, report and commit message (2000 characters each, redacted; no commit on escalation).
+- Each failed, blocked, environment-error or Mechanic result is appended to `failures.log` and listed in the summary notes.
 - Crashed jobs (process killed before `archive()` runs) keep no logs.
 
 ## `genba clean`
