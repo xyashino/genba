@@ -93,11 +93,14 @@ type SkillUnit = { source: string };
 
 export type Plugin = { id: string; settings: Settings };
 
+export type RuleFile = { file: string };
+
 export type Config = {
   settings?: Settings;
   plugins?: Plugin[];
   entry?: { doc: EntryDoc<string, string> };
   rules: Record<string, Record<string, RuleUnit<string, string>>>;
+  ruleFiles?: Record<string, RuleFile>;
   agents?: Record<string, AgentUnit<string, string>>;
   skills?: Record<string, SkillUnit>;
   refs?: Record<string, string>;
@@ -128,6 +131,7 @@ export const config = <
       [I in keyof R[G]]: RuleUnit<UnitIds<R, A | S>, keyof F & string>;
     };
   };
+  ruleFiles?: Record<string, RuleFile>;
   agents?: { [I in A]: AgentUnit<UnitIds<R, A | S>, keyof F & string> };
   skills?: { [I in S]: SkillUnit };
   refs?: F;

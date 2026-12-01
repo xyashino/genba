@@ -1,7 +1,7 @@
 ---
 id: doctor
 stage: runtime
-rules: [coding, general, git, security, testing, typescript, decision-log, rich-commit]
+rules: ['*']
 skills: [evidence]
 input:
   order: string

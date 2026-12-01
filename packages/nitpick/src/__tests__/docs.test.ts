@@ -77,6 +77,72 @@ describe('Root docs work when', () => {
   });
 });
 
+describe('Rule group files work when', () => {
+  it('become the group body as written, with its tags', async () => {
+    const { read, problems } = await build(
+      {
+        rules: {},
+        ruleFiles: { git: { file: './git.md' } },
+      },
+      { 'git.md': '1. (A) First rule\n2. (I) Second rule\n' },
+    );
+    expect(problems).toEqual([]);
+    expect(read('.ai', 'rules', 'git.md')).toBe(
+      '## Git\n\n1. (A) First rule\n2. (I) Second rule\n',
+    );
+  });
+
+  it('list each file rule in the root under its group', async () => {
+    const { read } = await build(
+      {
+        rules: {},
+        ruleFiles: { git: { file: './git.md' } },
+      },
+      { 'git.md': '1. (A) First rule\n2. (I) Second rule\n' },
+    );
+    expect(read('.ai', 'AGENTS.md')).toContain(
+      '### Git\n\n- (A) [git](rules/git.md): First rule\n- (I) [git](rules/git.md): Second rule\n',
+    );
+  });
+
+  it('take the trigger from the tags in the file', async () => {
+    const { read } = await build(
+      {
+        output: [{ path: '.ai', root: 'AGENTS.md', triggers: true }],
+        rules: {},
+        ruleFiles: { git: { file: './git.md' } },
+      },
+      { 'git.md': '1. (I) Only model decided\n' },
+    );
+    expect(read('.ai', 'rules', 'git.md')).toContain(
+      'trigger: model_decision\n',
+    );
+  });
+
+  it('resolve refs to rule files and keep programmatic rules checked', async () => {
+    const { read, problems } = await build(
+      {
+        rules: { git: { r: { importance: A, doc: { file: './r.md' } } } },
+        ruleFiles: { git: { file: './git.md' } },
+      },
+      { 'git.md': '1. (A) {{ref:r}}\n2. (I) Plain\n', 'r.md': 'Rule text' },
+    );
+    expect(problems).toEqual([]);
+    expect(read('.ai', 'rules', 'git.md')).toBe(
+      '## Git\n\n1. (A) [r](r.md)\n2. (I) Plain\n',
+    );
+    expect(read('.ai', 'rules', 'r.md')).toBe('Rule text');
+  });
+
+  it('report a missing group file', async () => {
+    const { problems } = await build({
+      rules: {},
+      ruleFiles: { git: { file: './gone.md' } },
+    });
+    expect(problems).toEqual(['Group "git": missing file ./gone.md']);
+  });
+});
+
 describe('Rule groups work when', () => {
   it('renders a group file with tagged numbered rules in config order', async () => {
     const { read, keys } = await build({
