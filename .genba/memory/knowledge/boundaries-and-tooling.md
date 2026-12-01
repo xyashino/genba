@@ -23,7 +23,7 @@ sources:
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
   - .genba/memory/decisions/20261130-232729-genba-add-update-command.md
   - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
-verifiedAt: 6bc2628
+verifiedAt: ba14e4f
 ---
 # Boundaries and Tooling
 

@@ -13,7 +13,7 @@ sources:
   - .genba/memory/decisions/20261129-215700-genba-add-brain-wiki.md
   - .genba/memory/decisions/20261129-233049-genba-add-doctor-wiki-dream.md
   - docs/lines-and-roles.md
-verifiedAt: 6bc2628
+verifiedAt: ba14e4f
 ---
 # Memory and Dream Consolidation
 
@@ -51,6 +51,7 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 - `dream` line runs are never consolidated, so a memory PR does not count toward the next dream.
 - `summary.md` notes carry each failure and review feedback from `failures.log` (`packages/cell/src/runtime/loop.ts`).
 - The brief takes `HEAD`, the ready run summaries, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
+- Reference docs hold the detail: `kaizen` summarizes and links them, lists them in page `paths` and `sources`, and never edits them.
 - Built-in `kaizen` role enforces `allowPaths: ['.genba/memory/**']` and live broken-link validation.
 
 ## Health Checks (`genba doctor`)

@@ -16,7 +16,7 @@ sources:
   - docs/lines-and-roles.md
   - docs/README.md
   - docs/migration.md
-verifiedAt: 6bc2628
+verifiedAt: ba14e4f
 ---
 # Genba Knowledge
 

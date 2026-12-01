@@ -19,7 +19,7 @@ sources:
   - .genba/memory/decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
   - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
   - docs/boundaries.md
-verifiedAt: 6bc2628
+verifiedAt: ba14e4f
 ---
 # Cell Runtime and Guards
 
