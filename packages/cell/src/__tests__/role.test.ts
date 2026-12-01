@@ -84,6 +84,16 @@ describe('Role contracts and live guards', () => {
     ).toThrow('inside the rules folder');
   });
 
+  it('rejects Windows drive, UNC and backslash traversal rules', () => {
+    for (const rule of ['C:\\secret', '\\\\server\\share', '..\\secret']) {
+      expect(() =>
+        parseRole(
+          `---\nid: x\nstage: runtime\nrules: ["${rule.replaceAll('\\', '\\\\')}"]\n---\nbody\n`,
+        ),
+      ).toThrow('inside the rules folder');
+    }
+  });
+
   it('inherits inputs, outputs, guards, and body when extending a builtin role', () => {
     const extended = parseRole(
       '---\nid: builder\nstage: runtime\nextends: builtin:builder\nrules: [go-style]\n---\n\n## Repo Notes\nRun go test ./...\n',

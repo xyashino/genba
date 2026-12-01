@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { GuidanceEntry } from './guidance.ts';
 import {
   isAssetName,
+  isEscapingPath,
   rulePathsOf,
   skillPathOf,
 } from '@repo/line/runtime-paths';
@@ -30,7 +31,7 @@ const rulePaths = z
       .string()
       .refine(
         (path) =>
-          !path.startsWith('/') && path.split('/').every(isSafeRuleSegment),
+          !isEscapingPath(path) && path.split('/').every(isSafeRuleSegment),
         'use a file, folder, or glob inside the rules folder',
       ),
   )

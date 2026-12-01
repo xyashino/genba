@@ -44,6 +44,26 @@ describe('Repo manifest parser', () => {
     }
   });
 
+  it('rejects Windows drive, UNC and backslash traversal folders', () => {
+    for (const rules of [
+      'C:\\secrets',
+      'c:/secrets',
+      '\\\\server\\share',
+      '..\\shared',
+      'docs\\..\\..\\shared',
+    ]) {
+      expect(() => parseRepoManifest({ project: 'demo', rules })).toThrow(
+        'use a folder inside the repo',
+      );
+    }
+  });
+
+  it('stores a backslash rules folder with forward slashes', () => {
+    expect(
+      parseRepoManifest({ project: 'demo', rules: 'docs\\rules\\' }).rules,
+    ).toBe('docs/rules');
+  });
+
   it('gives every repo the default mechanic when config omits it', () => {
     expect(parseRepoManifest({ project: 'demo' }).mechanic).toEqual({
       profile: 'mechanic',

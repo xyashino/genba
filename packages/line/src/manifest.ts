@@ -1,7 +1,12 @@
 import { forgeProviderSchema } from '@repo/contracts/enums';
 import { z } from 'zod';
 import { agentSchema } from './line.ts';
-import { DEFAULT_GUIDANCE_DIRS, WIKI_DIR } from './runtime-paths.ts';
+import {
+  DEFAULT_GUIDANCE_DIRS,
+  WIKI_DIR,
+  isEscapingPath,
+  toPosixPath,
+} from './runtime-paths.ts';
 
 const DEFAULT_DREAM_EVERY_MERGED = 5;
 const nonEmptyTrimmed = z.string().trim().min(1);
@@ -19,10 +24,13 @@ type AgentInput = z.input<typeof agentSchema>;
 // Agents read these inside their worktree, so the folder must be part of the repo.
 const repoDir = (fallback: string) =>
   nonEmptyTrimmed
-    .transform((dir) => dir.replace(/^(\.\/)+/, '').replace(/\/+$/, ''))
+    .transform((dir) =>
+      toPosixPath(dir)
+        .replace(/^(\.\/)+/, '')
+        .replace(/\/+$/, ''),
+    )
     .refine(
-      (dir) =>
-        dir !== '' && !dir.startsWith('/') && !dir.split('/').includes('..'),
+      (dir) => dir !== '' && !isEscapingPath(dir),
       'use a folder inside the repo',
     )
     .default(fallback);

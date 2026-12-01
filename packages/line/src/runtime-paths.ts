@@ -50,3 +50,15 @@ export const portOf = (value: string | undefined): number => {
 
 export const daemonUrlOf = (port: number): string =>
   `http://${DAEMON_HOST}:${port}`;
+
+export const toPosixPath = (path: string): string => path.replaceAll('\\', '/');
+
+/** POSIX roots, drive letters, UNC shares and any `..` segment, whichever separator is used. */
+export const isEscapingPath = (path: string): boolean => {
+  const posix = toPosixPath(path);
+  return (
+    posix.startsWith('/') ||
+    /^[A-Za-z]:/.test(posix) ||
+    posix.split('/').includes('..')
+  );
+};
