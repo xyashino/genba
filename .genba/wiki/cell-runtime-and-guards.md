@@ -19,7 +19,9 @@ sources:
   - PR #48
   - PR #51
   - PR #55
-verifiedAt: 631772f
+  - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
+  - PR #62
+verifiedAt: 9c72e98
 ---
 # Cell Runtime and Guards
 
@@ -31,6 +33,7 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 - Stacked child orders check `hasRemoteBranch(origin, parentBranch)` and fall back to `manifest.git.baseBranch` if the merged parent branch was deleted (`decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md`).
 - Each write station owns one checkpoint commit (`packages/cell/src/runtime/station-operator.ts`); retries amend only that recorded commit, never commits made outside Genba.
 - Force-with-lease push only replaces a remote branch still at the SHA Genba last pushed (`decisions/20261129-104500-repo-fix-factory-stalls.md`).
+- Paths written into station prompts and runner command lines use forward slashes; manifest folders and role rule paths are checked with `isEscapingPath` ([Windows paths](./boundaries-and-tooling.md)).
 
 ## Live `ROLE.md` Guards
 

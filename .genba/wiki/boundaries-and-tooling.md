@@ -1,6 +1,6 @@
 ---
 title: Boundaries and Tooling
-summary: Package import walls, lint/test pitfalls, build stamp caching, and nitpick/husky hooks
+summary: Import walls, lint/test pitfalls, nitpick rules and hooks, Windows paths, build stamp, and genba update
 paths:
   - apps/genba/**
   - packages/**
@@ -17,10 +17,18 @@ sources:
   - decisions/20261130-010832-repo-add-builder-lessons.md
   - decisions/20261130-103019-genba-fix-cached-build-stamp.md
   - decisions/20261130-104416-repo-fix-interrupted-test-cleanup.md
+  - decisions/20261130-214946-nitpick-add-improve-factory-skill.md
+  - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
+  - decisions/20261130-232729-genba-add-update-command.md
+  - decisions/20261201-002224-nitpick-simplify-rule-files.md
   - PR #48
   - PR #56
   - PR #57
-verifiedAt: 631772f
+  - PR #60
+  - PR #62
+  - PR #65
+  - PR #67
+verifiedAt: 9c72e98
 ---
 # Boundaries and Tooling
 
@@ -49,7 +57,28 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 - Vitest uses one temp root per run (`packages/host/src/__tests__/support/temp-root.ts`); `turbo.json` passes `TMPDIR` through.
 - A signal skips Vitest global teardown, so setup handles SIGINT and SIGTERM itself. It SIGKILLs the run's descendants and any process naming the root, removes the root, then re-raises the signal.
 
+## Nitpick Rule Layout
+
+- Prose rules live in one file per group, `.nitpick/rules/<group>.md`, mapped by `ruleFiles` in `.nitpick/config.ts`. Items are numbered `1. (A|O|D|I) text` lines. Only `msw-backend-mocks.md` is a separate rule file.
+- `.genba/roles/builder.md` and `doctor.md` use `rules: ['*']`; hand-listed groups had drifted (`decisions/20261201-002224-nitpick-simplify-rule-files.md`).
+- The `improve-factory` skill covers watching and fixing runs; `supervise-orders` stays CLI only. Without a clear grant, pushes and daemon changes need a question; merges need an explicit ask (`.nitpick/skills/improve-factory/SKILL.md`).
+
+## Windows Paths and Quoting
+
+- Use `toPosixPath` and `isEscapingPath` from `@repo/line/runtime-paths` for prompt paths and path guards. `isEscapingPath` rejects POSIX roots, drive letters, UNC shares, and `..` with either separator.
+- Detect a compiled binary with `isCompiledEntry` (`packages/host/src/process/self.ts`): the virtual root is `/$bunfs/` on POSIX and `B:/~BUN/` on Windows.
+- `operatorCommandOf` quotes per platform (`packages/cell/src/runtime/prompt.ts`): double quotes on Windows, single quotes elsewhere.
+
 ## Build Stamp
 
-- The genba binary embeds `git rev-parse HEAD` as `GENBA_BUILD_COMMIT` (`apps/genba/package.json`).
+- The genba binary embeds `git rev-parse HEAD` as `GENBA_BUILD_COMMIT` and the checkout root as `GENBA_SOURCE_DIR` (`apps/genba/package.json`).
 - The commit is not part of the turbo cache key, so `@repo/genba#build` has `cache: false` in `turbo.json`. Keep it uncached, or a commit with an unchanged tree replays an old stamp.
+
+## `genba update`
+
+- Runs `git pull --ff-only`, `bun install --frozen-lockfile`, and `bun run build` in the Genba checkout, then replaces the running binary through `<target>.new` and a rename (`apps/genba/src/cli/commands/update.ts`).
+- The checkout comes from `--repo`, then `GENBA_REPO`, then `GENBA_SOURCE_DIR`. It refuses a binary run from source, a dirty checkout, and a branch other than `main` (`--force` overrides only the branch).
+- If the pulled `HEAD` equals the built commit, it reports up to date and leaves the daemon alone; `--force` rebuilds.
+- An idle daemon is restarted at its desired cell count. Busy cells keep the old daemon unless `--force`; `--no-restart` skips daemon handling.
+- After a failed stop, start, or scale, run the printed recovery command. A rerun only reports up to date, and the old cell count is not saved (`decisions/20261130-232729-genba-add-update-command.md`).
+- `runCli(argv, deps)` accepts injected `CliDeps`; update tests use a fake process port and a loopback fake daemon (`apps/genba/src/__tests__/update.test.ts`).

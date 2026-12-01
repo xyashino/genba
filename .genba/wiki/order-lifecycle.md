@@ -19,7 +19,9 @@ sources:
   - PR #50
   - PR #53
   - PR #54
-verifiedAt: 631772f
+  - PR #67
+  - PR #68
+verifiedAt: 9c72e98
 ---
 # Order Lifecycle and Factory
 
@@ -39,6 +41,7 @@ See [Index](./index.md), [Boundaries and Tooling](./boundaries-and-tooling.md), 
 ## After Delivery
 
 - `genba sync` is what moves `delivered` orders to `merged` or `closed`. The CLI looks up the forge and posts results to `POST /orders/sync-prs`; Factory never calls the forge.
+- Pitfall: `merged` is the PR state only; the base branch is not checked (`packages/cell/src/adapters/forge/gh.ts`). A stacked child PR merged into its parent branch after the parent reached `main` counts as merged, but its code is not on `main`. PR #68 did this: it targeted PR #67's branch and merged after #67. Check that a child's base is `main`, or that its commit is on `origin/main`.
 - A failed forge lookup aborts the sync before the post. The endpoint skips orders that are no longer `delivered`.
 - `genba checks` reports CI per delivered PR (`passing`, `failing`, `pending`, `none`, or `unknown` on lookup error). It changes no order status and exits non-zero on `failing` or `unknown`.
 - `sync` and `checks` require a running daemon and do not start one. `genba queue` makes no forge calls.

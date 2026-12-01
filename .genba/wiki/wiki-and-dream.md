@@ -12,7 +12,8 @@ sources:
   - decisions/20261129-215700-genba-add-brain-wiki.md
   - decisions/20261129-233049-genba-add-doctor-wiki-dream.md
   - PR #47
-verifiedAt: 631772f
+  - PR #68
+verifiedAt: 9c72e98
 ---
 # Wiki and Dream Consolidation
 
@@ -37,6 +38,7 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
   - `closed` (unmerged): deletes `.genba-local/runs/<orderId>/` (not with `--dry-run`).
   - `open`: keeps locally and waits.
   - `merged`: eligible for consolidation once `manifest.dream.everyMerged` (default `5`) is reached, or immediately with `--now`.
+- A `merged` run may not be on `main` ([stacked PR pitfall](./order-lifecycle.md)). Verify its code is in `HEAD` before recording facts from it.
 - When the dream order exits successfully, the consolidated `.genba-local/runs/<orderId>/` folders are deleted.
 - The brief takes `HEAD`, the 20 newest `decisions/` entries by file name, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
 - Built-in `kaizen` role enforces `allowPaths: ['.genba/wiki/**']` and live broken-link validation.
