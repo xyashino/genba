@@ -7,15 +7,15 @@ paths:
   - apps/genba/src/cli/commands/clean.ts
 sources:
   - docs/lines-and-roles.md
-  - decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md
-  - decisions/20261129-104500-repo-fix-factory-stalls.md
-  - decisions/20261129-111457-genba-fix-andon-report.md
-  - decisions/20261129-213435-genba-add-clean-command.md
-  - decisions/20261129-215700-genba-add-brain-wiki.md
-  - decisions/20261130-004743-genba-move-mechanic-config.md
-  - decisions/20261130-020000-repo-add-doctor-all-findings.md
-  - decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
-  - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
+  - .genba/memory/decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md
+  - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
+  - .genba/memory/decisions/20261129-111457-genba-fix-andon-report.md
+  - .genba/memory/decisions/20261129-213435-genba-add-clean-command.md
+  - .genba/memory/decisions/20261129-215700-genba-add-brain-wiki.md
+  - .genba/memory/decisions/20261130-004743-genba-move-mechanic-config.md
+  - .genba/memory/decisions/20261130-020000-repo-add-doctor-all-findings.md
+  - .genba/memory/decisions/20261130-021352-genba-fix-partial-logs-on-abort.md
+  - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
 verifiedAt: 9c72e98
 ---
 # Cell Runtime and Guards
@@ -25,9 +25,9 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 ## Worktrees & Commits
 
 - Each Order owns `.worktrees/<slug>/` and branch `genba/<slug>`; Cells (`cell-1..N`) are reusable slots that attach to an Order worktree per Job (`docs/boundaries.md`).
-- Stacked child orders check `hasRemoteBranch(origin, parentBranch)` and fall back to `manifest.git.baseBranch` if the merged parent branch was deleted (`decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md`).
+- Stacked child orders check `hasRemoteBranch(origin, parentBranch)` and fall back to `manifest.git.baseBranch` if the merged parent branch was deleted (`.genba/memory/decisions/20261128-180900-genba-fix-deleted-parent-branch-fallback.md`).
 - Each write station owns one checkpoint commit (`packages/cell/src/runtime/station-operator.ts`); retries amend only that recorded commit, never commits made outside Genba.
-- Force-with-lease push only replaces a remote branch still at the SHA Genba last pushed (`decisions/20261129-104500-repo-fix-factory-stalls.md`).
+- Force-with-lease push only replaces a remote branch still at the SHA Genba last pushed (`.genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md`).
 - Paths written into station prompts and runner command lines use forward slashes; manifest folders and role rule paths are checked with `isEscapingPath` ([Windows paths](./boundaries-and-tooling.md)).
 
 ## Live `ROLE.md` Guards

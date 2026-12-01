@@ -267,6 +267,19 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       const second = reportOf();
 
       expect(first.consolidatedRuns).toHaveLength(1);
+      const summary = readFileSync(
+        join(
+          repo,
+          '.genba-local',
+          'runs',
+          first.consolidatedRuns[0]!,
+          'summary.md',
+        ),
+        'utf8',
+      );
+      expect(summary).toContain('> Add a greeting file.');
+      expect(summary).toContain('## Report\n\n> ## Changes');
+      expect(summary).toContain('> feat(app): add greeting');
       expect(second.consolidating).toEqual(first.consolidatedRuns);
       const memoryPr = forge().prs.at(-1)!;
       expect(

@@ -9,12 +9,12 @@ paths:
   - apps/genba/src/cli/commands/checks.ts
   - apps/genba/src/cli/commands/stats.ts
 sources:
-  - decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md
-  - decisions/20261130-012934-genba-add-sync-command.md
-  - decisions/20261130-015654-genba-add-stats-command.md
-  - decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
-  - decisions/20261130-101820-genba-add-checks-command.md
-  - decisions/20261201-002224-nitpick-simplify-rule-files.md
+  - .genba/memory/decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md
+  - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
+  - .genba/memory/decisions/20261130-015654-genba-add-stats-command.md
+  - .genba/memory/decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
+  - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
+  - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
   - packages/cell/src/adapters/forge/gh.ts
 verifiedAt: 9c72e98
 ---

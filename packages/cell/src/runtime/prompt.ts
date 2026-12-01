@@ -1,5 +1,10 @@
 import { relative } from 'node:path';
-import { NOTES_DIR, SESSIONS_DIR, toPosixPath } from '@repo/line/runtime-paths';
+import {
+  DECISIONS_DIR,
+  NOTES_DIR,
+  SESSIONS_DIR,
+  toPosixPath,
+} from '@repo/line/runtime-paths';
 import type { MemoryPage } from '@repo/line/memory';
 import type { SkillSummary } from '../domain/guidance.ts';
 import type { RoleDefinition } from '../domain/role.ts';
@@ -83,7 +88,7 @@ const memorySection = (memory: MemoryGuidance | undefined): string[] =>
     ? []
     : [
         '## Memory',
-        `Repo memory in \`${memory.dir}/\`. Read relevant knowledge pages on demand and follow their links. Search \`${memory.dir}/${NOTES_DIR}/\` for single facts. Open \`${memory.dir}/${SESSIONS_DIR}/\` and cited sources to verify a claim.\n\n${memory.pages.map(memoryLineOf).join('\n')}`,
+        `Repo memory in \`${memory.dir}/\`. Read relevant knowledge pages on demand and follow their links. Search \`${memory.dir}/${NOTES_DIR}/\` for single facts and \`${memory.dir}/${DECISIONS_DIR}/\` for why a choice was made. Open \`${memory.dir}/${SESSIONS_DIR}/\` and cited sources to verify a claim.\n\n${memory.pages.map(memoryLineOf).join('\n')}`,
       ];
 
 export const operatorCommandOf = (

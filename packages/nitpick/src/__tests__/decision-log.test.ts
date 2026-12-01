@@ -26,9 +26,9 @@ export default config({
   },
 });`;
 
-const NAME = 'decisions/20261011-120000-parka-add-thing.md';
-const OTHER = 'decisions/20261010-090000-parka-order-tiles.md';
-const SAME_SLUG = 'decisions/20261010-090000-parka-add-thing.md';
+const NAME = '.genba/memory/decisions/20261011-120000-parka-add-thing.md';
+const OTHER = '.genba/memory/decisions/20261010-090000-parka-order-tiles.md';
+const SAME_SLUG = '.genba/memory/decisions/20261010-090000-parka-add-thing.md';
 
 const doc = (
   fields: Record<string, string | undefined> = {},
@@ -131,7 +131,7 @@ describe('Decision entry rule accepts', () => {
       cwd: root,
       encoding: 'utf8',
     }).trim();
-    await mkdir(join(root, 'decisions'), { recursive: true });
+    await mkdir(join(root, '.genba/memory/decisions'), { recursive: true });
     await writeFile(join(root, 'a.ts'), 'export const a = 1;\n');
     await writeFile(join(root, OTHER), doc());
     git(root, 'add', '-A');
@@ -162,7 +162,7 @@ describe('Decision entry rule accepts', () => {
     );
     expect(
       validateDecisionLog(
-        'decisions/20261011-120000-ABC-123-parka-order-tiles.md',
+        '.genba/memory/decisions/20261011-120000-ABC-123-parka-order-tiles.md',
         full,
         [OTHER],
         OPTIONS,
@@ -178,7 +178,7 @@ describe('Decision entry rule accepts', () => {
     expect(
       await commitCheck(
         { 'old/note.md': doc() },
-        { 'decisions/20261011-120100-parka-add-other.md': doc() },
+        { '.genba/memory/decisions/20261011-120100-parka-add-other.md': doc() },
         [['old/note.md', NAME]],
       ),
     ).toBe(0);
@@ -207,12 +207,14 @@ describe('Decision entry rule rejects', () => {
         { [NAME]: doc() + '- More\n', 'a.ts': 'x' },
       ),
     ).toBe(1);
-    expect(output()).toContain('No new "decisions/');
+    expect(output()).toContain('No new ".genba/memory/decisions/');
   });
 
   it('a commit without any entry', async () => {
     expect(await commitCheck({}, { 'a.ts': 'x' })).toBe(1);
-    expect(output()).toContain('[decision-log] No new "decisions/');
+    expect(output()).toContain(
+      '[decision-log] No new ".genba/memory/decisions/',
+    );
     expect(output()).toContain('Fix: Add exactly one new file');
   });
 
@@ -226,30 +228,32 @@ describe('Decision entry rule rejects', () => {
         },
       ),
     ).toBe(1);
-    expect(output()).toContain('Exactly one new "decisions/');
+    expect(output()).toContain('Exactly one new ".genba/memory/decisions/');
   });
 
   it('an entry whose ticket and slug are already used', async () => {
     expect(await commitCheck({ [SAME_SLUG]: doc() }, { [NAME]: doc() })).toBe(
       1,
     );
-    expect(output()).toContain('already used by decisions/');
+    expect(output()).toContain('already used by .genba/memory/decisions/');
   });
 
   it('a repo that still has a legacy NNNN decision', async () => {
     expect(
       await commitCheck(
-        { 'decisions/0001-parka-add-thing.md': doc() },
+        { '.genba/memory/decisions/0001-parka-add-thing.md': doc() },
         { 'a.ts': 'x' },
       ),
     ).toBe(1);
-    expect(output()).toContain('name must be "decisions/YYYYMMDD-HHmmss-');
+    expect(output()).toContain(
+      'name must be ".genba/memory/decisions/YYYYMMDD-HHmmss-',
+    );
   });
 
   it('an entry that is created but not staged', async () => {
     const root = await mkdtemp(join(tmpdir(), 'nitpick-decision-'));
     await mkdir(join(root, '.nitpick'));
-    await mkdir(join(root, 'decisions'));
+    await mkdir(join(root, '.genba/memory/decisions'), { recursive: true });
     await writeFile(join(root, '.nitpick', 'config.ts'), CONFIG);
     await writeFile(join(root, 'msg.txt'), 'feat(x): y\n\n- z\n');
     await writeFile(join(root, NAME), doc());
@@ -257,7 +261,7 @@ describe('Decision entry rule rejects', () => {
     await run(['--sync'], root);
     errors.length = 0;
     expect(await run(['--check', '--commit-msg', 'msg.txt'], root)).toBe(1);
-    expect(output()).toContain('No new "decisions/');
+    expect(output()).toContain('No new ".genba/memory/decisions/');
   });
 
   it('a new entry in a __log__ directory', async () => {
@@ -270,20 +274,20 @@ describe('Decision entry rule rejects', () => {
         },
       ),
     ).toBe(1);
-    expect(output()).toContain('decisions live in "decisions/"');
-    expect(output()).toContain('No new "decisions/');
+    expect(output()).toContain('decisions live in ".genba/memory/decisions/"');
+    expect(output()).toContain('No new ".genba/memory/decisions/');
   });
 
   it('a misnamed file', () => {
     failsWith(
       doc(),
-      'name must be "decisions/YYYYMMDD-HHmmss-',
-      'decisions/notes.md',
+      'name must be ".genba/memory/decisions/YYYYMMDD-HHmmss-',
+      '.genba/memory/decisions/notes.md',
     );
     failsWith(
       doc(),
-      'name must be "decisions/YYYYMMDD-HHmmss-',
-      'decisions/0001-parka-add-thing.md',
+      'name must be ".genba/memory/decisions/YYYYMMDD-HHmmss-',
+      '.genba/memory/decisions/0001-parka-add-thing.md',
     );
   });
 
@@ -291,12 +295,12 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc(),
       'datetime must be a real YYYYMMDD-HHmmss, found "20261340-120000"',
-      'decisions/20261340-120000-parka-add-thing.md',
+      '.genba/memory/decisions/20261340-120000-parka-add-thing.md',
     );
     failsWith(
       doc(),
       'datetime must be a real YYYYMMDD-HHmmss, found "20261011-250000"',
-      'decisions/20261011-250000-parka-add-thing.md',
+      '.genba/memory/decisions/20261011-250000-parka-add-thing.md',
     );
   });
 
@@ -307,9 +311,10 @@ describe('Decision entry rule rejects', () => {
       NAME,
       [SAME_SLUG],
     );
-    const withTicket = 'decisions/20261011-120000-ABC-123-parka-add-thing.md';
+    const withTicket =
+      '.genba/memory/decisions/20261011-120000-ABC-123-parka-add-thing.md';
     const sameTicketSlug =
-      'decisions/20261010-090000-ABC-123-parka-add-thing.md';
+      '.genba/memory/decisions/20261010-090000-ABC-123-parka-add-thing.md';
     failsWith(
       doc({ ticket: 'ABC-123' }),
       `ticket "ABC-123" and slug "parka-add-thing" already used by ${sameTicketSlug}`,
@@ -334,12 +339,12 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc(),
       'file ticket "ABC-123" must match frontmatter ticket (missing)',
-      'decisions/20261011-120000-ABC-123-parka-add-thing.md',
+      '.genba/memory/decisions/20261011-120000-ABC-123-parka-add-thing.md',
     );
     failsWith(
       doc({ ticket: 'XYZ-789' }),
       'file ticket "ABC-123" must match frontmatter ticket "XYZ-789"',
-      'decisions/20261011-120000-ABC-123-parka-add-thing.md',
+      '.genba/memory/decisions/20261011-120000-ABC-123-parka-add-thing.md',
     );
   });
 
@@ -351,7 +356,7 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc(),
       'starts with legacy "none-" ticket segment; remove "none-" from the file name and drop "ticket: none"',
-      'decisions/20261011-120000-none-parka-add-thing.md',
+      '.genba/memory/decisions/20261011-120000-none-parka-add-thing.md',
     );
   });
 
@@ -359,7 +364,7 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc(),
       'must start with the scope prefix "parka-"',
-      'decisions/20261011-120000-abc-1-parka-add-thing.md',
+      '.genba/memory/decisions/20261011-120000-abc-1-parka-add-thing.md',
     );
   });
 
@@ -367,12 +372,12 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc({ scope: 'uih' }),
       'slug "uih-add" must have 8-60',
-      'decisions/20261011-120000-uih-add.md',
+      '.genba/memory/decisions/20261011-120000-uih-add.md',
     );
     failsWith(
       doc(),
       'must have 8-60 characters',
-      `decisions/20261011-120000-parka-add-${'long-'.repeat(12)}name.md`,
+      `.genba/memory/decisions/20261011-120000-parka-add-${'long-'.repeat(12)}name.md`,
     );
   });
 
@@ -380,17 +385,17 @@ describe('Decision entry rule rejects', () => {
     failsWith(
       doc(),
       'must start with the scope prefix "parka-"',
-      'decisions/20261011-120000-dashboard-add-thing.md',
+      '.genba/memory/decisions/20261011-120000-dashboard-add-thing.md',
     );
     failsWith(
       doc(),
       'put an imperative verb',
-      'decisions/20261011-120000-parka-thing-added.md',
+      '.genba/memory/decisions/20261011-120000-parka-thing-added.md',
     );
     failsWith(
       doc(),
       'add an object after the verb "add"',
-      'decisions/20261011-120000-parka-add.md',
+      '.genba/memory/decisions/20261011-120000-parka-add.md',
     );
   });
 
@@ -460,7 +465,7 @@ describe('Decision entry rule rejects', () => {
     failsWith(doc({ supersedes: '22' }), 'must be a decision name like');
     failsWith(
       doc({ supersedes: '20261010-090000-parka-order-tiles' }),
-      '20261010-090000-parka-order-tiles does not exist in decisions/',
+      '20261010-090000-parka-order-tiles does not exist in .genba/memory/decisions/',
     );
   });
 

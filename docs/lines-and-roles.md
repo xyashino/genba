@@ -76,7 +76,7 @@ deliver:
 - `herdr: true` in `config.json` runs every agent interactively in a herdr tab named `<order>:<station>` in its Cell's workspace; hooks and gates stay headless. The agent is stopped when its station ends; its tab stays until the Cell's next agent starts, and its last screen is saved to `step.log`. Needs a running herdr server. Genba does not edit runner trust settings: answer any trust prompt in the pane. Default `false`: headless. Lines have no `headless` key.
 - Unknown keys are rejected.
 - `timeout`: `s`, `m`, `h`; default `30m`.
-- `requireAdr`: delivery needs exactly one new `decisions/` file.
+- `requireAdr`: delivery needs exactly one new `<memory>/decisions/` file.
 - `init` fills `changeover.worktree` and gate `exec` from the detected stack; `changeover.root` only with an `origin`. It writes `mechanic` into `config.json`, without `model` unless the runner is `claude`.
 - `mechanic` in a line is optional: omitted, the line uses `config.json`'s `mechanic`; present, it replaces that default for the line only.
 
@@ -131,7 +131,7 @@ guards:
 - First tab `logs` runs `genba watch --full --cell <cell>`.
 - `genba watch --full [--cell <name>] [--order <slug>]`: header, saved entries of existing Cells, then live; no daemon needed; Ctrl+C ends it. History of removed Cells is gone. Plain `genba watch` streams live daemon events.
 - Attempt files: `.genba-local/runs/<order id>/<station>/<job id>/` (prompt, `step.log`, outputs, gate and worktree hook logs), written when the job reports; kept after worktree and Cell removal. A job stopped or crashed midway is not copied. No retention limit: delete the folder to clean up, or let `genba dream` remove it after retention. May hold secrets that agents or commands print.
-- Run summary: `.genba-local/runs/<order id>/summary.md`, written deterministically on delivery or escalation. Its notes include each failed, blocked, environment-error and Mechanic result, with review feedback (first 500 characters, redacted; kept in `failures.log`). `genba dream` reads it.
+- Run summary: `.genba-local/runs/<order id>/summary.md`, written deterministically on delivery or escalation. It quotes the order, the delivered report and commit message (redacted, first 2000 characters each; escalations have no commit message). Its notes include each failed, blocked, environment-error and Mechanic result, with review feedback (first 500 characters, redacted; kept in `failures.log`). `genba dream` reads it.
 
 ## One-Off Run (`genba run <order.md> --once`)
 
@@ -162,8 +162,11 @@ guards:
 | `knowledge/` | Linked wiki, one page per subject, entry `index.md`. Prompts list these pages only |
 | `notes/<topic>/` | One short fact per note, for search |
 | `sessions/<order id>.md` | Short redacted run summary, evidence for the layers above |
+| `decisions/` | Why a lasting choice was made: `summary` and `why` required. Added by `kaizen`, or by an order when its line sets `requireAdr` |
 
 Full station logs stay local in `.genba-local/runs/`.
+
+A record that sets `supersedes: <older file name>` replaces that record: `knowledge/` and `notes/` may no longer cite it, and the name must exist. A station that changes only `decisions/` answers for its own files, so pages that still cite a replaced record are left to `kaizen` and `genba doctor`. The folder is optional.
 
 ## Operator Verbs
 
@@ -228,7 +231,7 @@ Default layout (built-in template), sections in order:
 
 - `Summary`: order's `## Objective` section, else first paragraph, else title.
 - `Changes`: `commit.txt` body (behaviour list). Omitted when empty.
-- `Decision`: path, summary and why of each new `decisions/` entry. Omitted when none.
+- `Decision`: path, summary and why of each new `<memory>/decisions/` entry. Omitted when none.
 - `Verification`: each gate command that passed, with the commit it passed at. Audit verdict when the Line has an audit station. `No checks ran: nothing was verified automatically.` when nothing has a recorded run. Never shown as passed without a recorded run: evidence is stored per step and cleared when the step goes back to pending.
 - Collapsed, in shortening order: `Work order`, `Builder report` (no `.cell/` paths), `Audit output` (`audit.md`), `Stations`.
 - Inserted text (order, report, audit, commit body) cannot add headings (ATX, setext, `<h1>`-`<h6>`, quoted or listed), code fences, `<details>` or genba markers.

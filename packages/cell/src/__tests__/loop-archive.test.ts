@@ -174,6 +174,9 @@ describe('cell loop run archive', () => {
     expect(files.get(join(REPO, runSummaryPathOf(ORDER_ID)))).toContain(
       '- quality-gate attempt 1 failed: check `bun test` exited 1',
     );
+    expect(files.get(join(REPO, runSummaryPathOf(ORDER_ID)))).toContain(
+      '## Order\n\n> Build the login form',
+    );
   });
 
   it('records why a failed attempt failed, without its secrets', async () => {

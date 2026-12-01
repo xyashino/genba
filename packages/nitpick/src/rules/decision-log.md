@@ -35,6 +35,7 @@ Frontmatter, flat `key: value`. Plain scalar must not contain `: ` or ` #`, else
 - required `why`: one line, {{whyMin}}-{{whyMax}} chars.
 - optional `date`: `YYYY-MM-DD`.
 - optional `supersedes`: full name of existing older entry without `{{dir}}` and `.md`, e.g. `20261009-093000-app-order-tiles`.
+- optional `sources`: list of repo file paths that state the reason.
 - optional `tags`: kebab-case list, `[a, b]` or `- a` lines.
 - optional metrics, only if known: `models` (list), `inputTokens`, `outTokens`, `cost`, `workTimeInMinutes`.
 

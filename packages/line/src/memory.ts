@@ -16,6 +16,8 @@ export type MemoryPage = {
   paths: readonly string[];
   sources: readonly string[];
   verifiedAt?: string;
+  why?: string;
+  supersedes?: string;
 };
 
 export type RunStationRecord = {
@@ -94,6 +96,8 @@ export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
   const title = stringOf(parsed.data['title']);
   const summary = stringOf(parsed.data['summary']);
   const verifiedAt = stringOf(parsed.data['verifiedAt']);
+  const why = stringOf(parsed.data['why']);
+  const supersedes = stringOf(parsed.data['supersedes']);
   return {
     path: normalized,
     ...(title ? { title } : {}),
@@ -101,6 +105,8 @@ export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
     paths: stringListOf(parsed.data['paths']),
     sources: stringListOf(parsed.data['sources']),
     ...(verifiedAt ? { verifiedAt } : {}),
+    ...(why ? { why } : {}),
+    ...(supersedes ? { supersedes } : {}),
   };
 };
 
@@ -146,7 +152,10 @@ export const brokenMemoryLinks = (
   return [...broken].sort();
 };
 
-export const formatRunSummary = (summary: RunSummary): string => {
+export const formatRunSummary = (
+  summary: RunSummary,
+  context: readonly { heading: string; text: string }[] = [],
+): string => {
   const header: Record<string, unknown> = {
     orderId: summary.orderId,
     slug: summary.slug,
@@ -167,6 +176,12 @@ export const formatRunSummary = (summary: RunSummary): string => {
   const sections = [
     `---\n${stringify(header).trimEnd()}\n---`,
     `# ${summary.slug}: ${summary.title}`,
+    // Quoted, so headings and lists inside cannot be read back as stations or notes.
+    ...context
+      .filter(({ text }) => text !== '')
+      .map(
+        ({ heading, text }) => `## ${heading}\n\n${text.replace(/^/gm, '> ')}`,
+      ),
     ...(stationLines.length > 0
       ? [`## Stations\n\n${stationLines.join('\n')}`]
       : []),

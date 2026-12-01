@@ -9,18 +9,18 @@ paths:
 sources:
   - docs/architecture.md
   - docs/boundaries.md
-  - decisions/20261127-233315-docs-update-runtime-package-boundaries.md
-  - decisions/20261128-181935-genba-isolate-operator-from-cell.md
-  - decisions/20261129-130000-repo-add-main-guards.md
-  - decisions/20261129-233049-genba-add-doctor-wiki-dream.md
-  - decisions/20261130-004743-genba-move-mechanic-config.md
-  - decisions/20261130-010832-repo-add-builder-lessons.md
-  - decisions/20261130-103019-genba-fix-cached-build-stamp.md
-  - decisions/20261130-104416-repo-fix-interrupted-test-cleanup.md
-  - decisions/20261130-214946-nitpick-add-improve-factory-skill.md
-  - decisions/20261130-221410-genba-fix-windows-paths-quoting.md
-  - decisions/20261130-232729-genba-add-update-command.md
-  - decisions/20261201-002224-nitpick-simplify-rule-files.md
+  - .genba/memory/decisions/20261127-233315-docs-update-runtime-package-boundaries.md
+  - .genba/memory/decisions/20261128-181935-genba-isolate-operator-from-cell.md
+  - .genba/memory/decisions/20261129-130000-repo-add-main-guards.md
+  - .genba/memory/decisions/20261129-233049-genba-add-doctor-wiki-dream.md
+  - .genba/memory/decisions/20261130-004743-genba-move-mechanic-config.md
+  - .genba/memory/decisions/20261130-010832-repo-add-builder-lessons.md
+  - .genba/memory/decisions/20261130-103019-genba-fix-cached-build-stamp.md
+  - .genba/memory/decisions/20261130-104416-repo-fix-interrupted-test-cleanup.md
+  - .genba/memory/decisions/20261130-214946-nitpick-add-improve-factory-skill.md
+  - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
+  - .genba/memory/decisions/20261130-232729-genba-add-update-command.md
+  - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
 verifiedAt: 9c72e98
 ---
 # Boundaries and Tooling
@@ -41,8 +41,8 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 - `packages/cell` and `apps/genba` Vitest both transform `.md` text imports (`packages/cell/vitest.config.ts`).
 - CI hosts have no runner CLIs (`claude`, `herdr`), but the local gate does. Tests must not probe the real PATH: use a stub binary or `createRunnerCatalog(async () => true)` (`.genba/lessons/builder.md`).
 - `.agents/`, `.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, and `.mcp.json` are gitignored and generated from `.nitpick/` via `bun run nitpick:sync`.
-- Commit-msg hook runs `bun run nitpick:check`, which verifies sync state, strict `rich-commit` format, and exactly one new staged `decisions/` ADR per non-decisions commit.
-- One `decisions/` entry per order: a retry edits it. Body bullets are at most 240 characters. In Markdown tables, change only the needed rows, without re-padding (`.genba/lessons/builder.md`).
+- Commit-msg hook runs `bun run nitpick:check`, which verifies sync state, strict `rich-commit` format, and exactly one new staged `.genba/memory/decisions/` ADR per non-decisions commit.
+- One `.genba/memory/decisions/` entry per order: a retry edits it. Body bullets are at most 240 characters. In Markdown tables, change only the needed rows, without re-padding (`.genba/lessons/builder.md`).
 - `bun run ci:verify` runs Prettier, ESLint, TypeScript, Vitest (including e2e), and single-binary build across all packages.
 
 ## Test Temp Root and Cleanup
@@ -53,7 +53,7 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 ## Nitpick Rule Layout
 
 - Prose rules live in one file per group, `.nitpick/rules/<group>.md`, mapped by `ruleFiles` in `.nitpick/config.ts`. Items are numbered `1. (A|O|D|I) text` lines. Only `msw-backend-mocks.md` is a separate rule file.
-- `.genba/roles/builder.md` and `doctor.md` use `rules: ['*']`; hand-listed groups had drifted (`decisions/20261201-002224-nitpick-simplify-rule-files.md`).
+- `.genba/roles/builder.md` and `doctor.md` use `rules: ['*']`; hand-listed groups had drifted (`.genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md`).
 - The `improve-factory` skill covers watching and fixing runs; `supervise-orders` stays CLI only. Without a clear grant, pushes and daemon changes need a question; merges need an explicit ask (`.nitpick/skills/improve-factory/SKILL.md`).
 
 ## Windows Paths and Quoting
@@ -73,5 +73,5 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 - The checkout comes from `--repo`, then `GENBA_REPO`, then `GENBA_SOURCE_DIR`. It refuses a binary run from source, a dirty checkout, and a branch other than `main` (`--force` overrides only the branch).
 - If the pulled `HEAD` equals the built commit, it reports up to date and leaves the daemon alone; `--force` rebuilds.
 - An idle daemon is restarted at its desired cell count. Busy cells keep the old daemon unless `--force`; `--no-restart` skips daemon handling.
-- After a failed stop, start, or scale, run the printed recovery command. A rerun only reports up to date, and the old cell count is not saved (`decisions/20261130-232729-genba-add-update-command.md`).
+- After a failed stop, start, or scale, run the printed recovery command. A rerun only reports up to date, and the old cell count is not saved (`.genba/memory/decisions/20261130-232729-genba-add-update-command.md`).
 - `runCli(argv, deps)` accepts injected `CliDeps`; update tests use a fake process port and a loopback fake daemon (`apps/genba/src/__tests__/update.test.ts`).

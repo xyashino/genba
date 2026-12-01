@@ -27,7 +27,7 @@ import type { CommitRecord } from '../ports/git.port.ts';
 import { operatorOf } from '@repo/line/line';
 import { isOnceCellId } from '@repo/line/cells';
 import {
-  DECISIONS_DIR,
+  decisionsDirOf,
   ORDERS_DIR,
   PR_TEMPLATE_PATH,
 } from '@repo/line/runtime-paths';
@@ -85,7 +85,7 @@ const decisionsOf = async (
   const added = await job.git.addedPaths(
     workspace.path,
     workspace.baseSha,
-    DECISIONS_DIR,
+    decisionsDirOf(job.manifest.memory),
   );
   return Promise.all(
     added.map(async (path) =>
@@ -186,16 +186,17 @@ export const runDeliverStation = async (
     };
   }
   if (job.line.deliver.requireAdr) {
+    const decisionsDir = decisionsDirOf(job.manifest.memory);
     const added = await job.git.addedPaths(
       workspace.path,
       workspace.baseSha,
-      DECISIONS_DIR,
+      decisionsDir,
     );
     if (added.length !== 1) {
       return {
         outcome: {
           kind: 'failed',
-          feedback: `requireAdr needs exactly one new ${DECISIONS_DIR}/ entry, found ${added.length}`,
+          feedback: `requireAdr needs exactly one new ${decisionsDir}/ entry, found ${added.length}`,
         },
       };
     }
@@ -276,6 +277,7 @@ export const runDeliverStation = async (
       prNumber: published?.number,
       ...(warning ? { warning } : {}),
     },
+    handoff: { report, commit: commitText },
   };
 };
 
@@ -400,5 +402,9 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
     draftPrUrl,
     warning: warnings.length === 0 ? null : warnings.join('; '),
   };
-  return { outcome };
+  // The summary is extra: a role or file that cannot be read must not fail the handoff.
+  const report = await ensureWorktree(job)
+    .then((workspace) => sourceOf(job, workspace, job.line.deliver.report))
+    .catch(() => '');
+  return { outcome, handoff: { report, commit: '' } };
 };

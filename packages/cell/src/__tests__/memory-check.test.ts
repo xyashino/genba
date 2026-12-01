@@ -84,4 +84,31 @@ describe('repo memory check', () => {
       'missing "sources" in .genba/memory/notes/ci/stubs.md',
     ]);
   });
+
+  it('stops pages citing a decision that a newer one replaced', async () => {
+    const old = '.genba/memory/decisions/old.md';
+    const repo = repoWith({
+      [old]: '---\nsummary: Old\nwhy: First choice\n---',
+      '.genba/memory/decisions/new.md':
+        '---\nsummary: New\nwhy: Better\nsupersedes: old\n---',
+      '.genba/memory/knowledge/topic.md': page(old),
+      '.genba/memory/sessions/ord-1.md': page(old),
+    });
+
+    expect(await problemsOf(repo)).toEqual([
+      `source "${old}" is superseded by .genba/memory/decisions/new.md in .genba/memory/knowledge/topic.md`,
+    ]);
+  });
+
+  it('requires a reason and a real replaced entry on decisions', async () => {
+    const repo = repoWith({
+      '.genba/memory/decisions/new.md':
+        '---\nsummary: New\nsupersedes: gone\n---',
+    });
+
+    expect(await problemsOf(repo)).toEqual([
+      'missing "why" in .genba/memory/decisions/new.md',
+      'unknown "supersedes" gone in .genba/memory/decisions/new.md',
+    ]);
+  });
 });

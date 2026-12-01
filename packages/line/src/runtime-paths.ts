@@ -31,6 +31,9 @@ export const isAssetName = (name: string): boolean =>
 
 export const linePathOf = (name: string): string => `${LINES_DIR}/${name}.yml`;
 
+export const decisionsDirOf = (memoryDir: string): string =>
+  `${memoryDir}/${DECISIONS_DIR}`;
+
 export const rolePathOf = (name: string): string => `${ROLES_DIR}/${name}.md`;
 
 /** A rule names a folder or a file; the `.md` extension is optional. */

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { memoryProblemsOf } from '../domain/memory.ts';
+import { decisionsDirOf } from '@repo/line/runtime-paths';
 import { validateRoleGuards } from '../domain/role.ts';
 import type { RoleDefinition, RoleGuardSnapshot } from '../domain/role.ts';
 import type { JobContext, Workspace } from './context.ts';
@@ -19,11 +20,20 @@ const memoryViolations = async (
   workspace: Workspace,
   changedPaths: readonly string[],
 ): Promise<string[]> => {
-  const prefix = `${job.manifest.memory}/`;
-  // Every page is checked: a removed file can break pages nobody edited.
-  return changedPaths.some((path) => path.startsWith(prefix))
-    ? memoryProblemsOf(job.fs, workspace.path, job.manifest.memory)
-    : [];
+  const { memory } = job.manifest;
+  const changed = changedPaths.filter((path) => path.startsWith(`${memory}/`));
+  if (changed.length === 0) return [];
+  const problems = await memoryProblemsOf(job.fs, workspace.path, memory);
+  // A station adding only a decision cannot fix other pages, so it answers for its own files.
+  const decisionsOnly = changed.every((path) =>
+    path.startsWith(`${decisionsDirOf(memory)}/`),
+  );
+  // Otherwise every page is checked: a removed file can break pages nobody edited.
+  return decisionsOnly
+    ? problems.filter((problem) =>
+        changed.some((path) => problem.endsWith(`in ${path}`)),
+      )
+    : problems;
 };
 
 export const readOutputs = async (

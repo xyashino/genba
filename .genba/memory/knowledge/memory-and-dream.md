@@ -10,8 +10,8 @@ paths:
   - apps/genba/src/cli/commands/doctor.ts
   - apps/genba/src/builtin/lines/dream.yml
 sources:
-  - decisions/20261129-215700-genba-add-brain-wiki.md
-  - decisions/20261129-233049-genba-add-doctor-wiki-dream.md
+  - .genba/memory/decisions/20261129-215700-genba-add-brain-wiki.md
+  - .genba/memory/decisions/20261129-233049-genba-add-doctor-wiki-dream.md
 verifiedAt: 9c72e98
 ---
 # Memory and Dream Consolidation

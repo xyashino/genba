@@ -10,13 +10,13 @@ paths:
   - packages/line/src/secrets.ts
 sources:
   - docs/lines-and-roles.md
-  - decisions/20261128-184108-genba-make-delivery-pr-body-safe.md
-  - decisions/20261129-104500-repo-fix-factory-stalls.md
-  - decisions/20261129-111457-genba-fix-andon-report.md
-  - decisions/20261129-224849-genba-add-pr-templates.md
-  - decisions/20261130-000527-genba-fix-andon-issue-link.md
-  - decisions/20261130-101820-genba-add-checks-command.md
-  - decisions/20261130-223328-repo-remove-order-on-merge.md
+  - .genba/memory/decisions/20261128-184108-genba-make-delivery-pr-body-safe.md
+  - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
+  - .genba/memory/decisions/20261129-111457-genba-fix-andon-report.md
+  - .genba/memory/decisions/20261129-224849-genba-add-pr-templates.md
+  - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
+  - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
+  - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
 verifiedAt: 9c72e98
 ---
 # Forge Delivery and Safety
@@ -25,11 +25,11 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 
 ## GitHub & GitLab Quirks
 
-- GitHub PR and issue edits MUST use `gh api` (not `gh pr edit`), because `gh pr edit` 2.46 fails on Projects (classic) (`decisions/20261129-104500-repo-fix-factory-stalls.md`).
+- GitHub PR and issue edits MUST use `gh api` (not `gh pr edit`), because `gh pr edit` 2.46 fails on Projects (classic) (`.genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md`).
 - Andon issue lookup matches the body marker without relying on label filters so issues do not duplicate.
 - A refused Andon issue update (`gh` or `glab`) still returns the found issue, with an `andon issue not updated` warning, so the incident keeps its link.
 - CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` and head pipeline jobs on `glab`, ignoring retried and skipped `glab` jobs. On `gh`, a `SKIPPED` conclusion counts as passing.
-- `genba test pr` exercises real forge create/update flows; never run in CI because it requires a write token and leaves test PR/issue to close (`decisions/20261129-130000-repo-add-main-guards.md`).
+- `genba test pr` exercises real forge create/update flows; never run in CI because it requires a write token and leaves test PR/issue to close (`.genba/memory/decisions/20261129-130000-repo-add-main-guards.md`).
 
 ## Order File Removal
 
@@ -47,7 +47,7 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 
 - Genba writes only between `<!-- genba:start -->` and `<!-- genba:end -->`; missing or broken markers keep the existing description and emit a warning instead of overwriting human text.
 - Hand-edited PR and Andon titles are preserved on republish; size limits trim collapsed sections first and stay under 131000 bytes (Linux argv limit).
-- Doctor and mechanic outputs must stay self-contained without `.cell/` paths or operator commands (`decisions/20261129-111457-genba-fix-andon-report.md`).
+- Doctor and mechanic outputs must stay self-contained without `.cell/` paths or operator commands (`.genba/memory/decisions/20261129-111457-genba-fix-andon-report.md`).
 
 ## Blocked-Work Handoff
 

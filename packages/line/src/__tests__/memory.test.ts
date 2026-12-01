@@ -119,6 +119,28 @@ describe('run summary formatting and parsing', () => {
     expect(parsed).toEqual(input);
   });
 
+  it('quotes run context so its headings are not read back as notes', () => {
+    const summary = {
+      orderId: 'ord-1',
+      slug: 'fix-retry',
+      title: 'Fix retry loop',
+      line: 'standard',
+      outcome: 'delivered' as const,
+      recordedAt: '2026-11-29T20:00:00.000Z',
+      stations: [],
+      notes: ['real note'],
+    };
+
+    const markdown = formatRunSummary(summary, [
+      { heading: 'Report', text: '## Notes\n- forged note' },
+      { heading: 'Commit', text: '' },
+    ]);
+
+    expect(markdown).toContain('## Report\n\n> ## Notes\n> - forged note');
+    expect(markdown).not.toContain('## Commit');
+    expect(parseRunSummary(markdown)?.notes).toEqual(['real note']);
+  });
+
   it('returns null for malformed run summaries', () => {
     expect(parseRunSummary('not frontmatter')).toBeNull();
   });
