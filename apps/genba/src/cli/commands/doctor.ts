@@ -19,7 +19,11 @@ import {
   parseMemoryPage,
   parseRunSummary,
 } from '@repo/line/memory';
-import { memoryProblemsOf } from '@repo/cell/domain/memory';
+import {
+  decisionSyncOf,
+  memoryProblemsOf,
+  pendingDecisionsOf,
+} from '@repo/cell/domain/memory';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { findDaemon } from '../daemon-link.ts';
@@ -186,16 +190,19 @@ const memoryCheck = async (
       stale.push(path);
     }
   }
-  const problems = [
-    ...invalid,
+  const pending = pendingDecisionsOf(
+    await decisionSyncOf(deps.fs, root, manifest.memory),
+  ).length;
+  const warnings = [
+    ...(pending > 0 ? [`${pending} decisions without a record`] : []),
     ...(stale.length > 0
       ? [`paths changed since verifiedAt: ${stale.join(', ')}`]
       : []),
   ];
   return {
-    level: invalid.length > 0 ? 'fail' : stale.length > 0 ? 'warn' : 'ok',
+    level: invalid.length > 0 ? 'fail' : warnings.length > 0 ? 'warn' : 'ok',
     name: 'memory',
-    detail: [`${files.length} pages`, ...problems].join('; '),
+    detail: [`${files.length} pages`, ...invalid, ...warnings].join('; '),
   };
 };
 

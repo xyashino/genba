@@ -16,6 +16,7 @@ import type { ParsedOrder } from '@repo/line/order';
 import { formatRunSummary } from '@repo/line/memory';
 import type { RunSummary } from '@repo/line/memory';
 import { runDream } from '../cli/commands/dream.ts';
+import type { ExecuteDreamOrder } from '../cli/commands/dream.ts';
 import type { CliDeps } from '../cli/context.ts';
 
 const tempDirs: string[] = [];
@@ -289,5 +290,41 @@ describe('genba dream', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(existsSync(join(repo, orderRunsDirOf('ord-closed')))).toBe(true);
     expect(existsSync(join(repo, orderRunsDirOf('ord-merged')))).toBe(true);
+  });
+
+  it('records unrecorded decisions on request, without any run', async () => {
+    const repo = makeRepo(1);
+    mkdirSync(join(repo, 'decisions'), { recursive: true });
+    mkdirSync(join(repo, '.genba/memory'), { recursive: true });
+    writeFileSync(join(repo, 'decisions/old.md'), '---\n---\n');
+    writeFileSync(
+      join(repo, 'decisions/new.md'),
+      '---\nsupersedes: old\n---\n',
+    );
+    writeFileSync(join(repo, 'decisions/done.md'), '---\n---\n');
+    writeFileSync(
+      join(repo, '.genba/memory/decisions.md'),
+      '- done: skipped - no durable fact\n',
+    );
+    const execute = vi.fn<ExecuteDreamOrder>(async () => 0);
+
+    await runDream(
+      depsOf(repo, {}, []),
+      { now: false, dryRun: false, json: true },
+      execute,
+    );
+    expect(execute).not.toHaveBeenCalled();
+    await runDream(
+      depsOf(repo, {}, []),
+      { now: true, dryRun: false, json: true },
+      execute,
+    );
+
+    const { body } = execute.mock.calls[0]![1];
+    expect(body).toContain(
+      '- `decisions/old.md` (replaced by `decisions/new.md`)',
+    );
+    expect(body).toContain('- `decisions/new.md`');
+    expect(body).not.toContain('decisions/done.md');
   });
 });

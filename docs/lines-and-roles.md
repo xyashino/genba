@@ -149,6 +149,7 @@ guards:
 - `genba dream [--now] [--dry-run] [--json]` consolidates merged local runs into `.genba/memory/` through the serialized `dream` line. Shared memory changes only here; parallel orders never edit it.
 - Ready for consolidation: delivered runs whose PR merged, and escalated runs. Runs once `dream.everyMerged` are ready (default `5`), or at once with `--now`.
 - Delivered runs: PR `open` waits; PR `closed` unmerged deletes the run folder at once. No `prNumber` (delivery to a branch): skipped and listed.
+- The brief also lists every `decisions/` entry without a record. With `--now`, such entries alone start a dream.
 - The brief names `sessions/<order id>.md` for each run. After the memory PR opens, a run whose file is on the dream branch gets `dream.json` (that PR's number). A run without its file runs again.
 - Marked run: memory PR `open` waits; `closed` makes it ready again; `merged` keeps full logs for `dream.keepRunsDays`, counted from the run summary, then deletes the folder.
 - An escalated order that runs again writes a new summary, so it is consolidated again.
@@ -164,6 +165,8 @@ guards:
 | `sessions/<order id>.md` | Short redacted run summary, evidence for the layers above |
 
 Full station logs stay local in `.genba-local/runs/`.
+
+`decisions.md` records each `decisions/` entry: `- <name>: cited`, `- <name>: skipped - <reason>` or `- <name>: superseded - <newer name>`. A decision is replaced when a newer one sets `supersedes` or the ledger says so; knowledge and notes pages may not cite it. The check also refuses unknown or repeated names and `cited` records no page backs. It does not find undeclared contradictions: `kaizen` and PR review do. `genba doctor` warns about decisions without a record.
 
 ## Operator Verbs
 

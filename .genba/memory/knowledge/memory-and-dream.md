@@ -39,7 +39,8 @@ See [Index](./index.md) and [Cell Runtime and Guards](./cell-runtime-and-guards.
 - A run is marked (`dream.json`) only when its `sessions/<orderId>.md` is on the dream branch. Folders are deleted only after that memory PR merges and `dream.keepRunsDays` (default `30`) pass; a closed memory PR makes the runs ready again.
 - `dream` line runs are never consolidated, so a memory PR does not count toward the next dream.
 - `summary.md` notes carry each failure and review feedback from `failures.log` (`packages/cell/src/runtime/loop.ts`).
-- The brief takes `HEAD`, the 20 newest `decisions/` entries by file name, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
+- `.genba/memory/decisions.md` records each decision; replaced ones (`supersedes` or a `superseded` record) may not be cited by knowledge or notes (`packages/cell/src/domain/memory.ts`).
+- The brief takes `HEAD`, every decision without a record, and stale-page diffs from the invoking checkout. If that checkout lags the dream worktree, verify against the worktree's `HEAD`.
 - Built-in `kaizen` role enforces `allowPaths: ['.genba/memory/**']` and live broken-link validation.
 
 ## Health Checks (`genba doctor`)

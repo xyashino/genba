@@ -7,6 +7,8 @@ const INLINE_CODE = /`[^`\n]+`/g;
 const MD_LINK = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 export const DREAM_LINE = 'dream';
+const LEDGER_LINE =
+  /^- ([a-z0-9][\w-]*): (?:(cited)|skipped - (\S.*)|superseded - ([a-z0-9][\w-]*))$/i;
 const SUMMARY_OUTCOMES = new Set<RunSummaryOutcome>(['delivered', 'escalated']);
 
 export type MemoryPage = {
@@ -38,6 +40,12 @@ export type RunSummary = {
   stations: readonly RunStationRecord[];
   notes: readonly string[];
 };
+
+export type DecisionRecord = { decision: string } & (
+  | { status: 'cited' }
+  | { status: 'skipped'; reason: string }
+  | { status: 'superseded'; by: string }
+);
 
 const normalizePath = (value: string): string =>
   value.replaceAll('\\', '/').replace(/^\.\//, '');
@@ -103,6 +111,27 @@ export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
     ...(verifiedAt ? { verifiedAt } : {}),
   };
 };
+
+/** One `- <decision>: <status>` line per decision; other list lines come back as `invalid`. */
+export const parseDecisionLedger = (
+  markdown: string,
+): { records: DecisionRecord[]; invalid: string[] } => {
+  const records: DecisionRecord[] = [];
+  const invalid: string[] = [];
+  for (const line of markdown.split('\n').map((entry) => entry.trim())) {
+    if (!line.startsWith('- ')) continue;
+    const [, decision, cited, reason, by] = LEDGER_LINE.exec(line) ?? [];
+    if (decision === undefined) invalid.push(line);
+    else if (cited !== undefined) records.push({ decision, status: 'cited' });
+    else if (reason !== undefined) {
+      records.push({ decision, status: 'skipped', reason });
+    } else records.push({ decision, status: 'superseded', by: by ?? '' });
+  }
+  return { records, invalid };
+};
+
+export const supersedesOf = (markdown: string): string | undefined =>
+  stringOf(parseFrontmatter(markdown, 'failsafe')?.data['supersedes']);
 
 export const rankMemoryPages = (
   pages: readonly MemoryPage[],

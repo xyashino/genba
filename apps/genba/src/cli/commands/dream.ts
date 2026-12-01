@@ -7,7 +7,12 @@ import {
   runSummaryPathOf,
 } from '@repo/line/cells';
 import { orderBranchOf } from '@repo/line/branch';
-import { DECISIONS_DIR, SESSIONS_DIR } from '@repo/line/runtime-paths';
+import {
+  DECISIONS_DIR,
+  DECISION_LEDGER_FILE,
+  SESSIONS_DIR,
+} from '@repo/line/runtime-paths';
+import { decisionSyncOf, pendingDecisionsOf } from '@repo/cell/domain/memory';
 import {
   DREAM_LINE,
   parseRunSummary,
@@ -19,7 +24,6 @@ import { z } from 'zod';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 
-const RECENT_DECISIONS = 20;
 const MS_PER_DAY = 86_400_000;
 const dreamMarkSchema = z.object({
   recordedAt: z.string(),
@@ -54,6 +58,7 @@ type DreamReport = {
   cleanedClosed: string[];
   expired: string[];
   skippedNoPr: string[];
+  pendingDecisions: number;
   consolidated: boolean;
   consolidatedRuns: string[];
 };
@@ -102,17 +107,19 @@ const stalenessNotesOf = async (
   return notes;
 };
 
-const recentDecisionsOf = async (
+const pendingDecisionLinesOf = async (
   deps: CliDeps,
   root: string,
+  memoryDir: string,
 ): Promise<string[]> => {
-  const dir = join(root, DECISIONS_DIR);
-  if (!(await deps.fs.exists(dir))) return [];
-  const entries = (await deps.fs.list(dir))
-    .filter((name) => name.endsWith('.md'))
-    .sort()
-    .slice(-RECENT_DECISIONS);
-  return entries.map((name) => `${DECISIONS_DIR}/${name}`);
+  const sync = await decisionSyncOf(deps.fs, root, memoryDir);
+  return pendingDecisionsOf(sync).map((name) => {
+    const next = sync.replacedBy.get(name);
+    const path = `\`${DECISIONS_DIR}/${name}.md\``;
+    return next === undefined
+      ? `- ${path}`
+      : `- ${path} (replaced by \`${DECISIONS_DIR}/${next}.md\`)`;
+  });
 };
 
 const sessionPathOf = (memoryDir: string, orderId: string): string =>
@@ -123,14 +130,14 @@ const buildDreamBody = async (
   root: string,
   memoryDir: string,
   runs: readonly Run[],
+  decisions: readonly string[],
 ): Promise<string> => {
   const headSha = await headShortShaOf(deps, root);
-  const decisions = await recentDecisionsOf(deps, root);
   const stale = await stalenessNotesOf(deps, root, memoryDir);
   const sections = [
     '## Objective',
     `Consolidate durable repo knowledge from ${runs.length} run(s) into \`${memoryDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
-    '## Runs',
+    ...(runs.length > 0 ? ['## Runs'] : []),
     ...runs.map(({ orderId, summary, markdown }) =>
       [
         `### ${summary.slug} (${summary.prNumber === undefined ? 'escalated, not merged' : `PR #${summary.prNumber}`})`,
@@ -140,8 +147,9 @@ const buildDreamBody = async (
     ),
     ...(decisions.length > 0
       ? [
-          '## Recent Decision Records',
-          decisions.map((path) => `- \`${path}\``).join('\n'),
+          '## Decisions To Record',
+          `Give each one a record in \`${memoryDir}/${DECISION_LEDGER_FILE}\`.`,
+          decisions.join('\n'),
         ]
       : []),
     ...(stale.length > 0
@@ -161,7 +169,7 @@ const emitReport = (
     return;
   }
   const lines = [
-    `ready: ${report.ready.length}/${report.threshold}, open: ${report.open.length}, awaiting memory PR: ${report.consolidating.length}, cleaned closed: ${report.cleanedClosed.length}, expired: ${report.expired.length}`,
+    `ready: ${report.ready.length}/${report.threshold}, open: ${report.open.length}, awaiting memory PR: ${report.consolidating.length}, cleaned closed: ${report.cleanedClosed.length}, expired: ${report.expired.length}, decisions to record: ${report.pendingDecisions}`,
     ...(report.consolidated
       ? [`consolidated: ${report.consolidatedRuns.join(', ')}`]
       : []),
@@ -239,6 +247,7 @@ const markConsolidated = async (
   const prNumber = (await loadRuns(deps, root)).find(
     (run) => run.summary.slug === slug,
   )?.summary.prNumber;
+  if (runs.length === 0) return [];
   if (prNumber === undefined) {
     deps.err('dream opened no pull request: the runs stay for the next dream');
     return [];
@@ -296,6 +305,7 @@ export const runDream = async (
     }
   }
 
+  const decisions = await pendingDecisionLinesOf(deps, root, manifest.memory);
   const idsOf = (state: RunState): string[] =>
     byState[state].map((run) => run.orderId);
   const report: DreamReport = {
@@ -306,12 +316,16 @@ export const runDream = async (
     cleanedClosed: idsOf('closed'),
     expired: idsOf('expired'),
     skippedNoPr: idsOf('noPr'),
+    pendingDecisions: decisions.length,
     consolidated: false,
     consolidatedRuns: [],
   };
 
   const runs = byState.ready;
-  const due = runs.length > 0 && (options.now || runs.length >= threshold);
+  // Decisions alone start a dream only on request, which also backfills old ones.
+  const due = options.now
+    ? runs.length > 0 || decisions.length > 0
+    : runs.length >= threshold;
   if (!due || options.dryRun) {
     emitReport(deps, report, options.json);
     return 0;
@@ -319,8 +333,8 @@ export const runDream = async (
 
   const order: ParsedOrder = {
     slug: dreamSlugOf(new Date()),
-    title: `docs(memory): consolidate knowledge from ${runs.length} run${runs.length === 1 ? '' : 's'}`,
-    body: await buildDreamBody(deps, root, manifest.memory, runs),
+    title: `docs(memory): consolidate ${runs.length} run(s) and ${decisions.length} decision(s)`,
+    body: await buildDreamBody(deps, root, manifest.memory, runs, decisions),
     line: DREAM_LINE,
     priority: 'low',
     parentSlug: null,
