@@ -7,12 +7,7 @@ import {
   runSummaryPathOf,
 } from '@repo/line/cells';
 import { orderBranchOf } from '@repo/line/branch';
-import {
-  DECISIONS_DIR,
-  DECISION_LEDGER_FILE,
-  SESSIONS_DIR,
-} from '@repo/line/runtime-paths';
-import { decisionSyncOf, pendingDecisionsOf } from '@repo/cell/domain/memory';
+import { SESSIONS_DIR } from '@repo/line/runtime-paths';
 import {
   DREAM_LINE,
   parseRunSummary,
@@ -58,7 +53,6 @@ type DreamReport = {
   cleanedClosed: string[];
   expired: string[];
   skippedNoPr: string[];
-  pendingDecisions: number;
   consolidated: boolean;
   consolidatedRuns: string[];
 };
@@ -107,21 +101,6 @@ const stalenessNotesOf = async (
   return notes;
 };
 
-const pendingDecisionLinesOf = async (
-  deps: CliDeps,
-  root: string,
-  memoryDir: string,
-): Promise<string[]> => {
-  const sync = await decisionSyncOf(deps.fs, root, memoryDir);
-  return pendingDecisionsOf(sync).map((name) => {
-    const next = sync.replacedBy.get(name);
-    const path = `\`${DECISIONS_DIR}/${name}.md\``;
-    return next === undefined
-      ? `- ${path}`
-      : `- ${path} (replaced by \`${DECISIONS_DIR}/${next}.md\`)`;
-  });
-};
-
 const sessionPathOf = (memoryDir: string, orderId: string): string =>
   `${memoryDir}/${SESSIONS_DIR}/${orderId}.md`;
 
@@ -130,14 +109,13 @@ const buildDreamBody = async (
   root: string,
   memoryDir: string,
   runs: readonly Run[],
-  decisions: readonly string[],
 ): Promise<string> => {
   const headSha = await headShortShaOf(deps, root);
   const stale = await stalenessNotesOf(deps, root, memoryDir);
   const sections = [
     '## Objective',
     `Consolidate durable repo knowledge from ${runs.length} run(s) into \`${memoryDir}/\`. Current \`HEAD\` is \`${headSha}\`.`,
-    ...(runs.length > 0 ? ['## Runs'] : []),
+    '## Runs',
     ...runs.map(({ orderId, summary, markdown }) =>
       [
         `### ${summary.slug} (${summary.prNumber === undefined ? 'escalated, not merged' : `PR #${summary.prNumber}`})`,
@@ -145,13 +123,6 @@ const buildDreamBody = async (
         markdown.trim(),
       ].join('\n\n'),
     ),
-    ...(decisions.length > 0
-      ? [
-          '## Decisions To Record',
-          `Give each one a record in \`${memoryDir}/${DECISION_LEDGER_FILE}\`.`,
-          decisions.join('\n'),
-        ]
-      : []),
     ...(stale.length > 0
       ? ['## Potentially Stale Memory Pages', ...stale]
       : []),
@@ -169,7 +140,7 @@ const emitReport = (
     return;
   }
   const lines = [
-    `ready: ${report.ready.length}/${report.threshold}, open: ${report.open.length}, awaiting memory PR: ${report.consolidating.length}, cleaned closed: ${report.cleanedClosed.length}, expired: ${report.expired.length}, decisions to record: ${report.pendingDecisions}`,
+    `ready: ${report.ready.length}/${report.threshold}, open: ${report.open.length}, awaiting memory PR: ${report.consolidating.length}, cleaned closed: ${report.cleanedClosed.length}, expired: ${report.expired.length}`,
     ...(report.consolidated
       ? [`consolidated: ${report.consolidatedRuns.join(', ')}`]
       : []),
@@ -247,7 +218,6 @@ const markConsolidated = async (
   const prNumber = (await loadRuns(deps, root)).find(
     (run) => run.summary.slug === slug,
   )?.summary.prNumber;
-  if (runs.length === 0) return [];
   if (prNumber === undefined) {
     deps.err('dream opened no pull request: the runs stay for the next dream');
     return [];
@@ -305,7 +275,6 @@ export const runDream = async (
     }
   }
 
-  const decisions = await pendingDecisionLinesOf(deps, root, manifest.memory);
   const idsOf = (state: RunState): string[] =>
     byState[state].map((run) => run.orderId);
   const report: DreamReport = {
@@ -316,16 +285,12 @@ export const runDream = async (
     cleanedClosed: idsOf('closed'),
     expired: idsOf('expired'),
     skippedNoPr: idsOf('noPr'),
-    pendingDecisions: decisions.length,
     consolidated: false,
     consolidatedRuns: [],
   };
 
   const runs = byState.ready;
-  // Decisions alone start a dream only on request, which also backfills old ones.
-  const due = options.now
-    ? runs.length > 0 || decisions.length > 0
-    : runs.length >= threshold;
+  const due = runs.length > 0 && (options.now || runs.length >= threshold);
   if (!due || options.dryRun) {
     emitReport(deps, report, options.json);
     return 0;
@@ -333,8 +298,8 @@ export const runDream = async (
 
   const order: ParsedOrder = {
     slug: dreamSlugOf(new Date()),
-    title: `docs(memory): consolidate ${runs.length} run(s) and ${decisions.length} decision(s)`,
-    body: await buildDreamBody(deps, root, manifest.memory, runs, decisions),
+    title: `docs(memory): consolidate knowledge from ${runs.length} run${runs.length === 1 ? '' : 's'}`,
+    body: await buildDreamBody(deps, root, manifest.memory, runs),
     line: DREAM_LINE,
     priority: 'low',
     parentSlug: null,

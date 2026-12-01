@@ -8,7 +8,6 @@ export const MEMORY_DIR = '.genba/memory';
 export const KNOWLEDGE_DIR = 'knowledge';
 export const NOTES_DIR = 'notes';
 export const SESSIONS_DIR = 'sessions';
-export const DECISION_LEDGER_FILE = 'decisions.md';
 export const DECISIONS_DIR = 'decisions';
 export const ORDERS_DIR = 'orders';
 export const DEFAULT_GUIDANCE_DIRS = {
