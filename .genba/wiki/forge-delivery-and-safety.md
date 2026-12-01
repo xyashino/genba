@@ -18,7 +18,9 @@ sources:
   - decisions/20261130-101820-genba-add-checks-command.md
   - PR #45
   - PR #53
-verifiedAt: 631772f
+  - decisions/20261130-223328-repo-remove-order-on-merge.md
+  - PR #61
+verifiedAt: 9c72e98
 ---
 # Forge Delivery and Safety
 
@@ -31,6 +33,11 @@ See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md)
 - A refused Andon issue update (`gh` or `glab`) still returns the found issue, with an `andon issue not updated` warning, so the incident keeps its link.
 - CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` and head pipeline jobs on `glab`, ignoring retried and skipped `glab` jobs. On `gh`, a `SKIPPED` conclusion counts as passing.
 - `genba test pr` exercises real forge create/update flows; never run in CI because it requires a write token and leaves test PR/issue to close (`decisions/20261129-130000-repo-add-main-guards.md`).
+
+## Order File Removal
+
+- After the secret scan and before the push, `deliver` deletes a tracked `orders/<slug>.md` in its own `chore(orders)` commit, so delivered orders are not imported again after merge (`packages/cell/src/runtime/station-deliver.ts`).
+- `GitPort.removeTracked` leaves untracked order files alone and commits with `--no-verify` (`packages/cell/src/adapters/git/git.ts`).
 
 ## PR Template
 
