@@ -24,6 +24,8 @@ Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import
 
 In this repo, `genba doctor` warns when the binary lags behind the checked out sources.
 
+`genba update [--repo <path>] [--force] [--no-restart]`: pull, install, build, replace running binary. Checkout: `--repo`, else `GENBA_REPO`, else build checkout. Clean checkout on `main` required; `--force` allows other branches and rebuild when up to date. Idle daemon restarts with same cell count; busy one keeps running with warning unless `--force`.
+
 > Agents run with your user rights and without permission prompts. Use genba only on repos and orders you trust.
 
 ## Docs
