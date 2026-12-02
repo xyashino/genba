@@ -1,6 +1,11 @@
 import { relative } from 'node:path';
-import { toPosixPath } from '@repo/line/runtime-paths';
-import type { WikiPageSummary } from '@repo/line/wiki';
+import {
+  DECISIONS_DIR,
+  NOTES_DIR,
+  SESSIONS_DIR,
+  toPosixPath,
+} from '@repo/line/runtime-paths';
+import type { MemoryPage } from '@repo/line/memory';
 import type { SkillSummary } from '../domain/guidance.ts';
 import type { RoleDefinition } from '../domain/role.ts';
 import type { Workspace } from './context.ts';
@@ -11,10 +16,15 @@ const WIN_PLAIN_ARG = /^[A-Za-z0-9_./:\\=-]+$/;
 
 export type StationInput = { name: string; content: string };
 
+export type MemoryGuidance = {
+  dir: string;
+  pages: readonly MemoryPage[];
+};
+
 export type Guidance = {
   rules: readonly string[];
   skills: readonly SkillSummary[];
-  wiki?: readonly WikiPageSummary[];
+  memory?: MemoryGuidance;
   /** instruction files the repo has, used when the role lists no rules */
   fallback: readonly string[];
 };
@@ -65,12 +75,7 @@ const skillsSection = (skills: readonly SkillSummary[]): string[] =>
         `Read a skill file when it applies to your task:\n\n${skills.map(skillLineOf).join('\n')}`,
       ];
 
-const wikiLineOf = ({
-  path,
-  title,
-  summary,
-  paths,
-}: WikiPageSummary): string => {
+const memoryLineOf = ({ path, title, summary, paths }: MemoryPage): string => {
   const scope = paths.length > 0 ? ` [${paths.join(', ')}]` : '';
   if (title && summary) return `- \`${path}\` - ${title}: ${summary}${scope}`;
   if (title) return `- \`${path}\` - ${title}${scope}`;
@@ -78,12 +83,12 @@ const wikiLineOf = ({
   return `- \`${path}\`${scope}`;
 };
 
-const wikiSection = (wiki: readonly WikiPageSummary[]): string[] =>
-  wiki.length === 0
+const memorySection = (memory: MemoryGuidance | undefined): string[] =>
+  memory === undefined || memory.pages.length === 0
     ? []
     : [
-        '## Wiki',
-        `Repo knowledge wiki. Read relevant pages on demand and follow their context and evidence links:\n\n${wiki.map(wikiLineOf).join('\n')}`,
+        '## Memory',
+        `Repo memory in \`${memory.dir}/\`. Read relevant knowledge pages on demand and follow their links. Search \`${memory.dir}/${NOTES_DIR}/\` for single facts and \`${memory.dir}/${DECISIONS_DIR}/\` for why a choice was made. Open \`${memory.dir}/${SESSIONS_DIR}/\` and cited sources to verify a claim.\n\n${memory.pages.map(memoryLineOf).join('\n')}`,
       ];
 
 export const operatorCommandOf = (
@@ -112,11 +117,11 @@ export const promptFooter = (
       : '';
     return `- \`${dir}/${spec.file}\`${headings}${format}`;
   });
-  const { rules, skills, wiki = [], fallback } = footer.guidance;
+  const { rules, skills, memory, fallback } = footer.guidance;
   return [
     ...readSection('Rules', rules.length > 0 ? rules : fallback),
     ...skillsSection(skills),
-    ...wikiSection(wiki),
+    ...memorySection(memory),
     ...(footer.inputs.length === 0
       ? []
       : [

@@ -4,8 +4,8 @@ import type { ForgePort } from '@repo/cell/probes';
 import { orderBranchOf } from '@repo/line/branch';
 import { RUNS_DIR, orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
 import { WORKTREES_DIR, toPosixPath } from '@repo/line/runtime-paths';
-import { parseRunSummary } from '@repo/line/wiki';
-import type { RunSummary } from '@repo/line/wiki';
+import { parseRunSummary } from '@repo/line/memory';
+import type { RunSummary } from '@repo/line/memory';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 

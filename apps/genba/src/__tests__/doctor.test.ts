@@ -51,7 +51,7 @@ const writeFile = (dir: string, path: string, text: string): void => {
   writeFileSync(join(dir, path), text);
 };
 
-const wikiRepo = (everyMerged = 2): string => {
+const memoryRepo = (everyMerged = 2): string => {
   const dir = mkdtempSync(join(work, 'repo-'));
   runGit(dir, 'init', '-b', 'main');
   runGit(dir, 'config', 'user.name', 'genba test');
@@ -142,72 +142,74 @@ describe('doctor in the genba repo', () => {
   });
 });
 
-describe('doctor wiki and dream checks', () => {
-  it('reports no wiki pages when the repo has no wiki yet', async () => {
-    const dir = wikiRepo();
+describe('doctor memory and dream checks', () => {
+  it('reports no memory pages when the repo has no memory yet', async () => {
+    const dir = memoryRepo();
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toEqual({
-      name: 'wiki',
+    expect(checkOf(checks, 'memory')).toEqual({
+      name: 'memory',
       level: 'ok',
-      detail: 'no wiki pages',
+      detail: 'no memory pages',
     });
   });
 
-  it('passes a wiki whose relative links all resolve', async () => {
-    const dir = wikiRepo();
+  it('passes memory whose relative links all resolve', async () => {
+    const dir = memoryRepo();
     writeFile(
       dir,
-      '.genba/wiki/index.md',
-      '---\ntitle: Index\n---\n[Feature](./feature.md)\n',
+      '.genba/memory/knowledge/index.md',
+      '---\ntitle: Index\nsummary: Map\nsources: [.genba/config.json]\n---\n[Feature](./feature.md)\n',
     );
     writeFile(
       dir,
-      '.genba/wiki/feature.md',
-      '---\ntitle: Feature\n---\n# Feature\n',
+      '.genba/memory/knowledge/feature.md',
+      '---\ntitle: Feature\nsummary: Map\nsources: [.genba/config.json]\n---\n# Feature\n',
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toMatchObject({
+    expect(checkOf(checks, 'memory')).toMatchObject({
       level: 'ok',
       detail: '2 pages',
     });
   });
 
-  it('passes a relative link to a non-markdown file in the wiki', async () => {
-    const dir = wikiRepo();
-    writeFile(dir, '.genba/wiki/diagram.svg', '<svg></svg>\n');
+  it('passes a relative link to a non-markdown file in memory', async () => {
+    const dir = memoryRepo();
+    writeFile(dir, '.genba/memory/knowledge/diagram.svg', '<svg></svg>\n');
     writeFile(
       dir,
-      '.genba/wiki/index.md',
-      '---\ntitle: Index\n---\n[Diagram](./diagram.svg)\n',
+      '.genba/memory/knowledge/index.md',
+      '---\ntitle: Index\nsummary: Map\nsources: [.genba/config.json]\n---\n[Diagram](./diagram.svg)\n',
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toMatchObject({ level: 'ok' });
+    expect(checkOf(checks, 'memory')).toMatchObject({ level: 'ok' });
   });
 
-  it('fails the wiki check on a broken relative link', async () => {
-    const dir = wikiRepo();
+  it('fails the memory check on a broken relative link', async () => {
+    const dir = memoryRepo();
     writeFile(
       dir,
-      '.genba/wiki/index.md',
-      '---\ntitle: Index\n---\n[Gone](./missing.md)\n',
+      '.genba/memory/knowledge/index.md',
+      '---\ntitle: Index\nsummary: Map\nsources: [.genba/config.json]\n---\n[Gone](./missing.md)\n',
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toMatchObject({
+    expect(checkOf(checks, 'memory')).toMatchObject({
       level: 'fail',
-      detail: expect.stringContaining('.genba/wiki/index.md -> ./missing.md'),
+      detail: expect.stringContaining(
+        'broken memory link "./missing.md" in .genba/memory/knowledge/index.md',
+      ),
     });
   });
 
   it('warns with the page path when its covered paths changed since verifiedAt', async () => {
-    const dir = wikiRepo();
+    const dir = memoryRepo();
     writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
     runGit(dir, 'add', '--all');
     runGit(dir, 'commit', '-m', 'feat: first');
@@ -217,60 +219,60 @@ describe('doctor wiki and dream checks', () => {
     runGit(dir, 'commit', '-m', 'feat: second');
     writeFile(
       dir,
-      '.genba/wiki/feature.md',
-      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
+      '.genba/memory/knowledge/feature.md',
+      `---\ntitle: Feature\nsummary: Map\nsources: [.genba/config.json]\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toMatchObject({
+    expect(checkOf(checks, 'memory')).toMatchObject({
       level: 'warn',
-      detail: expect.stringContaining('.genba/wiki/feature.md'),
+      detail: expect.stringContaining('.genba/memory/knowledge/feature.md'),
     });
   });
 
   it('warns when paths changed since an all-digit short verifiedAt', async () => {
-    const dir = wikiRepo();
+    const dir = memoryRepo();
     const verifiedAt = commitWithAllDigitShortSha(dir, 'src/feature.ts');
     writeFile(dir, 'src/feature.ts', 'export const v = "changed";\n');
     runGit(dir, 'add', '--all');
     runGit(dir, 'commit', '-m', 'feat: second');
     writeFile(
       dir,
-      '.genba/wiki/feature.md',
-      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
+      '.genba/memory/knowledge/feature.md',
+      `---\ntitle: Feature\nsummary: Map\nsources: [.genba/config.json]\npaths:\n  - src/feature.ts\nverifiedAt: ${verifiedAt}\n---\n# Feature\n`,
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toMatchObject({
+    expect(checkOf(checks, 'memory')).toMatchObject({
       level: 'warn',
-      detail: expect.stringContaining('.genba/wiki/feature.md'),
+      detail: expect.stringContaining('.genba/memory/knowledge/feature.md'),
     });
   });
 
   it('does not flag a page whose verifiedAt is not a commit in this repo', async () => {
-    const dir = wikiRepo();
+    const dir = memoryRepo();
     writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
     runGit(dir, 'add', '--all');
     runGit(dir, 'commit', '-m', 'feat: first');
     writeFile(
       dir,
-      '.genba/wiki/feature.md',
-      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: ${'0'.repeat(40)}\n---\n# Feature\n`,
+      '.genba/memory/knowledge/feature.md',
+      `---\ntitle: Feature\nsummary: Map\nsources: [.genba/config.json]\npaths:\n  - src/feature.ts\nverifiedAt: ${'0'.repeat(40)}\n---\n# Feature\n`,
     );
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'wiki')).toEqual({
-      name: 'wiki',
+    expect(checkOf(checks, 'memory')).toEqual({
+      name: 'memory',
       level: 'ok',
       detail: '1 pages',
     });
   });
 
   it('never hands a verifiedAt option to git', async () => {
-    const dir = wikiRepo();
+    const dir = memoryRepo();
     writeFile(dir, 'src/feature.ts', 'export const v = 1;\n');
     runGit(dir, 'add', '--all');
     runGit(dir, 'commit', '-m', 'feat: first');
@@ -280,19 +282,23 @@ describe('doctor wiki and dream checks', () => {
     const target = join(dir, 'pwned.txt');
     writeFile(
       dir,
-      '.genba/wiki/feature.md',
-      `---\ntitle: Feature\npaths:\n  - src/feature.ts\nverifiedAt: --output=${target}\n---\n# Feature\n`,
+      '.genba/memory/knowledge/feature.md',
+      `---\ntitle: Feature\nsummary: Map\nsources: [.genba/config.json]\npaths:\n  - src/feature.ts\nverifiedAt: --output=${target}\n---\n# Feature\n`,
     );
 
     const checks = await doctorChecksOf(dir);
 
     expect(existsSync(`${target}..HEAD`)).toBe(false);
-    expect(checkOf(checks, 'wiki')).toMatchObject({ level: 'ok' });
+    expect(checkOf(checks, 'memory')).toMatchObject({ level: 'ok' });
   });
 
-  it('prints wiki and dream rows in plain text', async () => {
-    const dir = wikiRepo(2);
-    writeFile(dir, '.genba/wiki/index.md', '---\ntitle: Index\n---\n# Index\n');
+  it('prints memory and dream rows in plain text', async () => {
+    const dir = memoryRepo(2);
+    writeFile(
+      dir,
+      '.genba/memory/knowledge/index.md',
+      '---\ntitle: Index\nsummary: Map\nsources: [.genba/config.json]\n---\n# Index\n',
+    );
     writeRunSummary(dir, 'ord-1');
     const outputs: string[] = [];
 
@@ -300,14 +306,14 @@ describe('doctor wiki and dream checks', () => {
 
     expect(outputs[0]?.split('\n')).toEqual(
       expect.arrayContaining([
-        expect.stringMatching(/^ok {3}wiki: /),
+        expect.stringMatching(/^ok {3}memory: /),
         expect.stringMatching(/^ok {3}dream runs: /),
       ]),
     );
   });
 
   it('stays quiet while pending run summaries are below the dream threshold', async () => {
-    const dir = wikiRepo(2);
+    const dir = memoryRepo(2);
     writeRunSummary(dir, 'ord-1');
 
     const checks = await doctorChecksOf(dir);
@@ -320,7 +326,7 @@ describe('doctor wiki and dream checks', () => {
   });
 
   it('suggests genba dream once pending run summaries reach the threshold', async () => {
-    const dir = wikiRepo(2);
+    const dir = memoryRepo(2);
     writeRunSummary(dir, 'ord-1');
     writeRunSummary(dir, 'ord-2');
 

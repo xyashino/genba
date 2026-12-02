@@ -6,15 +6,18 @@ const FENCE_BLOCK = /```[\s\S]*?```/g;
 const INLINE_CODE = /`[^`\n]+`/g;
 const MD_LINK = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+export const DREAM_LINE = 'dream';
 const SUMMARY_OUTCOMES = new Set<RunSummaryOutcome>(['delivered', 'escalated']);
 
-export type WikiPageSummary = {
+export type MemoryPage = {
   path: string;
   title?: string;
   summary?: string;
   paths: readonly string[];
   sources: readonly string[];
   verifiedAt?: string;
+  why?: string;
+  supersedes?: string;
 };
 
 export type RunStationRecord = {
@@ -77,19 +80,13 @@ const pathTokensOf = (pattern: string): string =>
     .replace(/\/?\*.*$/, '')
     .replace(/\/+$/, '');
 
-const matchesOrderText = (
-  page: WikiPageSummary,
-  normalizedOrder: string,
-): boolean =>
+const matchesOrderText = (page: MemoryPage, normalizedOrder: string): boolean =>
   page.paths.some((pattern) => {
     const prefix = pathTokensOf(pattern).toLowerCase();
     return prefix.length > 0 && normalizedOrder.includes(prefix);
   });
 
-export const parseWikiPage = (
-  path: string,
-  markdown: string,
-): WikiPageSummary => {
+export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
   const normalized = normalizePath(path);
   // Failsafe keeps every scalar as text: core YAML reads an all-digit short SHA as a number and drops leading zeros.
   const parsed = parseFrontmatter(markdown, 'failsafe');
@@ -99,6 +96,8 @@ export const parseWikiPage = (
   const title = stringOf(parsed.data['title']);
   const summary = stringOf(parsed.data['summary']);
   const verifiedAt = stringOf(parsed.data['verifiedAt']);
+  const why = stringOf(parsed.data['why']);
+  const supersedes = stringOf(parsed.data['supersedes']);
   return {
     path: normalized,
     ...(title ? { title } : {}),
@@ -106,16 +105,18 @@ export const parseWikiPage = (
     paths: stringListOf(parsed.data['paths']),
     sources: stringListOf(parsed.data['sources']),
     ...(verifiedAt ? { verifiedAt } : {}),
+    ...(why ? { why } : {}),
+    ...(supersedes ? { supersedes } : {}),
   };
 };
 
-export const rankWikiPages = (
-  pages: readonly WikiPageSummary[],
+export const rankMemoryPages = (
+  pages: readonly MemoryPage[],
   orderText: string,
-): WikiPageSummary[] => {
+): MemoryPage[] => {
   const normalizedOrder = orderText.toLowerCase();
-  const relevant: WikiPageSummary[] = [];
-  const rest: WikiPageSummary[] = [];
+  const relevant: MemoryPage[] = [];
+  const rest: MemoryPage[] = [];
   for (const page of pages) {
     if (matchesOrderText(page, normalizedOrder)) {
       relevant.push(page);
@@ -123,19 +124,19 @@ export const rankWikiPages = (
       rest.push(page);
     }
   }
-  const byPath = (a: WikiPageSummary, b: WikiPageSummary): number =>
+  const byPath = (a: MemoryPage, b: MemoryPage): number =>
     a.path.localeCompare(b.path);
   return [...relevant.sort(byPath), ...rest.sort(byPath)];
 };
 
-export const brokenWikiLinks = (
+export const brokenMemoryLinks = (
   pagePath: string,
   markdown: string,
-  wikiDir: string,
-  knownWikiPaths: ReadonlySet<string>,
+  memoryDir: string,
+  knownPaths: ReadonlySet<string>,
 ): string[] => {
   const baseDir = posix.dirname(normalizePath(pagePath));
-  const rootPrefix = `${normalizePath(wikiDir).replace(/\/+$/, '')}/`;
+  const rootPrefix = `${normalizePath(memoryDir).replace(/\/+$/, '')}/`;
   const broken = new Set<string>();
   const cleaned = stripCode(markdown);
   for (const match of cleaned.matchAll(MD_LINK)) {
@@ -146,12 +147,15 @@ export const brokenWikiLinks = (
     if (targetPath === '') continue;
     const resolved = posix.normalize(posix.join(baseDir, targetPath));
     if (!resolved.startsWith(rootPrefix)) continue;
-    if (!knownWikiPaths.has(resolved)) broken.add(rawTarget);
+    if (!knownPaths.has(resolved)) broken.add(rawTarget);
   }
   return [...broken].sort();
 };
 
-export const formatRunSummary = (summary: RunSummary): string => {
+export const formatRunSummary = (
+  summary: RunSummary,
+  context: readonly { heading: string; text: string }[] = [],
+): string => {
   const header: Record<string, unknown> = {
     orderId: summary.orderId,
     slug: summary.slug,
@@ -172,6 +176,12 @@ export const formatRunSummary = (summary: RunSummary): string => {
   const sections = [
     `---\n${stringify(header).trimEnd()}\n---`,
     `# ${summary.slug}: ${summary.title}`,
+    // Quoted, so headings and lists inside cannot be read back as stations or notes.
+    ...context
+      .filter(({ text }) => text !== '')
+      .map(
+        ({ heading, text }) => `## ${heading}\n\n${text.replace(/^/gm, '> ')}`,
+      ),
     ...(stationLines.length > 0
       ? [`## Stations\n\n${stationLines.join('\n')}`]
       : []),

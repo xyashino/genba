@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createNodeFs } from '@repo/host/fs/node-fs';
-import { wikiIndexOf } from '../domain/guidance.ts';
+import { knowledgeIndexOf } from '../domain/guidance.ts';
 import { parseRole, validateRoleGuards } from '../domain/role.ts';
 import { promptFooter } from '../runtime/prompt.ts';
 
@@ -24,7 +24,7 @@ const readBuiltinRole = (name: string): string =>
 const tempDirs: string[] = [];
 
 const makeRepo = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'genba-wiki-'));
+  const dir = mkdtempSync(join(tmpdir(), 'genba-memory-'));
   tempDirs.push(dir);
   return dir;
 };
@@ -35,12 +35,14 @@ afterEach(() => {
   }
 });
 
-describe('wiki guidance and kaizen role guards', () => {
-  it('indexes markdown wiki pages and renders a compact Wiki section in promptFooter', async () => {
+describe('memory guidance and kaizen role guards', () => {
+  it('indexes markdown wiki pages and renders a compact Memory section in promptFooter', async () => {
     const repo = makeRepo();
-    mkdirSync(join(repo, '.genba/wiki'), { recursive: true });
+    mkdirSync(join(repo, '.genba/memory/knowledge'), { recursive: true });
+    mkdirSync(join(repo, '.genba/memory/sessions'), { recursive: true });
+    writeFileSync(join(repo, '.genba/memory/sessions/ord-1.md'), '# Run');
     writeFileSync(
-      join(repo, '.genba/wiki/factory.md'),
+      join(repo, '.genba/memory/knowledge/factory.md'),
       [
         '---',
         'title: Factory scheduling',
@@ -51,10 +53,15 @@ describe('wiki guidance and kaizen role guards', () => {
       ].join('\n'),
     );
 
-    const pages = await wikiIndexOf(createNodeFs(), repo, '.genba/wiki');
+    const pages = await knowledgeIndexOf(createNodeFs(), repo, '.genba/memory');
     const footer = promptFooter(
       {
-        guidance: { rules: [], skills: [], wiki: pages, fallback: [] },
+        guidance: {
+          rules: [],
+          skills: [],
+          memory: { dir: '.genba/memory', pages },
+          fallback: [],
+        },
         role: parseRole(readBuiltinRole('builder')),
         workspace: {
           path: repo,
@@ -69,30 +76,38 @@ describe('wiki guidance and kaizen role guards', () => {
       ['done'],
     );
 
-    expect(footer).toContain('## Wiki');
+    expect(footer).toContain('## Memory');
     expect(footer).toContain(
-      '- `.genba/wiki/factory.md` - Factory scheduling: Claim locks and retry limits [packages/factory/**]',
+      '- `.genba/memory/knowledge/factory.md` - Factory scheduling: Claim locks and retry limits [packages/factory/**]',
     );
+    expect(footer).toContain('Search `.genba/memory/notes/`');
+    expect(footer).not.toContain('sessions/ord-1.md');
   });
 
-  it('rejects edits outside .genba/wiki/** for the built-in kaizen role', () => {
+  it('rejects edits outside .genba/memory/** for the built-in kaizen role', () => {
     const kaizen = parseRole(readBuiltinRole('kaizen'));
 
     const violations = validateRoleGuards(
       kaizen,
       {
-        changedPaths: ['.genba/wiki/index.md', 'packages/factory/src/app.ts'],
-        orderPaths: ['.genba/wiki/index.md', 'packages/factory/src/app.ts'],
+        changedPaths: [
+          '.genba/memory/knowledge/index.md',
+          'packages/factory/src/app.ts',
+        ],
+        orderPaths: [
+          '.genba/memory/knowledge/index.md',
+          'packages/factory/src/app.ts',
+        ],
         outputs: {
           'report.md': '- updated index',
-          'commit.txt': 'docs(wiki): consolidate knowledge\n\n- update index',
+          'commit.txt': 'docs(memory): consolidate knowledge\n\n- update index',
         },
       },
       'write',
     );
 
     expect(violations).toEqual([
-      'path "packages/factory/src/app.ts" is outside allowed paths (.genba/wiki/**)',
+      'path "packages/factory/src/app.ts" is outside allowed paths (.genba/memory/**)',
     ]);
   });
 });

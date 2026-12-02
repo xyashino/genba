@@ -103,6 +103,16 @@ if (station === 'build' && text.includes('HANG_ONCE') && !hungBefore) {
 ) {
   output('audit.md', '## Verdict\nfail\n\n## Findings\nreword the commit\n');
   record({ event: 'verdict', ...report('verdict fail') });
+} else if (station === 'consolidate') {
+  for (const [, session] of text.matchAll(
+    /Write the session summary to `([^`]+)`/g,
+  )) {
+    mkdirSync(dirname(session!), { recursive: true });
+    writeFileSync(session!, '---\ntitle: Run\nsummary: One run\n---\n');
+  }
+  output('report.md', '- session summaries\n');
+  output('commit.txt', 'docs(memory): consolidate knowledge from runs\n');
+  record({ event: 'done', ...report('done') });
 } else if (station === 'audit') {
   output('audit.md', '## Verdict\npass\n\n## Findings\nnone\n');
   record({ event: 'verdict', ...report('verdict pass') });

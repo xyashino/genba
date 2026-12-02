@@ -7,7 +7,7 @@ type Options = { scopes: RegExp[] };
 type Fields = Record<string, string | string[]>;
 type Bounds = { min: number; max: number };
 
-const DIR = 'decisions/';
+const DIR = '.genba/memory/decisions/';
 const STEM =
   /(\d{8}-\d{6})-(?:([A-Z][A-Z0-9]*-\d+)-)?([a-z0-9]+(?:-[a-z0-9]+)*)/;
 const FILE = new RegExp(`^${DIR}${STEM.source}\\.md$`);
@@ -28,6 +28,7 @@ const OPTIONAL = [
   'ticket',
   'date',
   'supersedes',
+  'sources',
   'tags',
   'models',
   'inputTokens',
@@ -35,7 +36,7 @@ const OPTIONAL = [
   'cost',
   'workTimeInMinutes',
 ];
-const LISTS = ['tags', 'models'];
+const LISTS = ['tags', 'models', 'sources'];
 const NUMBERS: Record<string, RegExp> = {
   inputTokens: UINT,
   outTokens: UINT,

@@ -4,7 +4,10 @@ export const MANIFEST_PATH = '.genba/config.json';
 export const LINES_DIR = '.genba/lines';
 export const ROLES_DIR = '.genba/roles';
 export const PR_TEMPLATE_PATH = '.genba/templates/pr.md';
-export const WIKI_DIR = '.genba/wiki';
+export const MEMORY_DIR = '.genba/memory';
+export const KNOWLEDGE_DIR = 'knowledge';
+export const NOTES_DIR = 'notes';
+export const SESSIONS_DIR = 'sessions';
 export const DECISIONS_DIR = 'decisions';
 export const ORDERS_DIR = 'orders';
 export const DEFAULT_GUIDANCE_DIRS = {
@@ -27,6 +30,9 @@ export const isAssetName = (name: string): boolean =>
   /^[a-z0-9][a-z0-9_-]*$/i.test(name);
 
 export const linePathOf = (name: string): string => `${LINES_DIR}/${name}.yml`;
+
+export const decisionsDirOf = (memoryDir: string): string =>
+  `${memoryDir}/${DECISIONS_DIR}`;
 
 export const rolePathOf = (name: string): string => `${ROLES_DIR}/${name}.md`;
 

@@ -7,11 +7,17 @@ import {
   isSideStation,
 } from '@repo/line/stations';
 import { basename, join } from 'node:path';
-import { runDirOf, runSummaryPathOf, timelinePathOf } from '@repo/line/cells';
+import {
+  runDirOf,
+  runFailuresPathOf,
+  runSummaryPathOf,
+  timelinePathOf,
+} from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
 import { redactSecrets, redactStrings } from '@repo/line/secrets';
-import { formatRunSummary } from '@repo/line/wiki';
+import { formatRunSummary } from '@repo/line/memory';
+import type { RunSummary } from '@repo/line/memory';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
@@ -32,6 +38,14 @@ import {
 const IDLE_MS = 500;
 const MAX_UNREACHABLE = 10;
 const REPORT_TRIES = 5;
+const MAX_FAILURE_CHARS = 500;
+const MAX_CONTEXT_CHARS = 2000;
+const FAILURE_KINDS: ReadonlySet<string> = new Set([
+  'failed',
+  'blocked',
+  'env_error',
+  'resolved',
+]);
 
 export type LoopDeps = Omit<CellDeps, 'note'> & {
   cellId: string;
@@ -128,10 +142,37 @@ const archiveOrNote = (
     note('archive failed', String(error)),
   );
 
+// Retries leave no trace in the final summary, so each failure is kept as it happens.
+const recordFailure = async (
+  deps: LoopDeps,
+  { job, order }: JobAssignment,
+  outcome: StationRun['outcome'],
+): Promise<void> => {
+  if (!FAILURE_KINDS.has(outcome.kind)) return;
+  const reason = redactSecrets(reasonOf(outcome))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_FAILURE_CHARS);
+  await deps.fs.appendText(
+    join(deps.repoRoot, runFailuresPathOf(order.id)),
+    `${job.stationId} attempt ${job.attempt} ${outcome.kind}: ${reason}\n`,
+  );
+};
+
+const failuresOf = async (
+  deps: LoopDeps,
+  orderId: string,
+): Promise<string[]> => {
+  const path = join(deps.repoRoot, runFailuresPathOf(orderId));
+  return (await deps.fs.exists(path))
+    ? (await deps.fs.readText(path)).split('\n').filter(Boolean)
+    : [];
+};
+
 const writeRunSummary = async (
   deps: LoopDeps,
   assignment: JobAssignment,
-  outcome: StationRun['outcome'],
+  { outcome, handoff }: StationRun,
 ): Promise<void> => {
   const { job, order, steps, incident } = assignment;
   const isDelivered =
@@ -155,8 +196,18 @@ const writeRunSummary = async (
     ...(isDelivered && outcome.prUrl ? [`pr ${outcome.prUrl}`] : []),
     ...(isEscalated && incident?.summary ? [incident.summary] : []),
     ...(isEscalated && incident?.diagnosis ? [incident.diagnosis] : []),
+    ...(await failuresOf(deps, order.id)),
   ];
-  const markdown = formatRunSummary({
+  // Redacted before the cut, which could otherwise leave half a token unmatched.
+  const context = [
+    { heading: 'Order', text: order.body },
+    { heading: 'Report', text: handoff?.report ?? '' },
+    { heading: 'Commit', text: handoff?.commit ?? '' },
+  ].map(({ heading, text }) => ({
+    heading,
+    text: redactSecrets(text).trim().slice(0, MAX_CONTEXT_CHARS),
+  }));
+  const record: RunSummary = {
     orderId: order.id,
     slug: order.slug,
     title: order.title,
@@ -169,7 +220,8 @@ const writeRunSummary = async (
     recordedAt: new Date(deps.clock.now()).toISOString(),
     stations,
     notes,
-  });
+  };
+  const markdown = formatRunSummary(record, context);
   await deps.fs.writeText(
     join(deps.repoRoot, runSummaryPathOf(order.id)),
     redactSecrets(markdown),
@@ -253,7 +305,10 @@ const runJob = async (
   const seconds = Math.round(Math.max(deps.clock.now() - started, 0) / 1000);
   await note(run.outcome.kind, `${seconds}s ${reasonOf(run.outcome)}`.trim());
   await archiveOrNote(deps, assignment, note);
-  await writeRunSummary(deps, assignment, run.outcome).catch((error: unknown) =>
+  await recordFailure(deps, assignment, run.outcome).catch((error: unknown) =>
+    note('failure not recorded', String(error)),
+  );
+  await writeRunSummary(deps, assignment, run).catch((error: unknown) =>
     note('summary failed', String(error)),
   );
   await report(deps, job.id, {

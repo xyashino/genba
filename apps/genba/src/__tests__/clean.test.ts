@@ -17,7 +17,7 @@ import { createProcessAdapter } from '@repo/host/process/spawn';
 import { orderBranchOf } from '@repo/line/branch';
 import { orderRunsDirOf, runSummaryPathOf } from '@repo/line/cells';
 import { WORKTREES_DIR } from '@repo/line/runtime-paths';
-import { formatRunSummary } from '@repo/line/wiki';
+import { formatRunSummary } from '@repo/line/memory';
 import { runClean } from '../cli/commands/clean.ts';
 import type { CliDeps } from '../cli/context.ts';
 

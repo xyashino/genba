@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { agentSchema } from './line.ts';
 import {
   DEFAULT_GUIDANCE_DIRS,
-  WIKI_DIR,
+  MEMORY_DIR,
   isEscapingPath,
   toPosixPath,
 } from './runtime-paths.ts';
 
 const DEFAULT_DREAM_EVERY_MERGED = 5;
+const DEFAULT_DREAM_KEEP_RUNS_DAYS = 30;
 const nonEmptyTrimmed = z.string().trim().min(1);
 /** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
 export const DEFAULT_MECHANIC: AgentInput = {
@@ -41,8 +42,10 @@ export const repoManifestSchema = z.object({
   rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
   /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
   skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
-  /** folder holding the repo knowledge wiki pages */
-  wiki: repoDir(WIKI_DIR),
+  /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
+  memory: repoDir(MEMORY_DIR),
+  // Unknown keys are ignored, so an old custom folder would be dropped silently.
+  wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
   /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
   /** `prefault` parses the default, so the agent gets the same transforms as a written one */
@@ -55,8 +58,15 @@ export const repoManifestSchema = z.object({
         .min(1)
         .max(100)
         .default(DEFAULT_DREAM_EVERY_MERGED),
+      /** how long full logs of consolidated runs stay on this machine */
+      keepRunsDays: z
+        .number()
+        .int()
+        .min(0)
+        .max(3650)
+        .default(DEFAULT_DREAM_KEEP_RUNS_DAYS),
     })
-    .default({ everyMerged: DEFAULT_DREAM_EVERY_MERGED }),
+    .prefault({}),
   git: z
     .object({
       provider: forgeProviderSchema.default('github'),

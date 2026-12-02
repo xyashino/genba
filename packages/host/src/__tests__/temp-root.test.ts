@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const RUN = fileURLToPath(
   new URL('./support/temp-root-run.ts', import.meta.url),
@@ -34,7 +34,9 @@ describe('a terminated test run', () => {
 
       expect(await exited(run.child)).not.toBe(0);
       expect(existsSync(run.root)).toBe(false);
-      expect(() => process.kill(run.worker, 0)).toThrow();
+      await vi.waitFor(() =>
+        expect(() => process.kill(run.worker, 0)).toThrow(),
+      );
     },
   );
 });

@@ -1,6 +1,6 @@
 # Issues
 
-Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `decisions/`.
+Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `.genba/memory/decisions/`.
 
 ## Format
 
@@ -9,7 +9,7 @@ Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `
 - `priority`: `high` | `medium` | `low`
 - `evidence`: `confirmed` (read in code or reproduced) | `likely` (partial probe or inference) | `untested`
 - Sections: `Problem`, `Next`
-- Resolved: delete file and index row in same change; record choice in `decisions/`
+- Resolved: delete file and index row in same change; record choice in `.genba/memory/decisions/`
 
 ## Open
 

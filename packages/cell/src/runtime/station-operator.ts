@@ -6,12 +6,12 @@ import type { AgentDefinition, OperatorStation } from '@repo/line/line';
 import {
   resolveGuidance,
   skillIndexOf,
-  wikiIndexOf,
+  knowledgeIndexOf,
 } from '../domain/guidance.ts';
 import { guidanceOf, renderRole } from '../domain/role.ts';
 import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
-import { DECISIONS_DIR, toPosixPath } from '@repo/line/runtime-paths';
-import { rankWikiPages } from '@repo/line/wiki';
+import { decisionsDirOf, toPosixPath } from '@repo/line/runtime-paths';
+import { rankMemoryPages } from '@repo/line/memory';
 import type { OperatorResponse } from '../ports/operator.port.ts';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
@@ -51,6 +51,8 @@ export const JUDGE_PROFILE = 'doctor';
 
 export type StationRun = {
   outcome: JobOutcome;
+  /** what the order produced, for the run summary; never sent to the Factory */
+  handoff?: { report: string; commit: string };
   agent?: AgentDefinition;
 };
 
@@ -73,7 +75,7 @@ export type AgentTask = {
 
 const adrNoteOf = (job: JobContext, permission: 'read' | 'write'): string =>
   job.line.deliver.requireAdr && permission === 'write'
-    ? `\n\n## Decision Record\n\nDelivery needs exactly one new file in \`${DECISIONS_DIR}/\` for the whole order. Add it, or update the one an earlier attempt added.`
+    ? `\n\n## Decision Record\n\nDelivery needs exactly one new file in \`${decisionsDirOf(job.manifest.memory)}/\` for the whole order, with \`summary\` and \`why\` frontmatter. Add it, or update the one an earlier attempt added.`
     : '';
 
 const refused = (message: string): OperatorResponse => ({
@@ -280,16 +282,19 @@ export const runAgent = async (
       detail: `role "${profile}" requires missing files: ${missing.join(', ')}`,
     };
   }
-  const wikiPages = await wikiIndexOf(
+  const knowledge = await knowledgeIndexOf(
     job.fs,
     workspace.path,
-    job.manifest.wiki,
+    job.manifest.memory,
   );
   const { order } = job.assignment;
   const guidance = {
     rules: rules.files,
     skills: await skillIndexOf(job.fs, workspace.path, skills.files),
-    wiki: rankWikiPages(wikiPages, `${order.title}\n${order.body}`),
+    memory: {
+      dir: job.manifest.memory,
+      pages: rankMemoryPages(knowledge, `${order.title}\n${order.body}`),
+    },
     fallback: await presentIn(job, workspace, RULE_FILES),
   };
   const stationDir = stationDirOf(workspace, stationId);

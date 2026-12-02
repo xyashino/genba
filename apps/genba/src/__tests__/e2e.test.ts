@@ -251,6 +251,50 @@ describe('standalone genba on a fresh non-Bun repo', () => {
   );
 
   it(
+    'consolidates a merged run and keeps its logs while the memory PR is open',
+    () => {
+      const [pr] = forge().prs;
+      writeFileSync(
+        forgeState,
+        JSON.stringify({ ...forge(), prs: [{ ...pr!, state: 'merged' }] }),
+      );
+      const reportOf = () =>
+        JSON.parse(
+          /^\{[\s\S]*^\}/m.exec(genba('dream', '--now', '--json'))![0],
+        ) as { consolidatedRuns: string[]; consolidating: string[] };
+
+      const first = reportOf();
+      const second = reportOf();
+
+      expect(first.consolidatedRuns).toHaveLength(1);
+      const summary = readFileSync(
+        join(
+          repo,
+          '.genba-local',
+          'runs',
+          first.consolidatedRuns[0]!,
+          'summary.md',
+        ),
+        'utf8',
+      );
+      expect(summary).toContain('> Add a greeting file.');
+      expect(summary).toContain('## Report\n\n> ## Changes');
+      expect(summary).toContain('> feat(app): add greeting');
+      expect(second.consolidating).toEqual(first.consolidatedRuns);
+      const memoryPr = forge().prs.at(-1)!;
+      expect(
+        git(origin, 'ls-tree', '-r', '--name-only', memoryPr.branch!),
+      ).toContain(`.genba/memory/sessions/${first.consolidatedRuns[0]}.md`);
+      expect(
+        existsSync(
+          join(repo, '.genba-local', 'runs', first.consolidatedRuns[0]!),
+        ),
+      ).toBe(true);
+    },
+    SETTLE_MS,
+  );
+
+  it(
     'keeps a hand-written pull request body and warns while delivery passes',
     async () => {
       const handBody = 'Written by hand, no genba markers.';

@@ -1,5 +1,6 @@
-import { join, relative } from 'node:path';
-import { brokenWikiLinks } from '@repo/line/wiki';
+import { join } from 'node:path';
+import { memoryProblemsOf } from '../domain/memory.ts';
+import { decisionsDirOf } from '@repo/line/runtime-paths';
 import { validateRoleGuards } from '../domain/role.ts';
 import type { RoleDefinition, RoleGuardSnapshot } from '../domain/role.ts';
 import type { JobContext, Workspace } from './context.ts';
@@ -14,36 +15,25 @@ export type GuardTarget = {
   startSha: string;
 };
 
-const wikiLinkViolations = async (
+const memoryViolations = async (
   job: JobContext,
   workspace: Workspace,
   changedPaths: readonly string[],
 ): Promise<string[]> => {
-  const wikiPrefix = `${job.manifest.wiki}/`;
-  const changedWiki = changedPaths.filter(
-    (path) => path.startsWith(wikiPrefix) && path.endsWith('.md'),
+  const { memory } = job.manifest;
+  const changed = changedPaths.filter((path) => path.startsWith(`${memory}/`));
+  if (changed.length === 0) return [];
+  const problems = await memoryProblemsOf(job.fs, workspace.path, memory);
+  // A station adding only a decision cannot fix other pages, so it answers for its own files.
+  const decisionsOnly = changed.every((path) =>
+    path.startsWith(`${decisionsDirOf(memory)}/`),
   );
-  if (changedWiki.length === 0) return [];
-  const allWiki = (
-    await job.fs.filesAt(join(workspace.path, job.manifest.wiki))
-  )
-    .filter((file) => file.endsWith('.md'))
-    .map((file) => relative(workspace.path, file).replaceAll('\\', '/'));
-  const known = new Set(allWiki);
-  const violations: string[] = [];
-  for (const path of changedWiki) {
-    const text = await readIfPresent(job.fs, join(workspace.path, path));
-    if (text === undefined) continue;
-    for (const target of brokenWikiLinks(
-      path,
-      text,
-      job.manifest.wiki,
-      known,
-    )) {
-      violations.push(`broken wiki link "${target}" in ${path}`);
-    }
-  }
-  return violations;
+  // Otherwise every page is checked: a removed file can break pages nobody edited.
+  return decisionsOnly
+    ? problems.filter((problem) =>
+        changed.some((path) => problem.endsWith(`in ${path}`)),
+      )
+    : problems;
 };
 
 export const readOutputs = async (
@@ -80,7 +70,7 @@ export const guardViolations = async (
       },
       target.permission,
     ),
-    ...(await wikiLinkViolations(job, workspace, changedPaths)),
+    ...(await memoryViolations(job, workspace, changedPaths)),
   ];
   return branch === workspace.branch
     ? violations
