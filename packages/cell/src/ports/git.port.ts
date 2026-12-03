@@ -8,6 +8,15 @@ export type CommitRecord = {
   added: ScannedLine[];
 };
 
+/** Fingerprint per path: ignored files and the `.git/` state a station may not change. */
+export type WorkspaceState = Readonly<Record<string, string>>;
+
+/** A `.git/` file as it was at station start: its bytes and permission bits. */
+export type GitFile = { content: Uint8Array; mode: number };
+
+/** `.git/config` and `.git/hooks/*` keyed by `.git/` path, so a read station can put them back. */
+export type GitFileBackup = Readonly<Record<string, GitFile>>;
+
 export type GitPort = {
   currentBranch(cwd: string): Promise<string>;
   isClean(cwd: string): Promise<boolean>;
@@ -41,6 +50,11 @@ export type GitPort = {
   mergeBase(cwd: string, ref: string): Promise<string>;
   /** tracked changes since `sinceSha` (committed or not) plus untracked files */
   changedPaths(cwd: string, sinceSha: string): Promise<string[]>;
+  /** ignored files, `.git/` config, hooks, the checked-out branch tip and index entries; compare two snapshots to find writes */
+  workspaceState(cwd: string): Promise<WorkspaceState>;
+  gitFilesBackup(cwd: string): Promise<GitFileBackup>;
+  /** writes a `.git/` file back, or removes it when `file` is null; config keeps the current `branch.*` sections */
+  writeGitFile(cwd: string, path: string, file: GitFile | null): Promise<void>;
   /** files committed since `sinceSha` that did not exist then, under `dir` */
   addedPaths(cwd: string, sinceSha: string, dir: string): Promise<string[]>;
   diffSince(cwd: string, sha: string): Promise<string>;

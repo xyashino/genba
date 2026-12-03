@@ -81,6 +81,8 @@ export type RoleDefinition = {
 export type RoleGuardSnapshot = {
   /** changed since the station started */
   changedPaths: readonly string[];
+  /** gitignored files still untracked among `changedPaths`: `git add --all` never commits them, so `allowPaths` skips them */
+  ignoredPaths?: readonly string[];
   /** changed since the order's base, by any attempt */
   orderPaths: readonly string[];
   outputs: Readonly<Record<string, string | undefined>>;
@@ -208,9 +210,11 @@ export const validateRoleGuards = (
     );
   }
 
+  const ignored = new Set(snapshot.ignoredPaths ?? []);
   for (const path of snapshot.changedPaths) {
     if (
       guards.allowPaths.length > 0 &&
+      !ignored.has(path) &&
       !guards.allowPaths.some((pattern) => matchesForbidPattern(path, pattern))
     ) {
       violations.push(

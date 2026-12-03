@@ -26,6 +26,7 @@ import {
   guardViolations,
   readOutputs,
   restoreWorktree,
+  snapshotOf,
 } from './guard-validator.ts';
 import type { GuardTarget } from './guard-validator.ts';
 import { operatorCommandOf, orNone, promptFooter } from './prompt.ts';
@@ -340,6 +341,7 @@ export const runAgent = async (
     stationDir,
     permission,
     startSha: await job.git.headSha(workspace.path),
+    ...(await snapshotOf(job.git, workspace.path)),
   };
   const reported = Promise.withResolvers<JobOutcome>();
   let accepted: JobOutcome | undefined;
