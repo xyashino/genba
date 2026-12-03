@@ -134,12 +134,60 @@ describe('runner catalog', () => {
   );
 
   it.each([
-    ['codex', ['--sandbox', 'read-only']],
     ['cursor', ['--mode', 'plan']],
     ['copilot', ['--deny-tool', 'write']],
     ['claude', ['--disallowedTools', 'Write,Edit,MultiEdit,NotebookEdit']],
   ])('restricts %s in read mode', (name, flags) => {
     expect(argvOf(name, 'read').join(' ')).toContain(flags.join(' '));
+  });
+
+  it.each([
+    [
+      'codex',
+      [
+        'codex',
+        '--ask-for-approval',
+        'never',
+        'exec',
+        '--sandbox',
+        'workspace-write',
+        '-c',
+        'sandbox_workspace_write.network_access=true',
+        '--json',
+        '-m',
+        'm1',
+        PROMPT,
+      ],
+    ],
+    ['opencode', ['opencode', 'run', '--agent', 'plan', '-m', 'm1', PROMPT]],
+  ])('starts %s in read mode with its read flags', (name, argv) => {
+    expect(argvOf(name, 'read', 'm1')).toEqual(argv);
+  });
+
+  it('runs antigravity read roles with the write command', () => {
+    expect(argvOf('antigravity', 'read', 'm1')).toEqual([
+      'agy',
+      '--mode',
+      'auto',
+      '--dangerously-skip-permissions',
+      '--output-format',
+      'json',
+      '--model',
+      'm1',
+      '-p',
+      PROMPT,
+    ]);
+  });
+
+  it.each([
+    ['claude', true],
+    ['codex', true],
+    ['cursor', true],
+    ['antigravity', false],
+    ['opencode', false],
+    ['copilot', true],
+  ])('reports read mode support for %s as %s', (name, supported) => {
+    expect(catalog.restrictsReadMode(name)).toBe(supported);
   });
 
   it('tells a writing claude to avoid shell heredocs', () => {

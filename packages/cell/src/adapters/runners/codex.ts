@@ -20,10 +20,20 @@ const turnSchema = z.object({
   }),
 });
 
+// read-only also blocks loopback, so `genba operator` cannot reach Cell; repo edits stay open here and are caught by guardViolations + restoreWorktree
+const READ_ARGS = [
+  '--ask-for-approval',
+  'never',
+  'exec',
+  '--sandbox',
+  'workspace-write',
+  '-c',
+  'sandbox_workspace_write.network_access=true',
+];
+const WRITE_ARGS = ['exec', '--dangerously-bypass-approvals-and-sandbox'];
+
 const sandboxArgs = ({ permission }: CommandSpec): string[] =>
-  permission === 'read'
-    ? ['--ask-for-approval', 'never', 'exec', '--sandbox', 'read-only']
-    : ['exec', '--dangerously-bypass-approvals-and-sandbox'];
+  permission === 'read' ? READ_ARGS : WRITE_ARGS;
 
 const modelArgs = ({ model }: CommandSpec): string[] =>
   model === undefined ? [] : ['-m', model];

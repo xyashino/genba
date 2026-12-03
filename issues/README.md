@@ -18,10 +18,8 @@ Open bugs, decisions, questions. Task specs go to `todos/`; made choices go to `
 | [Agents can read daemon and forge credentials](./agents-can-reach-daemon-token.md)           | decision | high     | confirmed |
 | [Agents inherit most of parent environment](./agents-inherit-full-environment.md)            | bug      | high     | confirmed |
 | [Guard misses ignored files and `.git/` writes](./changed-paths-guard-blind-spots.md)        | bug      | high     | confirmed |
-| [Codex read mode blocks operator calls](./codex-read-only-blocks-operator.md)                | bug      | high     | likely    |
 | [Read roles must write output files](./read-roles-cannot-write-outputs.md)                   | decision | high     | confirmed |
 | [Never ran against real tools](./real-cli-behaviour-unverified.md)                           | verify   | high     | untested  |
-| [`antigravity` and `opencode` have no read mode](./antigravity-opencode-ignore-read-mode.md) | bug      | medium   | confirmed |
 | [Quota gate is not wired](./quota-gate-has-no-source.md)                                     | question | medium   | confirmed |
 | [Same `read` permission, different guarantees](./read-mode-guarantee-differs-per-runner.md)  | decision | medium   | confirmed |
 | [No release publishes binaries](./release-binaries-not-published.md)                         | task     | medium   | confirmed |
