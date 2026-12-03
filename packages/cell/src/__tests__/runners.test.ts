@@ -178,12 +178,15 @@ describe('runner catalog', () => {
 });
 
 describe('runner output', () => {
-  it('reads claude tokens from a noisy log', () => {
+  it('reads claude tokens, cost, session id, url and command from a noisy log', () => {
     const log = [
       'warning: something on stderr',
       '{not json',
+      'https://claude.ai/code/session_01FPtawZtgpyoezzVzypvGyB',
       JSON.stringify({
         type: 'result',
+        session_id: 'e0db879c-69c3-4646-9056-ef0c399a92e6',
+        total_cost_usd: 0.14,
         usage: {
           input_tokens: 10,
           output_tokens: 20,
@@ -200,22 +203,117 @@ describe('runner output', () => {
         cacheReadTokens: 30,
         cacheWriteTokens: 40,
       },
+      costUsd: 0.14,
+      session: {
+        id: 'e0db879c-69c3-4646-9056-ef0c399a92e6',
+        url: 'https://claude.ai/code/session_01FPtawZtgpyoezzVzypvGyB',
+        command: 'claude --resume e0db879c-69c3-4646-9056-ef0c399a92e6',
+      },
     });
   });
 
-  it('sums codex turns and splits cached input', () => {
+  it('reads claude and antigravity session ids from interactive resume hints', () => {
+    const claudeLog =
+      'Resume this session with:\nclaude --resume e0db879c-69c3-4646-9056-ef0c399a92e6\n';
+    const agyLog =
+      'Resume with -c (or command below):\nagy --conversation=74268e21-ae4f-4727-a815-1d5e73dc94fb\n';
+
+    expect(catalog.parseOutput('claude', claudeLog)).toEqual({
+      session: {
+        id: 'e0db879c-69c3-4646-9056-ef0c399a92e6',
+        command: 'claude --resume e0db879c-69c3-4646-9056-ef0c399a92e6',
+      },
+    });
+    expect(catalog.parseOutput('antigravity', agyLog)).toEqual({
+      session: {
+        id: '74268e21-ae4f-4727-a815-1d5e73dc94fb',
+        command: 'agy --conversation=74268e21-ae4f-4727-a815-1d5e73dc94fb',
+      },
+    });
+  });
+
+  it('sums codex turns, splits cached input and reads the thread session', () => {
+    const started = JSON.stringify({
+      type: 'thread.started',
+      thread_id: 'thr_123',
+    });
     const turn = JSON.stringify({
       type: 'turn.completed',
       usage: { input_tokens: 100, cached_input_tokens: 60, output_tokens: 7 },
     });
 
-    expect(catalog.parseOutput('codex', `${turn}\n${turn}\n`)).toEqual({
+    expect(
+      catalog.parseOutput('codex', `${started}\n${turn}\n${turn}\n`),
+    ).toEqual({
+      session: { id: 'thr_123', command: 'codex resume thr_123' },
       usage: {
         inputTokens: 80,
         outputTokens: 14,
         cacheReadTokens: 120,
         cacheWriteTokens: 0,
       },
+    });
+  });
+
+  it('reads cursor, opencode and copilot sessions and metrics', () => {
+    const cursorLog = JSON.stringify({
+      type: 'result',
+      session_id: 'cur_1',
+      total_cost_usd: 0.05,
+    });
+    const opencodeLog = [
+      'https://opncd.ai/s/abc123',
+      JSON.stringify({
+        sessionID: 'ses_1',
+        part: {
+          cost: 0.02,
+          tokens: { input: 50, output: 15, cache: { read: 10, write: 5 } },
+        },
+      }),
+    ].join('\n');
+    const copilotLog = [
+      JSON.stringify({ type: 'SessionStart', sessionId: 'cop_1' }),
+      JSON.stringify({
+        type: 'session.shutdown',
+        modelMetrics: {
+          'claude-sonnet': {
+            usage: {
+              inputTokens: 200,
+              outputTokens: 40,
+              cacheReadTokens: 80,
+              cacheWriteTokens: 0,
+            },
+          },
+        },
+      }),
+    ].join('\n');
+
+    expect(catalog.parseOutput('cursor', cursorLog)).toEqual({
+      costUsd: 0.05,
+      session: { id: 'cur_1', command: 'cursor-agent --resume cur_1' },
+    });
+    expect(catalog.parseOutput('opencode', opencodeLog)).toEqual({
+      costUsd: 0.02,
+      usage: {
+        inputTokens: 50,
+        outputTokens: 15,
+        cacheReadTokens: 10,
+        cacheWriteTokens: 5,
+      },
+      session: {
+        id: 'ses_1',
+        url: 'https://opncd.ai/s/abc123',
+        command: 'opencode -s ses_1',
+      },
+    });
+    expect(catalog.parseOutput('copilot', copilotLog)).toEqual({
+      usage: {
+        inputTokens: 200,
+        outputTokens: 40,
+        cacheReadTokens: 80,
+        cacheWriteTokens: 0,
+      },
+      session: { id: 'cop_1', command: 'copilot --resume=cop_1' },
     });
   });
 

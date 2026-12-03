@@ -13,6 +13,7 @@ import {
   scrubLocalPaths,
 } from '../domain/pr-body.ts';
 import type {
+  AgentRunRow,
   AuditRun,
   CompletedStation,
   DecisionEntry,
@@ -130,6 +131,37 @@ const stationRowsOf = (job: JobContext): StationRow[] =>
       attemptsUsed,
     }));
 
+const agentRunsOf = (job: JobContext): AgentRunRow[] =>
+  job.assignment.jobs
+    .filter(
+      (entry) =>
+        entry.stationId !== job.assignment.job.stationId &&
+        entry.runner !== null,
+    )
+    .map(
+      ({
+        stationId,
+        attempt,
+        status,
+        runner,
+        model,
+        durationMs,
+        session,
+        costUsd,
+        usage,
+      }) => ({
+        stationId,
+        attempt,
+        status,
+        runner,
+        model,
+        durationMs,
+        session,
+        costUsd,
+        usage,
+      }),
+    );
+
 // A station's checkpoint commit is the one its checkpoint file names; a station without one has no change.
 const completedOf = async (
   job: JobContext,
@@ -227,6 +259,7 @@ export const runDeliverStation = async (
         .map(({ name, commit }) => ({ command: name, commit })),
       audit: await auditOf(job, workspace, evidence),
       stations: stationRowsOf(job),
+      agentRuns: agentRunsOf(job),
     },
     template,
   );

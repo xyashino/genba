@@ -45,10 +45,20 @@ export type TokenUsage = {
   cacheWriteTokens: number;
 };
 
+export type SessionRef = {
+  id: string;
+  url?: string;
+  command?: string;
+};
+
 /** What a run's log says, in one shape for every runner. */
 export type RunnerReport = {
   /** omitted when the runner does not support it or the log holds none */
   usage?: TokenUsage;
+  /** omitted when the runner reports no cost */
+  costUsd?: number;
+  /** omitted when the runner does not expose a session */
+  session?: SessionRef;
 };
 
 export type RunnerCatalogPort = {

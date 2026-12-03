@@ -15,6 +15,21 @@ import {
   workOrderSchema,
 } from './orders.contract.ts';
 
+const tokenCountSchema = z.number().int().min(0);
+
+export const tokenUsageSchema = z.object({
+  inputTokens: tokenCountSchema,
+  outputTokens: tokenCountSchema,
+  cacheReadTokens: tokenCountSchema,
+  cacheWriteTokens: tokenCountSchema,
+});
+
+export const jobSessionSchema = z.object({
+  id: z.string().min(1),
+  url: z.url().optional(),
+  command: z.string().min(1).optional(),
+});
+
 export const jobSchema = z.object({
   id: z.string().min(1),
   orderId: z.string().min(1),
@@ -27,6 +42,9 @@ export const jobSchema = z.object({
   model: z.string().min(1).nullable(),
   tier: modelTierSchema.nullable(),
   durationMs: z.number().int().min(0).nullable(),
+  session: jobSessionSchema.nullable().default(null),
+  costUsd: z.number().min(0).nullable().default(null),
+  usage: tokenUsageSchema.nullable().default(null),
   startedAt: z.string().min(1),
   finishedAt: z.string().nullable(),
 });
@@ -58,6 +76,7 @@ export const jobAssignmentSchema = z.object({
   steps: z.array(
     orderStepSchema.extend({ evidence: z.array(evidenceSchema).nullable() }),
   ),
+  jobs: z.array(jobSchema).default([]),
   /** parent order branch to stack on; null means the repo base branch */
   parentBranch: z.string().min(1).nullable(),
   /** drop the existing worktree and branch before starting */
@@ -126,6 +145,9 @@ export const completeJobContract = {
       runner: z.string().min(1).optional(),
       model: z.string().min(1).optional(),
       tier: modelTierSchema.optional(),
+      session: jobSessionSchema.optional(),
+      costUsd: z.number().min(0).optional(),
+      usage: tokenUsageSchema.optional(),
       outcome: jobOutcomeSchema,
     }),
   },
@@ -143,3 +165,5 @@ export type JobAssignment = z.infer<typeof jobAssignmentSchema>;
 export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
 export type RunnerQuota = z.infer<typeof runnerQuotaSchema>;
 export type Job = z.infer<typeof jobSchema>;
+export type JobSession = z.infer<typeof jobSessionSchema>;
+export type JobTokenUsage = z.infer<typeof tokenUsageSchema>;

@@ -9,6 +9,7 @@ export const PLACEHOLDERS = [
   'work_order',
   'builder_report',
   'stations',
+  'agent_runs',
 ] as const;
 
 export const TEMPLATE_LIMIT = 16_384;
@@ -56,6 +57,13 @@ export const DEFAULT_PR_TEMPLATE = `## Summary
 {{stations}}
 
 </details>
+
+<details>
+<summary>Agent runs</summary>
+
+{{agent_runs}}
+
+</details>
 `;
 
 const COLLAPSED_LABELS: readonly string[] = [
@@ -63,6 +71,7 @@ const COLLAPSED_LABELS: readonly string[] = [
   'Work order',
   'Builder report',
   'Stations',
+  'Agent runs',
 ];
 const VERIFICATION = 'verification';
 const VERIFICATION_TITLE = 'Verification';

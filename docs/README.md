@@ -16,7 +16,6 @@ Injectable autonomous software factory for any git repo. Wraps existing AI CLIs 
 - **Repo memory**: `.genba/memory/` holds committed knowledge pages, notes, run summaries and decision records. `genba dream` consolidates runs into them through the `kaizen` role. These docs stay the detailed reference; knowledge pages summarize and link to them.
 - **Lower token waste**: Surgical role context, live `genba operator done` guards.
 - **Forge-native**: Opens PR/MR on delivery; pushes WIP Draft PR + `genba:andon` Issue on escalation (`gh` / `glab`).
-- **Provable ROI (`genba stats`)**: First-Pass Yield, Autonomous Rate, Merge Rate from local SQLite.
 - **Optional Hub + Web UI**: Local Factory works standalone; `hub` is opt-in bridge for multi-machine browser visibility.
 
 ## Glossary

@@ -602,107 +602,86 @@ describe('factory server', () => {
     expect(reply.body).toEqual({ code: 200, items: [], nextCursor: null });
   });
 
-  it('reports null rates before any order ships', async () => {
+  it('persists session, cost and usage on completed jobs and includes them in assignments', async () => {
     const { call } = createTestApp();
     await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    const first = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    const firstJobId = (first.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
 
-    const reply = await replyOf(call('GET', '/factory/stats'));
+    const completed = await replyOf(
+      call('POST', `/jobs/${firstJobId}/complete`, {
+        token: CELL_TOKEN,
+        body: {
+          cellId: 'cell-1',
+          durationMs: 4200,
+          runner: 'claude',
+          model: 'claude-sonnet-4-6',
+          session: {
+            id: 'sess-1',
+            url: 'https://claude.ai/code/session_01abc',
+            command: 'claude --resume sess-1',
+          },
+          costUsd: 0.14,
+          usage: {
+            inputTokens: 100,
+            outputTokens: 50,
+            cacheReadTokens: 20,
+            cacheWriteTokens: 0,
+          },
+          outcome: { kind: 'passed', summary: 'built' },
+        },
+      }),
+    );
 
-    expect(reply.body).toEqual({
+    expect(completed.body).toMatchObject({
       code: 200,
-      orders: {
-        total: 1,
-        queued: 1,
-        running: 0,
-        blocked: 0,
-        delivered: 0,
-        merged: 0,
-        closed: 0,
-        cancelled: 0,
+      job: {
+        runner: 'claude',
+        model: 'claude-sonnet-4-6',
+        session: {
+          id: 'sess-1',
+          url: 'https://claude.ai/code/session_01abc',
+          command: 'claude --resume sess-1',
+        },
+        costUsd: 0.14,
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadTokens: 20,
+          cacheWriteTokens: 0,
+        },
       },
-      firstPassYield: null,
-      autonomousRate: null,
-      mergeRate: null,
-    });
-  });
-
-  it('scores a clean delivery whose PR merged', async () => {
-    const { call } = createTestApp();
-    await deliver(call, 'ship-login', 7);
-    await call('POST', '/orders/sync-prs', {
-      body: { updates: [{ slug: 'ship-login', outcome: 'merged' }] },
     });
 
-    const reply = await replyOf(call('GET', '/factory/stats'));
-
-    expect(reply.body).toMatchObject({
-      orders: { total: 1, merged: 1 },
-      firstPassYield: 1,
-      autonomousRate: 1,
-      mergeRate: 1,
-    });
-  });
-
-  it('splits merge rate between PRs merged and closed unmerged', async () => {
-    const { call } = createTestApp();
-    await deliver(call, 'ship-login', 7);
-    await deliver(call, 'drop-login', 8);
-    await call('POST', '/orders/sync-prs', {
-      body: {
-        updates: [
-          { slug: 'ship-login', outcome: 'merged' },
-          { slug: 'drop-login', outcome: 'closed' },
+    const next = await replyOf(
+      call('POST', '/cells/claims', {
+        token: CELL_TOKEN,
+        body: { cellId: 'cell-1' },
+      }),
+    );
+    expect(next.body).toMatchObject({
+      code: 200,
+      assignment: {
+        jobs: [
+          expect.objectContaining({
+            id: firstJobId,
+            runner: 'claude',
+            costUsd: 0.14,
+            session: {
+              id: 'sess-1',
+              url: 'https://claude.ai/code/session_01abc',
+              command: 'claude --resume sess-1',
+            },
+          }),
+          expect.objectContaining({ status: 'running' }),
         ],
       },
-    });
-
-    const reply = await replyOf(call('GET', '/factory/stats'));
-
-    expect(reply.body).toMatchObject({ mergeRate: 0.5 });
-  });
-
-  it('counts a station that needed a retry against first-pass yield', async () => {
-    const { call } = createTestApp();
-    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
-    await runJobs(call, [
-      { kind: 'passed', summary: 'built' },
-      GATE_OUTCOME,
-      { kind: 'failed', feedback: 'scope creep' },
-      { kind: 'passed', summary: 'built again' },
-      GATE_OUTCOME,
-      { kind: 'passed', summary: 'audited' },
-      {
-        kind: 'passed',
-        summary: 'delivered',
-        prUrl: 'https://github.com/org/repo/pull/9',
-        prNumber: 9,
-      },
-    ]);
-
-    const reply = await replyOf(call('GET', '/factory/stats'));
-
-    expect(reply.body).toMatchObject({
-      orders: { delivered: 1 },
-      firstPassYield: 0,
-      autonomousRate: 1,
-    });
-  });
-
-  it('leaves a blocked order out of every rate', async () => {
-    const { call } = createTestApp();
-    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
-    await runJobs(call, [
-      { kind: 'blocked', reason: 'needs a human' },
-      { kind: 'escalated', issueUrl: null, draftPrUrl: null, warning: null },
-    ]);
-
-    const reply = await replyOf(call('GET', '/factory/stats'));
-
-    expect(reply.body).toMatchObject({
-      orders: { total: 1, blocked: 1 },
-      firstPassYield: null,
-      autonomousRate: null,
-      mergeRate: null,
     });
   });
 

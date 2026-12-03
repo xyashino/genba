@@ -46,7 +46,7 @@ export const runMechanicStation = async (
 ): Promise<StationRun> => {
   const agent = mechanicOf(job);
   const { order, incident } = job.assignment;
-  const outcome = await runAgent(job, {
+  const { outcome, report } = await runAgent(job, {
     workspace,
     stationId: STATION_ID,
     agent,
@@ -63,5 +63,5 @@ export const runMechanicStation = async (
     ],
     accept,
   });
-  return { outcome, agent };
+  return { outcome, agent, report };
 };

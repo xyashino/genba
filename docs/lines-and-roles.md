@@ -202,6 +202,7 @@ Placeholders, each replaced by its section's text:
 | `{{work_order}}`     | `Work order` (collapsed)            |
 | `{{builder_report}}` | `Builder report` (collapsed)        |
 | `{{stations}}`       | `Stations` (collapsed)              |
+| `{{agent_runs}}`     | `Agent runs` (collapsed)            |
 
 - Names are exact and each placeholder appears at most once; `{{ summary }}` is unknown.
 - Grammar: after CRLF and lone CR are read as LF and HTML comments are removed (an unclosed comment is a problem), every line is exactly one of:

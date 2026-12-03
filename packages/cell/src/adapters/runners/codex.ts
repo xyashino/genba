@@ -7,6 +7,10 @@ import type { CommandSpec, RunnerAdapter } from './runner.ts';
 const BINARY = 'codex';
 
 const count = z.number().int().min(0);
+const threadSchema = z.object({
+  type: z.literal('thread.started'),
+  thread_id: z.string().min(1),
+});
 const turnSchema = z.object({
   type: z.literal('turn.completed'),
   usage: z.object({
@@ -33,11 +37,23 @@ const buildArgv = (spec: CommandSpec): string[] => [
 ];
 
 const parseOutput = (log: string): RunnerReport => {
-  const turns = jsonLinesOf(log).flatMap((line) => {
+  const lines = jsonLinesOf(log);
+  const report: RunnerReport = {};
+  for (const line of lines) {
+    const thread = threadSchema.safeParse(line);
+    if (thread.success) {
+      report.session = {
+        id: thread.data.thread_id,
+        command: `${BINARY} resume ${thread.data.thread_id}`,
+      };
+      break;
+    }
+  }
+  const turns = lines.flatMap((line) => {
     const turn = turnSchema.safeParse(line);
     return turn.success ? [turn.data.usage] : [];
   });
-  if (turns.length === 0) return {};
+  if (turns.length === 0) return report;
   const usage = {
     inputTokens: 0,
     outputTokens: 0,
@@ -53,7 +69,8 @@ const parseOutput = (log: string): RunnerReport => {
     usage.cacheReadTokens += turn.cached_input_tokens;
     usage.outputTokens += turn.output_tokens;
   }
-  return { usage };
+  report.usage = usage;
+  return report;
 };
 
 export const codexRunner: RunnerAdapter = {

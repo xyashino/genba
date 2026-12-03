@@ -13,6 +13,7 @@ import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
 import { decisionsDirOf, toPosixPath } from '@repo/line/runtime-paths';
 import { rankMemoryPages } from '@repo/line/memory';
 import type { OperatorResponse } from '../ports/operator.port.ts';
+import type { RunnerReport } from '../ports/runner.port.ts';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
   readIfPresent,
@@ -54,6 +55,12 @@ export type StationRun = {
   /** what the order produced, for the run summary; never sent to the Factory */
   handoff?: { report: string; commit: string };
   agent?: AgentDefinition;
+  report?: RunnerReport;
+};
+
+export type AgentRun = {
+  outcome: JobOutcome;
+  report?: RunnerReport;
 };
 
 export type AgentTask = {
@@ -245,20 +252,24 @@ const checkpoint = async (
 export const runAgent = async (
   job: JobContext,
   task: AgentTask,
-): Promise<JobOutcome> => {
+): Promise<AgentRun> => {
   const { workspace, stationId, agent } = task;
   const { profile, permission } = agent;
   const role = await roleOf(job, profile);
   if (!(await job.catalog.isInstalled(agent.runner))) {
     return {
-      kind: 'env_error',
-      detail: `runner "${agent.runner}" is not installed`,
+      outcome: {
+        kind: 'env_error',
+        detail: `runner "${agent.runner}" is not installed`,
+      },
     };
   }
   if (permission === 'read' && !job.catalog.restrictsReadMode(agent.runner)) {
     return {
-      kind: 'env_error',
-      detail: `runner "${agent.runner}" cannot be restricted to read mode, so it cannot run role "${profile}"`,
+      outcome: {
+        kind: 'env_error',
+        detail: `runner "${agent.runner}" cannot be restricted to read mode, so it cannot run role "${profile}"`,
+      },
     };
   }
   if (
@@ -266,9 +277,11 @@ export const runAgent = async (
     !(await job.git.hasAuthorIdentity(workspace.path))
   ) {
     return {
-      kind: 'env_error',
-      detail:
-        'git author identity is not configured (run git config --global user.name and user.email)',
+      outcome: {
+        kind: 'env_error',
+        detail:
+          'git author identity is not configured (run git config --global user.name and user.email)',
+      },
     };
   }
   // Checked in the worktree, after `changeover.worktree` had its chance to generate them.
@@ -278,8 +291,10 @@ export const runAgent = async (
   const missing = [...rules.missing, ...skills.missing];
   if (missing.length > 0) {
     return {
-      kind: 'env_error',
-      detail: `role "${profile}" requires missing files: ${missing.join(', ')}`,
+      outcome: {
+        kind: 'env_error',
+        detail: `role "${profile}" requires missing files: ${missing.join(', ')}`,
+      },
     };
   }
   const knowledge = await knowledgeIndexOf(
@@ -411,7 +426,7 @@ export const runAgent = async (
     }
   }
   if (permission === 'read') await restoreWorktree(job, target);
-  return outcome;
+  return { outcome, report: job.catalog.parseOutput(agent.runner, log) };
 };
 
 export const runOperatorStation = async (
@@ -421,7 +436,7 @@ export const runOperatorStation = async (
 ): Promise<StationRun> => {
   const agent = operatorOf(job.line, station);
   const isJudge = agent.profile === JUDGE_PROFILE;
-  const judged = await runAgent(job, {
+  const { outcome: judged, report } = await runAgent(job, {
     workspace,
     stationId: station.id,
     agent,
@@ -453,5 +468,5 @@ export const runOperatorStation = async (
       stationDirOf(workspace, station.id),
     );
   }
-  return { outcome, agent };
+  return { outcome, agent, report };
 };

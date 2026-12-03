@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   decisionOf,
+  deliverySections,
   prTitleOf,
   scrubLocalPaths,
   stripCellPaths,
@@ -204,5 +205,93 @@ describe('builder report', () => {
     expect(stripCellPaths('Read `.cell/build/report.md` now')).toBe(
       'Read `genba run file` now',
     );
+  });
+});
+
+describe('agent runs in delivery body', () => {
+  it('renders each step with agent, session id/url/command, cost and usage', () => {
+    const body = deliverySections({
+      title: 'Add login',
+      objective: 'Let users sign in.',
+      changes: '- Add login route',
+      decisions: [],
+      report: '',
+      checks: [],
+      audit: null,
+      stations: [{ stationId: 'plan', status: 'passed', attemptsUsed: 1 }],
+      agentRuns: [
+        {
+          stationId: 'plan',
+          attempt: 1,
+          status: 'completed',
+          runner: 'claude',
+          model: 'claude-sonnet-4-6',
+          durationMs: 42_000,
+          session: {
+            id: 'e0db879c-69c3-4646-9056-ef0c399a92e6',
+            url: 'https://claude.ai/code/session_01FPtawZtgpyoezzVzypvGyB',
+            command: 'claude --resume e0db879c-69c3-4646-9056-ef0c399a92e6',
+          },
+          costUsd: 0.14,
+          usage: {
+            inputTokens: 12_400,
+            outputTokens: 3_100,
+            cacheReadTokens: 48_200,
+            cacheWriteTokens: 0,
+          },
+        },
+        {
+          stationId: 'build',
+          attempt: 1,
+          status: 'completed',
+          runner: 'copilot',
+          model: null,
+          durationMs: 75_000,
+          session: {
+            id: 'cop_1',
+            command: 'copilot --resume=cop_1',
+          },
+          costUsd: null,
+          usage: null,
+        },
+      ],
+    });
+
+    expect(body.full).toContain('<summary>Agent runs</summary>');
+    expect(body.full).toContain('### Step 1 - `plan` (attempt 1, completed)');
+    expect(body.full).toContain('- **Agent:** `claude` / `claude-sonnet-4-6`');
+    expect(body.full).toContain(
+      '  - **ID:** `e0db879c-69c3-4646-9056-ef0c399a92e6`',
+    );
+    expect(body.full).toContain(
+      '  - **URL:** https://claude.ai/code/session_01FPtawZtgpyoezzVzypvGyB',
+    );
+    expect(body.full).toContain(
+      '  - **Command:** `claude --resume e0db879c-69c3-4646-9056-ef0c399a92e6`',
+    );
+    expect(body.full).toContain('- **Cost:** `$0.14`');
+    expect(body.full).toContain(
+      '- **Usage:** `12.4k` in, `3.1k` out, `48.2k` cache read (42s)',
+    );
+    expect(body.full).toContain('### Step 2 - `build` (attempt 1, completed)');
+    expect(body.full).toContain('- **Agent:** `copilot`');
+    expect(body.full).toContain('  - **Command:** `copilot --resume=cop_1`');
+    expect(body.full).toContain('- **Usage:** (1m 15s)');
+  });
+
+  it('omits the Agent runs block when there are no agent runs', () => {
+    const body = deliverySections({
+      title: 'Add login',
+      objective: 'Let users sign in.',
+      changes: '- Add login route',
+      decisions: [],
+      report: '',
+      checks: [],
+      audit: null,
+      stations: [],
+      agentRuns: [],
+    });
+
+    expect(body.full).not.toContain('Agent runs');
   });
 });
