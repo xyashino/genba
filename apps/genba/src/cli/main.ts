@@ -30,7 +30,6 @@ import {
   runRun,
 } from './commands/orders.ts';
 import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
-import { runStats } from './commands/stats.ts';
 import { runSync } from './commands/sync.ts';
 import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
@@ -51,7 +50,6 @@ const USAGE = `usage: genba <command>
   run <order.md> --once        run it here: no daemon, no queue
   queue [--json]               list orders
   sync [--json]                record merged or closed PRs of delivered orders
-  stats [--json]               OEE: first-pass yield, autonomous and merge rates
   checks [--json]              CI result of each delivered PR
   order <slug> [--json]        show one order
   order cancel <slug>          cancel an order
@@ -151,8 +149,6 @@ const route = (
       return runQueue(deps, { json });
     case 'sync':
       return runSync(deps, { json });
-    case 'stats':
-      return runStats(deps, { json });
     case 'checks':
       return runChecks(deps, { json });
     case 'order':

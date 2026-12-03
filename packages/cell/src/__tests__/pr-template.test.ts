@@ -15,6 +15,7 @@ const ALL_VALUES = {
   work_order: 'f',
   builder_report: 'g',
   stations: 'h',
+  agent_runs: 'i',
 };
 
 describe('template rendering', () => {

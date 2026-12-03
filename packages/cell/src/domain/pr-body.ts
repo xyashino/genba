@@ -1,5 +1,6 @@
 import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import type { IncidentReason } from '@repo/contracts/enums';
+import type { JobSession, JobTokenUsage } from '@repo/contracts/jobs.contract';
 import { bodyOf, insertable } from './description.ts';
 import type { Body, Section } from './description.ts';
 import { DEFAULT_PR_TEMPLATE, templateLayout } from './pr-template.ts';
@@ -59,6 +60,18 @@ export type StationRow = {
   attemptsUsed: number;
 };
 
+export type AgentRunRow = {
+  stationId: string;
+  attempt: number;
+  status: string;
+  runner: string | null;
+  model: string | null;
+  durationMs: number | null;
+  session: JobSession | null;
+  costUsd: number | null;
+  usage: JobTokenUsage | null;
+};
+
 export type DeliveryFacts = {
   title: string;
   objective: string;
@@ -70,6 +83,7 @@ export type DeliveryFacts = {
   /** null when the Line has no audit station */
   audit: AuditRun | null;
   stations: StationRow[];
+  agentRuns?: AgentRunRow[];
 };
 
 export type CompletedStation = {
@@ -142,6 +156,78 @@ const stationsTable = (stations: readonly StationRow[]): string =>
       (step) => `| ${step.stationId} | ${step.status} | ${step.attemptsUsed} |`,
     ),
   ].join('\n');
+
+const formatTokens = (count: number): string =>
+  count >= 1000 ? `${(count / 1000).toFixed(1)}k` : String(count);
+
+const formatDuration = (ms: number): string => {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+};
+
+const formatCost = (usd: number): string =>
+  usd < 0.01 && usd > 0 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
+
+const usageLineOf = (
+  usage: JobTokenUsage | null,
+  durationMs: number | null,
+): string | null => {
+  const parts: string[] = [];
+  if (usage !== null) {
+    parts.push(`\`${formatTokens(usage.inputTokens)}\` in`);
+    parts.push(`\`${formatTokens(usage.outputTokens)}\` out`);
+    if (usage.cacheReadTokens > 0) {
+      parts.push(`\`${formatTokens(usage.cacheReadTokens)}\` cache read`);
+    }
+    if (usage.cacheWriteTokens > 0) {
+      parts.push(`\`${formatTokens(usage.cacheWriteTokens)}\` cache write`);
+    }
+  }
+  const duration =
+    durationMs === null ? null : `(${formatDuration(durationMs)})`;
+  if (parts.length === 0 && duration === null) return null;
+  if (parts.length === 0) return duration;
+  return duration === null
+    ? parts.join(', ')
+    : `${parts.join(', ')} ${duration}`;
+};
+
+const agentRunsSection = (runs: readonly AgentRunRow[]): string =>
+  runs
+    .map((run, index) => {
+      const agentLabel =
+        run.runner === null
+          ? NONE
+          : run.model === null
+            ? `\`${run.runner}\``
+            : `\`${run.runner}\` / \`${run.model}\``;
+      const lines = [
+        `### Step ${index + 1} - \`${run.stationId}\` (attempt ${run.attempt}, ${run.status})`,
+        `- **Agent:** ${agentLabel}`,
+      ];
+      if (run.session !== null) {
+        lines.push('- **Session:**');
+        lines.push(`  - **ID:** \`${run.session.id}\``);
+        if (run.session.url !== undefined) {
+          lines.push(`  - **URL:** ${run.session.url}`);
+        }
+        if (run.session.command !== undefined) {
+          lines.push(`  - **Command:** \`${run.session.command}\``);
+        }
+      }
+      if (run.costUsd !== null) {
+        lines.push(`- **Cost:** \`${formatCost(run.costUsd)}\``);
+      }
+      const usageLine = usageLineOf(run.usage, run.durationMs);
+      if (usageLine !== null) {
+        lines.push(`- **Usage:** ${usageLine}`);
+      }
+      return lines.join('\n');
+    })
+    .join('\n\n');
 
 const decisionsOf = (entries: readonly DecisionEntry[]): string =>
   entries
@@ -261,6 +347,14 @@ export const deliverySections = (
       name: 'stations',
       text: facts.stations.length === 0 ? '' : stationsTable(facts.stations),
       shrink: 4,
+    },
+    {
+      name: 'agent_runs',
+      text:
+        (facts.agentRuns?.length ?? 0) === 0
+          ? ''
+          : agentRunsSection(facts.agentRuns ?? []),
+      shrink: 2,
     },
   ];
   return bodyOf(fields, templateLayout(template));

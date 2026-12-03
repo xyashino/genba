@@ -60,6 +60,18 @@ const jobRow = {
   model: 'sonnet',
   tier: 'strong' as const,
   durationMs: 1200,
+  session: {
+    id: 'sess-1',
+    url: 'https://claude.ai/code/session_01abc',
+    command: 'claude --resume sess-1',
+  },
+  costUsd: 0.14,
+  usage: {
+    inputTokens: 100,
+    outputTokens: 50,
+    cacheReadTokens: 20,
+    cacheWriteTokens: 0,
+  },
   summary: null,
   startedAt: AT,
   finishedAt: AT,

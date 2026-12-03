@@ -316,6 +316,9 @@ const runJob = async (
     durationMs: Math.max(deps.clock.now() - started, 0),
     runner: run.agent?.runner,
     model: run.agent?.model,
+    session: run.report?.session,
+    costUsd: run.report?.costUsd,
+    usage: run.report?.usage,
     outcome: redactStrings(run.outcome),
   });
 };

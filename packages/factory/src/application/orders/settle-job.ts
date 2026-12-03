@@ -1,4 +1,9 @@
-import type { Job, JobOutcome } from '@repo/contracts/jobs.contract';
+import type {
+  Job,
+  JobOutcome,
+  JobSession,
+  JobTokenUsage,
+} from '@repo/contracts/jobs.contract';
 import { MECHANIC_STATION, isSideStation } from '@repo/line/stations';
 import { decideAfterJob } from '../../domain/schedule.ts';
 import type { StoredJob } from '../ports/store.port.ts';
@@ -11,6 +16,9 @@ export type Completion = {
   runner?: string;
   model?: string;
   tier?: Job['tier'];
+  session?: JobSession;
+  costUsd?: number;
+  usage?: JobTokenUsage;
   outcome: JobOutcome;
 };
 
@@ -45,7 +53,8 @@ export const settleJob = (
   completion: Completion,
 ): StoredJob => {
   const at = nowOf(context);
-  const { outcome, durationMs, runner, model, tier } = completion;
+  const { outcome, durationMs, runner, model, tier, session, costUsd, usage } =
+    completion;
   const detail = detailOf(outcome) ?? null;
   context.store.updateJob(job.id, {
     status: statusOf(outcome),
@@ -53,6 +62,9 @@ export const settleJob = (
     runner: runner ?? null,
     model: model ?? null,
     tier: tier ?? null,
+    session: session ?? null,
+    costUsd: costUsd ?? null,
+    usage: usage ?? null,
     summary: detail,
     finishedAt: at,
   });

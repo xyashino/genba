@@ -1,7 +1,33 @@
+import { z } from 'zod';
+import type { RunnerReport } from '../../ports/runner.port.ts';
+import { jsonLinesOf } from './json-lines.ts';
 import { promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';
 
 const BINARY = 'opencode';
+const SHARE_URL_RE = /https:\/\/opncd\.ai\/s\/[A-Za-z0-9_-]+/;
+const count = z.number().int().min(0);
+const eventSchema = z.object({
+  sessionID: z.string().min(1).optional(),
+  session_id: z.string().min(1).optional(),
+  part: z
+    .object({
+      cost: z.number().min(0).optional(),
+      tokens: z
+        .object({
+          input: count,
+          output: count,
+          cache: z
+            .object({
+              read: count.default(0),
+              write: count.default(0),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
 
 const modelArgs = ({ model }: CommandSpec): string[] =>
   model === undefined ? [] : ['-m', model];
@@ -13,10 +39,53 @@ const buildArgv = (spec: CommandSpec): string[] => [
   promptFor(spec.promptFile),
 ];
 
+const parseOutput = (log: string): RunnerReport => {
+  const report: RunnerReport = {};
+  let sessionId: string | undefined;
+  let hasUsage = false;
+  let hasCost = false;
+  let costUsd = 0;
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+  };
+  for (const line of jsonLinesOf(log)) {
+    const parsed = eventSchema.safeParse(line);
+    if (!parsed.success) continue;
+    const { sessionID, session_id, part } = parsed.data;
+    sessionId ??= sessionID ?? session_id;
+    if (part?.tokens !== undefined) {
+      hasUsage = true;
+      usage.inputTokens += part.tokens.input;
+      usage.outputTokens += part.tokens.output;
+      usage.cacheReadTokens += part.tokens.cache?.read ?? 0;
+      usage.cacheWriteTokens += part.tokens.cache?.write ?? 0;
+    }
+    if (part?.cost !== undefined) {
+      hasCost = true;
+      costUsd += part.cost;
+    }
+  }
+  const url = SHARE_URL_RE.exec(log)?.[0];
+  if (sessionId !== undefined) {
+    report.session = {
+      id: sessionId,
+      ...(url === undefined ? {} : { url }),
+      command: `${BINARY} -s ${sessionId}`,
+    };
+  }
+  if (hasUsage) report.usage = usage;
+  if (hasCost) report.costUsd = costUsd;
+  return report;
+};
+
 export const opencodeRunner: RunnerAdapter = {
   name: BINARY,
   binary: BINARY,
   restrictsReadMode: false,
   buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
+  parseOutput,
 };

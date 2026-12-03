@@ -9,10 +9,12 @@ import {
   STEP_STATUSES,
   TRIAGE_OWNERS,
 } from '@repo/contracts/enums';
+import type { JobSession, JobTokenUsage } from '@repo/contracts/jobs.contract';
 import type { Evidence } from '@repo/contracts/orders.contract';
 import {
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -86,6 +88,9 @@ export const jobs = sqliteTable(
     model: text('model'),
     tier: text('tier', { enum: MODEL_TIERS }),
     durationMs: integer('duration_ms'),
+    session: text('session', { mode: 'json' }).$type<JobSession>(),
+    costUsd: real('cost_usd'),
+    usage: text('usage', { mode: 'json' }).$type<JobTokenUsage>(),
     summary: text('summary'),
     startedAt: text('started_at').notNull(),
     finishedAt: text('finished_at'),
