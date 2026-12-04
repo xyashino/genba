@@ -8,6 +8,7 @@ Injectable autonomous software factory for any git repo. Wraps existing AI CLIs 
 - [boundaries.md](./boundaries.md) — Hub / Factory / Cell / Line / Order boundaries, worktree ownership, invariants
 - [lines-and-roles.md](./lines-and-roles.md) — Repo-agnostic Lines, `ROLE.md` guards, Forge Andon
 - [migration.md](./migration.md) — Phased migration plan from `software-factory`
+- [cli-verification.md](./cli-verification.md) — Verified runner and forge CLI versions, live check command, unverified binaries
 
 ## Core Value
 

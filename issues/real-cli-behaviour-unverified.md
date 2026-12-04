@@ -1,20 +1,20 @@
 ---
 kind: verify
-priority: high
+priority: medium
 evidence: untested
 status: open
 ---
 
-# Never ran against real tools
+# Unverified CLIs left to test
 
 ## Problem
 
-- E2E uses fake `claude` and fake `gh`; no real model, GitHub, or GitLab call was made
-- Unchecked: headless runs, whether `claude` finishes a station through `genba operator`, interactive argv, Claude heredoc guidance
-- Unchecked: usage formats, `gh` live output, `glab` JSON (`glab` not installed), `opencode run` without `--auto`
-- Install scripts ran on Linux x64 only
+- Not installed: `codex`, `opencode`, `copilot`, `glab`
+- Installed, not logged in: `cursor-agent` 2026.11.22; its JSON output and live run are unverified
+- Claude read mode: heredoc guidance and `genba operator done` are unverified
+- Interactive launch of every runner is unverified; argv is checked against `--help` only
 
 ## Next
 
-- First: one real `claude` order on a throwaway repo
-- Then each other runner; mark supported only after pass
+- Install each missing CLI, run `bun run verify:cli --live`, mark supported only after pass
+- Log in `cursor-agent` (`agent login` or `CURSOR_API_KEY`), then re-run the live check

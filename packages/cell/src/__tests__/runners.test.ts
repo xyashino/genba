@@ -328,3 +328,82 @@ describe('runner output', () => {
     expect(catalog.parseOutput('unknown', 'plain text\n')).toBeUndefined();
   });
 });
+
+// Captured from `claude -p --output-format json` (2.1.336) and `agy -p --output-format json`
+// (1.5.23) on a throwaway repo. Ids are replaced; token counts and field shapes are real.
+describe('real CLI output', () => {
+  const CLAUDE_SESSION = '11111111-2222-4333-8444-555555555555';
+  const AGY_CONVERSATION = '22222222-3333-4444-8555-666666666666';
+  const claudeHeadless = JSON.stringify({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    duration_ms: 1137,
+    num_turns: 1,
+    result: 'PONG',
+    stop_reason: 'end_turn',
+    session_id: CLAUDE_SESSION,
+    total_cost_usd: 0.00268354,
+    usage: {
+      input_tokens: 2,
+      cache_creation_input_tokens: 12932,
+      cache_read_input_tokens: 9444,
+      output_tokens: 5,
+      service_tier: 'standard',
+    },
+    modelUsage: { 'claude-haiku-5-5': { inputTokens: 2, outputTokens: 5 } },
+    permission_denials: [],
+    terminal_reason: 'completed',
+  });
+  const agyHeadless = JSON.stringify({
+    conversation_id: AGY_CONVERSATION,
+    status: 'SUCCESS',
+    response: 'PONG\n',
+    duration_seconds: 2.283472829,
+    num_turns: 1,
+    usage: {
+      input_tokens: 2200,
+      output_tokens: 25,
+      thinking_tokens: 22,
+      cache_read_tokens: 6991,
+      total_tokens: 2225,
+    },
+  });
+
+  it('reads the real claude headless result line', () => {
+    expect(catalog.parseOutput('claude', `${claudeHeadless}\n`)).toEqual({
+      usage: {
+        inputTokens: 2,
+        outputTokens: 5,
+        cacheReadTokens: 9444,
+        cacheWriteTokens: 12932,
+      },
+      costUsd: 0.00268354,
+      session: {
+        id: CLAUDE_SESSION,
+        command: `claude --resume ${CLAUDE_SESSION}`,
+      },
+    });
+  });
+
+  it('reads the real antigravity result line past its stderr warning', () => {
+    const log = [
+      'warning: --mode auto is not available for this account; continuing in the default mode.',
+      agyHeadless,
+      '',
+    ].join('\n');
+
+    expect(catalog.parseOutput('antigravity', log)).toEqual({
+      usage: {
+        inputTokens: 2200,
+        outputTokens: 25,
+        cacheReadTokens: 6991,
+        cacheWriteTokens: 0,
+      },
+      session: {
+        id: AGY_CONVERSATION,
+        command: `agy --conversation=${AGY_CONVERSATION}`,
+      },
+    });
+  });
+});

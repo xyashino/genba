@@ -1189,3 +1189,33 @@ describe('forge router', () => {
     await expect(attempt).rejects.toThrow('set git.provider');
   });
 });
+
+// Shape captured from `gh pr view --json statusCheckRollup` (gh 2.46.0) on a running workflow.
+describe('gh real output', () => {
+  it('reads a running CheckRun with its extra fields as pending', async () => {
+    const [gh] = FORGES;
+    const { fake, port, pr } = setup(gh);
+    const { number } = await port.publishPr(pr);
+    fake.update((state) => {
+      Object.assign(state.prs[0]!, {
+        rollup: [
+          {
+            __typename: 'CheckRun',
+            completedAt: '0001-01-01T00:00:00Z',
+            conclusion: '',
+            detailsUrl:
+              'https://github.com/owner/repo/actions/runs/47236527128/job/144717055421',
+            name: 'verify',
+            startedAt: '2026-12-04T00:28:58Z',
+            status: 'IN_PROGRESS',
+            workflowName: 'CI',
+          },
+        ],
+      });
+    });
+
+    const checks = await port.getPrChecks(fake.cwd, number);
+
+    expect(checks).toEqual([{ name: 'verify', outcome: 'pending' }]);
+  });
+});

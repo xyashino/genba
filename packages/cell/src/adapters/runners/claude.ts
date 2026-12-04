@@ -5,7 +5,7 @@ import { promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';
 
 const BINARY = 'claude';
-// Read mode keeps auto approval but denies file writes outright, so a judge cannot edit files.
+// Read mode keeps auto approval and disallows the file-edit tools; shell writes are not blocked.
 const READ_DENIED_TOOLS = 'Write,Edit,MultiEdit,NotebookEdit';
 const GUIDANCE = {
   write:

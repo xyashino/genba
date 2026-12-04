@@ -49,6 +49,7 @@
     "nitpick": "bun packages/nitpick/dist/cli.js",
     "nitpick:check": "bun packages/nitpick/dist/cli.js --check",
     "nitpick:sync": "bun packages/nitpick/dist/cli.js --sync",
+    "verify:cli": "bun packages/cell/scripts/verify-cli.ts",
     "prepare": "bun scripts/prepare.mjs"
   },
   "devDependencies": {

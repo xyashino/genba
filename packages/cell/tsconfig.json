@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["bun", "node"]
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["src", "scripts", "vitest.config.ts"]
 }

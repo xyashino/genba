@@ -5,7 +5,9 @@
   "agentGuidance": false,
   "globalEnv": [
     "CI",
+    "GENBA_BIN",
     "NO_COLOR",
+    "VERIFY_MODEL",
     "XDG_DATA_HOME",
     "XDG_CONFIG_HOME",
     "LOCALAPPDATA"
