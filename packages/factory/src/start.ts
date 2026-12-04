@@ -19,6 +19,7 @@ import {
 import type { FactoryContext } from './application/core/context.ts';
 import { createCellHomes } from './application/cells/cell-homes.ts';
 import { createLineLoader } from './application/core/lines.ts';
+import { createManifestLoader } from './application/core/manifest.ts';
 import { createEventBus } from './adapters/memory/event-bus.adapter.ts';
 import { createTokenAuth } from './adapters/auth/token-auth.adapter.ts';
 import { createApp } from './app.ts';
@@ -58,15 +59,17 @@ export const startFactory = async ({
     return 1;
   }
   const events = createEventBus();
+  const readRepo = (path: string): string | undefined => {
+    const full = join(root, path);
+    return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
+  };
   const context: FactoryContext = {
     store: createSqliteStore(join(dataDir, DB_FILE)),
     clock: createSystemClock(),
     newId: (prefix) => `${prefix}-${randomBytes(ID_BYTES).toString('hex')}`,
     publish: events.publish,
-    lineOf: createLineLoader((path) => {
-      const full = join(root, path);
-      return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
-    }),
+    lineOf: createLineLoader(readRepo),
+    manifest: createManifestLoader(readRepo),
   };
   const cliToken = newToken();
   const supervisor = createSupervisor({

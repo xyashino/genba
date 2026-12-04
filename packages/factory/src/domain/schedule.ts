@@ -292,6 +292,20 @@ export const applyResolution = (
   }
 };
 
+export const budgetExceededDecision = (
+  stationId: string,
+  summary: string,
+): Decision => ({
+  steps: [sideStep(ESCALATE_STATION)],
+  orderStatus: 'running',
+  openIncident: {
+    reason: 'budget_exceeded',
+    triageOwner: 'supervisor',
+    stationId,
+    summary,
+  },
+});
+
 export const decideAfterJob = (input: DecisionInput): Decision => {
   if (input.stationId === ESCALATE_STATION) return afterEscalation(input);
   if (input.stationId !== MECHANIC_STATION) return afterStation(input);

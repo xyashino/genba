@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
+import { tempDir } from './support/stub-bin.ts';
 
 const PROMPT_FILE = '.cell/build/prompt.md';
 const PROMPT = `Read ${PROMPT_FILE} and follow the instructions in it.`;
@@ -326,5 +329,82 @@ describe('runner output', () => {
 
   it('reads nothing for an unknown runner', () => {
     expect(catalog.parseOutput('unknown', 'plain text\n')).toBeUndefined();
+  });
+});
+
+describe('runner quota probes', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const USAGE = JSON.stringify({
+    conversation_id: '',
+    status: 'SUCCESS',
+    command: {
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              {
+                remaining_fraction: 0.9289725422859192,
+                reset_time: '2026-12-08T17:09:28Z',
+              },
+              {
+                remaining_fraction: 0.7665872573852539,
+                reset_time: '2026-12-04T01:54:35Z',
+              },
+            ],
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [
+              { remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const agyOnPath = (body: string): void => {
+    const dir = tempDir('agy');
+    const path = join(dir, 'agy');
+    writeFileSync(path, `#!/bin/sh\n${body}\n`);
+    chmodSync(path, 0o755);
+    vi.stubEnv('PATH', dir);
+  };
+
+  it('reads the tightest agy usage bucket and its reset time', async () => {
+    agyOnPath(`printf '%s\\n' '${USAGE}'`);
+
+    expect(await catalog.probeQuota!('antigravity')).toEqual({
+      runner: 'antigravity',
+      remainingPct: 76,
+      resetsAt: '2026-12-04T01:54:35Z',
+    });
+  });
+
+  it('reads no quota when agy exits non-zero', async () => {
+    agyOnPath('exit 1');
+
+    expect(await catalog.probeQuota!('antigravity')).toBeNull();
+  });
+
+  it('reads no quota from garbage output', async () => {
+    agyOnPath("echo 'Error: not logged in'");
+
+    expect(await catalog.probeQuota!('antigravity')).toBeNull();
+  });
+
+  it('reads no quota when the agy binary is missing', async () => {
+    vi.stubEnv('PATH', tempDir('empty-path'));
+
+    expect(await catalog.probeQuota!('antigravity')).toBeNull();
+  });
+
+  it('reads no quota for a runner without a quota source', async () => {
+    expect(await catalog.probeQuota!('claude')).toBeNull();
+    expect(await catalog.probeQuota!('codex')).toBeNull();
+    expect(await catalog.probeQuota!('unknown')).toBeNull();
   });
 });

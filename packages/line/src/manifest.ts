@@ -79,6 +79,7 @@ export const repoManifestSchema = z.object({
       line: nonEmptyTrimmed.default('standard'),
       cells: z.number().int().min(1).max(32).default(1),
       minRemainingUsagePct: z.number().min(0).max(100).default(10),
+      maxOrderCostUsd: z.number().positive().optional(),
     })
     .default({
       line: 'standard',

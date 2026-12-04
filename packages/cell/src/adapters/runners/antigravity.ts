@@ -1,12 +1,28 @@
 import { z } from 'zod';
+import type { RunnerQuota } from '@repo/contracts/jobs.contract';
 import type { RunnerReport } from '../../ports/runner.port.ts';
 import { jsonLinesOf } from './json-lines.ts';
+import { runProbe } from './probe.ts';
 import { promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';
 
 const BINARY = 'agy';
+const NAME = 'antigravity';
+const USAGE_ARGS = ['usage', '--json'];
 const CONVERSATION_RE = /agy\s+--conversation(?:=|\s+)([A-Za-z0-9_-]+)/;
 const count = z.number().int().min(0);
+const bucketSchema = z.object({
+  remaining_fraction: z.number().min(0).max(1),
+  reset_time: z.string().nullable().optional(),
+});
+const usageReportSchema = z.object({
+  status: z.literal('SUCCESS'),
+  command: z.object({
+    data: z.object({
+      groups: z.array(z.object({ buckets: z.array(bucketSchema) })),
+    }),
+  }),
+});
 const usageSchema = z.object({
   input_tokens: count,
   output_tokens: count,
@@ -65,10 +81,31 @@ const parseOutput = (log: string): RunnerReport => {
   return report;
 };
 
+// The tightest bucket decides: a runner that serves several model groups is limited by its most used one.
+const quotaOf = (output: string | null): RunnerQuota | null => {
+  if (output === null) return null;
+  const buckets = jsonLinesOf(output).flatMap((line) => {
+    const parsed = usageReportSchema.safeParse(line);
+    return parsed.success
+      ? parsed.data.command.data.groups.flatMap((group) => group.buckets)
+      : [];
+  });
+  if (buckets.length === 0) return null;
+  const tightest = buckets.reduce((min, bucket) =>
+    bucket.remaining_fraction < min.remaining_fraction ? bucket : min,
+  );
+  return {
+    runner: NAME,
+    remainingPct: Math.floor(tightest.remaining_fraction * 100),
+    resetsAt: tightest.reset_time ?? null,
+  };
+};
+
 export const antigravityRunner: RunnerAdapter = {
-  name: 'antigravity',
+  name: NAME,
   binary: BINARY,
   restrictsReadMode: false,
+  probeQuota: async () => quotaOf(await runProbe(BINARY, USAGE_ARGS)),
   buildCommand: (spec) => [
     BINARY,
     '--mode',

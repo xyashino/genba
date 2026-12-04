@@ -1,5 +1,5 @@
 import { claimJobContract } from '@repo/contracts/jobs.contract';
-import type { JobAssignment } from '@repo/contracts/jobs.contract';
+import type { JobAssignment, RunnerQuota } from '@repo/contracts/jobs.contract';
 import {
   DELIVER_STATION,
   ESCALATE_STATION,
@@ -36,6 +36,7 @@ import {
 } from './worktree.ts';
 
 const IDLE_MS = 500;
+const QUOTA_TTL_MS = 60_000;
 const MAX_UNREACHABLE = 10;
 const REPORT_TRIES = 5;
 const MAX_FAILURE_CHARS = 500;
@@ -53,6 +54,8 @@ export type LoopDeps = Omit<CellDeps, 'note'> & {
   clock: ClockPort;
   log: (line: string) => void;
 };
+
+type QuotaProbe = { quota: RunnerQuota | null; probedAt: number };
 
 // A Cell that cannot report would leave its job running forever; exiting makes the daemon requeue it.
 class ReportLost extends Error {}
@@ -323,18 +326,46 @@ const runJob = async (
   });
 };
 
+const probeQuota = async (
+  deps: LoopDeps,
+  runner: string,
+): Promise<RunnerQuota | null> => {
+  if (!(await deps.catalog.isInstalled(runner))) return null;
+  return (await deps.catalog.probeQuota?.(runner)) ?? null;
+};
+
+// A null probe is cached too, so a runner without a quota source is not re-probed on every idle poll.
+const quotasOf = async (
+  deps: LoopDeps,
+  probes: Map<string, QuotaProbe>,
+): Promise<RunnerQuota[]> => {
+  const now = deps.clock.now();
+  const quotas: RunnerQuota[] = [];
+  for (const runner of deps.catalog.names()) {
+    let probe = probes.get(runner);
+    if (probe === undefined || now - probe.probedAt >= QUOTA_TTL_MS) {
+      probe = { quota: await probeQuota(deps, runner), probedAt: now };
+      probes.set(runner, probe);
+    }
+    if (probe.quota !== null) quotas.push(probe.quota);
+  }
+  return quotas;
+};
+
 /** Claim, run, report, repeat, until stopped or the daemon is gone. */
 export const runCellLoop = async (input: LoopDeps): Promise<void> => {
   const deps: LoopDeps = {
     ...input,
     log: (line) => input.log(redactSecrets(line)),
   };
+  const probes = new Map<string, QuotaProbe>();
   let unreachable = 0;
   while (!deps.signal.aborted) {
     try {
       const reply = claimJobContract.out[200].parse(
         await deps.api.request('POST', '/cells/claims', {
           cellId: deps.cellId,
+          quotas: await quotasOf(deps, probes),
         }),
       );
       unreachable = 0;

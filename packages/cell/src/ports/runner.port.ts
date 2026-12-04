@@ -1,3 +1,5 @@
+import type { RunnerQuota } from '@repo/contracts/jobs.contract';
+
 export type RunSpec = {
   command: string;
   args: readonly string[];
@@ -72,4 +74,6 @@ export type RunnerCatalogPort = {
     options?: CommandOptions,
   ): CommandLine | undefined;
   parseOutput(name: string, log: string): RunnerReport | undefined;
+  /** null is unknown, never zero */
+  probeQuota?(name: string): Promise<RunnerQuota | null>;
 };

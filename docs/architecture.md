@@ -117,7 +117,7 @@ Holds `domain/`, `ports/`, `adapters/`, `runtime/`, `builtin/` (built-in `ROLE.m
 
 ```text
 packages/cell/src/
-├── domain/                 # Role parsing, guidance, memory check, pr-body, quota helpers; IO only through ports
+├── domain/                 # Role parsing, guidance, memory check, pr-body; IO only through ports
 ├── builtin/                # Built-in ROLE.md templates and their registry
 ├── ports/                  # git, forge, runner, operator, loopback-api
 ├── adapters/

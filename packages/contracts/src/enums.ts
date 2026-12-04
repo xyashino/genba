@@ -35,6 +35,7 @@ export const INCIDENT_REASONS = [
   'operator_blocked',
   'quota_exhausted',
   'stale_base',
+  'budget_exceeded',
   'env_error',
 ] as const;
 

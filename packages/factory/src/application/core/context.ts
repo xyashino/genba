@@ -1,4 +1,5 @@
 import type { LineDefinition } from '@repo/line/line';
+import type { RepoManifest } from '@repo/line/manifest';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import type { StorePort } from '../ports/store.port.ts';
 
@@ -23,6 +24,8 @@ export type FactoryContext = {
   newId: (prefix: string) => string;
   publish: (event: FactoryEvent) => void;
   lineOf: (name: string) => LineDefinition;
+  /** read per call, so a manifest edit applies without restarting the daemon */
+  manifest: () => RepoManifest;
 };
 
 export const nowOf = (context: FactoryContext): string =>

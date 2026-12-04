@@ -12,6 +12,7 @@ const REASON_TEXT: Record<IncidentReason, string> = {
   env_error: 'the environment could not run the station',
   quota_exhausted: 'the agent quota is used up',
   stale_base: 'the base branch is out of date',
+  budget_exceeded: 'the order reached its cost cap',
 };
 
 const FALLBACK_TYPE = 'chore(genba)';

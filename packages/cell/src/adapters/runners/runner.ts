@@ -1,3 +1,4 @@
+import type { RunnerQuota } from '@repo/contracts/jobs.contract';
 import type { CommandOptions, RunnerReport } from '../../ports/runner.port.ts';
 
 export type CommandSpec = CommandOptions & {
@@ -18,6 +19,8 @@ export type RunnerAdapter = {
   buildHeadlessCommand(spec: CommandSpec): string[];
   /** absent when the CLI's output has no parser */
   parseOutput?(log: string): RunnerReport;
+  /** null is unknown, never zero */
+  probeQuota?(): Promise<RunnerQuota | null>;
 };
 
 export const promptFor = (promptFile: string): string =>

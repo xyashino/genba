@@ -16,6 +16,7 @@ const GATE_OUTCOME = {
 
 const FAILURE = 'toolchain missing';
 const DIAGNOSIS = 'install node 22';
+const CAPPED = { project: 'genba-test', defaults: { maxOrderCostUsd: 1 } };
 
 type Call = ReturnType<typeof createTestApp>['call'];
 
@@ -157,6 +158,38 @@ const blockedAfterMechanicHandsBack = async (call: Call): Promise<string> => {
   });
   return openIncidentId(call);
 };
+
+const claimWith = (call: Call, quotas: object[]) =>
+  replyOf(
+    call('POST', '/cells/claims', {
+      token: CELL_TOKEN,
+      body: { cellId: 'cell-1', quotas },
+    }),
+  );
+
+const finishWithCost = (
+  call: Call,
+  jobId: string,
+  costUsd: number | undefined,
+  outcome: object,
+) =>
+  replyOf(
+    call('POST', `/jobs/${jobId}/complete`, {
+      token: CELL_TOKEN,
+      body: {
+        cellId: 'cell-1',
+        durationMs: 1,
+        ...(costUsd === undefined ? {} : { costUsd }),
+        outcome,
+      },
+    }),
+  );
+
+const detailOf = async (call: Call) =>
+  (await replyOf(call('GET', '/orders/add-login'))).body as {
+    order: { status: string };
+    jobs: { stationId: string }[];
+  };
 
 describe('factory server', () => {
   it.each([
@@ -700,5 +733,164 @@ describe('factory server', () => {
 
     expect(greeting).toBe(': connected\n\n');
     expect(event).toMatch(/^event: order\ndata: \{.*"add-login".*\}\n\n$/);
+  });
+});
+
+describe('runner quota and order cost gates', () => {
+  it('keeps a claim back when the station runner is under its minimum usage', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const reply = await claimWith(call, [
+      { runner: 'claude', remainingPct: 4, resetsAt: '2026-12-04T18:00:00Z' },
+    ]);
+
+    expect(reply.body).toEqual({
+      code: 200,
+      assignment: null,
+      blockedReason: 'insufficient_usage',
+    });
+    expect(await detailOf(call)).toMatchObject({
+      order: { status: 'queued' },
+      jobs: [],
+    });
+  });
+
+  it('claims when the station runner is above its minimum usage', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const reply = await claimWith(call, [
+      { runner: 'claude', remainingPct: 25, resetsAt: null },
+    ]);
+
+    expect(reply.body).toMatchObject({
+      assignment: { job: { stationId: 'build' } },
+    });
+  });
+
+  it('claims when the station runner reports no quota', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const reply = await claimWith(call, []);
+
+    expect(reply.body).toMatchObject({
+      assignment: { job: { stationId: 'build' } },
+    });
+  });
+
+  it('claims when only another runner is under its minimum usage', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+
+    const reply = await claimWith(call, [
+      { runner: 'codex', remainingPct: 0, resetsAt: null },
+    ]);
+
+    expect(reply.body).toMatchObject({
+      assignment: { job: { stationId: 'build' } },
+    });
+  });
+
+  it('claims the same order once the runner usage recovers', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await claimWith(call, [
+      { runner: 'claude', remainingPct: 0, resetsAt: null },
+    ]);
+
+    const retry = await claimWith(call, [
+      { runner: 'claude', remainingPct: 80, resetsAt: null },
+    ]);
+
+    expect(retry.body).toMatchObject({
+      assignment: { order: { slug: 'add-login' }, job: { stationId: 'build' } },
+    });
+  });
+
+  it('stops agent jobs once the order cost reaches its cap', async () => {
+    const { call } = createTestApp(CAPPED);
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await finishWithCost(call, jobIdOf(await claim(call)), 1.2, {
+      kind: 'passed',
+      summary: 'built',
+    });
+    await completeClaimed(call, GATE_OUTCOME);
+
+    const blocked = await claim(call);
+    const incidents = await replyOf(call('GET', '/incidents'));
+
+    expect(blocked.body).toEqual({ code: 200, assignment: null });
+    expect(incidents.body).toMatchObject({
+      items: [{ reason: 'budget_exceeded', triageOwner: 'supervisor' }],
+    });
+    expect((await detailOf(call)).order.status).toBe('running');
+  });
+
+  it('escalates a capped order and leaves it blocked, not running', async () => {
+    const { call } = createTestApp(CAPPED);
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await finishWithCost(call, jobIdOf(await claim(call)), 1.2, {
+      kind: 'passed',
+      summary: 'built',
+    });
+    await completeClaimed(call, GATE_OUTCOME);
+    await claim(call);
+
+    const escalation = await claim(call);
+    await finish(call, jobIdOf(escalation), {
+      kind: 'escalated',
+      issueUrl: null,
+      draftPrUrl: null,
+      warning: null,
+    });
+
+    expect(escalation.body).toMatchObject({
+      assignment: { job: { stationId: 'escalate' } },
+    });
+    expect(await detailOf(call)).toMatchObject({
+      order: { status: 'blocked' },
+      jobs: [
+        { stationId: 'build' },
+        { stationId: 'quality-gate' },
+        { stationId: 'escalate' },
+      ],
+    });
+    expect((await replyOf(call('GET', '/incidents'))).body).toMatchObject({
+      items: [{ reason: 'budget_exceeded' }],
+    });
+  });
+
+  it('does not cap an order whose job cost is unknown', async () => {
+    const { call } = createTestApp(CAPPED);
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await finishWithCost(call, jobIdOf(await claim(call)), undefined, {
+      kind: 'passed',
+      summary: 'built',
+    });
+    await completeClaimed(call, GATE_OUTCOME);
+
+    const audit = await claim(call);
+
+    expect(audit.body).toMatchObject({
+      assignment: { job: { stationId: 'audit' } },
+    });
+  });
+
+  it('never caps an order when no cost cap is set', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', { body: { orders: [ORDER] } });
+    await finishWithCost(call, jobIdOf(await claim(call)), 50, {
+      kind: 'passed',
+      summary: 'built',
+    });
+    await completeClaimed(call, GATE_OUTCOME);
+
+    const audit = await claim(call);
+
+    expect(audit.body).toMatchObject({
+      assignment: { job: { stationId: 'audit' } },
+    });
   });
 });

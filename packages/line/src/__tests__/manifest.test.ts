@@ -99,4 +99,25 @@ describe('Repo manifest parser', () => {
       parseRepoManifest({ project: 'demo', defaults: { cells: 0 } }),
     ).toThrow();
   });
+
+  it('leaves the order cost cap unset by default', () => {
+    expect(
+      parseRepoManifest({ project: 'demo' }).defaults.maxOrderCostUsd,
+    ).toBeUndefined();
+  });
+
+  it('accepts a positive order cost cap', () => {
+    expect(
+      parseRepoManifest({
+        project: 'demo',
+        defaults: { maxOrderCostUsd: 2.5 },
+      }).defaults.maxOrderCostUsd,
+    ).toBe(2.5);
+  });
+
+  it.each([0, -1])('rejects an order cost cap of %s', (maxOrderCostUsd) => {
+    expect(() =>
+      parseRepoManifest({ project: 'demo', defaults: { maxOrderCostUsd } }),
+    ).toThrow();
+  });
 });

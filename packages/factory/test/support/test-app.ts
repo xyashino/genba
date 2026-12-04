@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.ts';
 import { createTransport } from '../../src/adapters/hono/transport.ts';
 import type { Supervisor } from '../../src/application/cells/supervisor.ts';
 import { createLineLoader } from '../../src/application/core/lines.ts';
+import { createManifestLoader } from '../../src/application/core/manifest.ts';
 import { STANDARD_LINE } from './standard-line.ts';
 
 export const PORT = 7072;
@@ -31,7 +32,7 @@ type CallOptions = {
   signal?: AbortSignal;
 };
 
-export const createTestApp = () => {
+export const createTestApp = (manifest: object = { project: 'genba-test' }) => {
   const events = createEventBus();
   let ids = 0;
   const app = createApp(
@@ -41,6 +42,7 @@ export const createTestApp = () => {
       newId: (prefix) => `${prefix}-${(ids += 1)}`,
       publish: events.publish,
       lineOf: createLineLoader(() => STANDARD_LINE),
+      manifest: createManifestLoader(() => JSON.stringify(manifest)),
       supervisor: idleSupervisor,
       events,
       repoRoot: '/repo',

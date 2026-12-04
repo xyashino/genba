@@ -9,13 +9,14 @@ import {
 } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { ESCALATE_STATION } from '@repo/line/stations';
+import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
 import { runCellLoop } from '../runtime/loop.ts';
 import { CellStopped } from '../runtime/context.ts';
 import { runEscalation } from '../runtime/station-deliver.ts';
 import { WORKTREE_LOG, worktreePathOf } from '../runtime/worktree.ts';
 import type { GitPort } from '../ports/git.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
-import type { RunnerCatalogPort, RunnerPort } from '../ports/runner.port.ts';
+import type { RunnerPort } from '../ports/runner.port.ts';
 import type { OperatorEndpointPort } from '../ports/operator.port.ts';
 import type { ForgePort } from '../ports/forge.port.ts';
 
@@ -145,7 +146,7 @@ const runOneJob = async (
     git: {} as GitPort,
     fs,
     runner: {} as RunnerPort,
-    catalog: {} as RunnerCatalogPort,
+    catalog: createRunnerCatalog(async () => false),
     operator: {} as OperatorEndpointPort,
     rootLock: {} as LockPort,
     forgeOf: (): ForgePort => unusedPort(),

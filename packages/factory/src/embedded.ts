@@ -8,6 +8,7 @@ import { createCellHomes } from './application/cells/cell-homes.ts';
 import type { CellHomeDeps } from './application/cells/cell-homes.ts';
 import type { Supervisor } from './application/cells/supervisor.ts';
 import { createLineLoader } from './application/core/lines.ts';
+import { createManifestLoader } from './application/core/manifest.ts';
 import { ID_BYTES } from './config.ts';
 
 const EMBEDDED_PORT = 0;
@@ -53,6 +54,7 @@ export const createEmbeddedFactory = ({
       newId: (prefix) => `${prefix}-${randomBytes(ID_BYTES).toString('hex')}`,
       publish: events.publish,
       lineOf: createLineLoader(readRepo),
+      manifest: createManifestLoader(readRepo),
       supervisor: noFleet,
       repoRoot: '',
       shutdown: () => undefined,

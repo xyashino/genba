@@ -52,4 +52,13 @@ export const createRunnerCatalog = (
     if (adapter === undefined) return undefined;
     return adapter.parseOutput?.(log) ?? {};
   },
+  probeQuota: async (name) => {
+    const adapter = BY_NAME.get(name);
+    if (adapter?.probeQuota === undefined) return null;
+    try {
+      return await adapter.probeQuota();
+    } catch {
+      return null;
+    }
+  },
 });
