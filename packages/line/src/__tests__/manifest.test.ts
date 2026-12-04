@@ -93,6 +93,27 @@ describe('Repo manifest parser', () => {
     });
   });
 
+  it('passes no extra variables unless the repo lists them', () => {
+    expect(parseRepoManifest({ project: 'demo' }).envAllowlist).toEqual([]);
+    expect(
+      parseRepoManifest({ project: 'demo', envAllowlist: ['MY_TEST_DB'] })
+        .envAllowlist,
+    ).toEqual(['MY_TEST_DB']);
+  });
+
+  it('rejects reserved and malformed variable names in the allowlist', () => {
+    for (const envAllowlist of [
+      ['GENBA_PORT'],
+      ['BAD-NAME'],
+      ['1ABC'],
+      ['A=B'],
+    ]) {
+      expect(() =>
+        parseRepoManifest({ project: 'demo', envAllowlist }),
+      ).toThrow();
+    }
+  });
+
   it('rejects empty project names and invalid cell counts', () => {
     expect(() => parseRepoManifest({ project: '   ' })).toThrow();
     expect(() =>

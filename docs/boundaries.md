@@ -30,13 +30,13 @@ Hub (0..1, optional, multi-repo)            Line (static YAML blueprint, zero st
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Repo Manifest & Lines** (`.genba/`) | Static config (`N` Lines, `N` Roles per repo) | Project settings (`config.json`), Line blueprints (`lines/*.yml`), Role contracts (`roles/*.md`) | Runtime state, DB, secrets, worktrees | Read-only input to Factory, Cell, CLI | Committed in git (no secrets) |
 | **Hub** (`apps/hub`, optional) | Remote aggregator (`1` Hub : `N` Factories) | Outbound Factory registry, read projections (fleet, orders, incidents + forge URLs, OEE), SSE fan-out, command outbox | Scheduling, retries, Mechanic logic, repo SQLite, worktrees, `git`, `gh`/`glab`, runners | Inbound HTTPS from Factories & Web UI | `hub_join` -> `hub_session`; `web_session` |
-| **Factory** (`packages/factory`, `genba __daemon`, `127.0.0.1:7072`) | Local control plane (`1` Factory : `1` repo) | Local SQLite DB (`orders`, `order_steps`, `jobs`, `incidents`), DAG & station/retry/escalation scheduler, Cell supervision/scaling, Hono HTTP/SSE API, embedded `:memory:` mode (`--once`), optional Hub sync | Running AI CLIs, mutating worktrees, `git`, `gh`/`glab`, `ROLE.md` execution | Loopback HTTP/SSE (CLI, Cells, Web UI); optional outbound HTTPS to Hub | CLI bearer in `.genba-local/cli-token` (0600); ephemeral bearer per Cell; rejects `Origin` and foreign `Host` |
+| **Factory** (`packages/factory`, `genba __daemon`, `127.0.0.1:7072`) | Local control plane (`1` Factory : `1` repo) | Local SQLite DB (`orders`, `order_steps`, `jobs`, `incidents`), DAG & station/retry/escalation scheduler, Cell supervision/scaling, Hono HTTP/SSE API, embedded `:memory:` mode (`--once`), optional Hub sync | Running AI CLIs, mutating worktrees, `git`, `gh`/`glab`, `ROLE.md` execution | Loopback HTTP/SSE (CLI, Cells, Web UI); optional outbound HTTPS to Hub | CLI bearer in a user-private state folder outside the repo (`cli-token`, 0600 in a 0700 folder); ephemeral bearer per Cell; rejects `Origin` and foreign `Host` |
 | **Cell** (`packages/cell`, `genba __cell`) | Disposable worker slot (`0..N` per Factory; `1` active Job) | `herdr` workspace slot (`cell-<n>`), Order worktree checkout & changeover hooks during Job, running 1 station (`operator` / `inspection` / `mechanic` / `deliver` / `escalate`), `ROLE.md` rendering & live guards, `git` + `ForgePort` (`gh`/`glab`) | SQLite writes, queue ordering, retry/escalation decisions, multi-job concurrency, Hub credentials | Factory loopback; child AI runner (loopback); `git` / GitHub / GitLab | Slot name `cell-<n>` + in-memory bearer |
 | **Operator Client** (`genba operator`) | Zero-state CLI inside station | Verb parsing (`done`, `verdict`, `block`, `context`, `read`, `incident`), single POST to Cell loopback | State transitions, DB/Factory/Hub/Forge calls | Cell loopback (`$GENBA_OPERATOR_URL`) | Per-job `$GENBA_CYCLE_TOKEN` |
-| **Genba CLI** (`apps/genba`) | Human entrypoint & single-binary shell | Arg validation, `init` auto-detection, `doctor` read-only probes, Factory auto-start, `--once` wiring, table/JSON output | Direct SQLite writes, scheduling, mutating execution | Factory loopback (`127.0.0.1:7072`); read-only host probes | CLI bearer from `.genba-local/cli-token` |
+| **Genba CLI** (`apps/genba`) | Human entrypoint & single-binary shell | Arg validation, `init` auto-detection, `doctor` read-only probes, Factory auto-start, `--once` wiring, table/JSON output | Direct SQLite writes, scheduling, mutating execution | Factory loopback (`127.0.0.1:7072`); read-only host probes | CLI bearer from the same user-private state folder |
 | **Web UI** (`apps/web`, optional) | Supervisor dashboard | Fleet, orders, Andon incidents, OEE views, BFF session/CSRF | Direct DB access, process spawning, execution decisions | Hub or local Factory loopback | `web_session` / loopback |
 
-One Factory per repo, state in `<repo>/.genba-local/`. Second repo at the same time needs another `GENBA_PORT`.
+One Factory per repo, state in `<repo>/.genba-local/`; its CLI token lives in `$XDG_RUNTIME_DIR/genba/<repo hash>/` (or `~/.local/state/genba/<repo hash>/`), never in the repo tree. CLI and daemon must share `XDG_RUNTIME_DIR` (both set or both unset) to find the token; ssh, sudo or cron sessions without it see no daemon. Second repo at the same time needs another `GENBA_PORT`.
 
 ## Topology
 
@@ -71,8 +71,13 @@ flowchart TD
 
 ## Hard Invariants
 
-1. **No genba secrets in children**: of `GENBA_*`, agents get only `$GENBA_OPERATOR_URL` and `$GENBA_CYCLE_TOKEN`; setup and checks get none. This is not a sandbox: agents run as your user, keep other env vars, and can read local files ([issue](../issues/agents-can-reach-daemon-token.md)).
+1. **Allowlisted children**: every child (agent, check, setup hook) gets only the base list (`PATH`, `HOME`, locale, temp and XDG config vars), its runner's auth variables, and the names in `envAllowlist` of `.genba/config.json`. Forge and cloud tokens (`GH_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `AWS_*`), `SSH_AUTH_SOCK` and all `GENBA_*` never pass. Agents also get `$GENBA_OPERATOR_URL` and `$GENBA_CYCLE_TOKEN`. Agents push through the Cell, not with their own forge login.
+
 2. **Kill before requeue**: Factory confirms exit of Cell process and its runner process group before reassigning a Job.
 3. **External caps**: Retry counts and model escalation are enforced by Factory outside the LLM.
 4. **Offline autonomy**: Hub outage never stalls or blocks local Cells; state syncs on reconnect.
 5. **Non-fatal forge escalation**: If `gh`/`glab` fails during Andon reporting, the Incident still records locally with a warning.
+
+## Remaining Limits
+
+Agents still run as the same OS user as the Factory. They can read `$HOME`, find the state folder, use ambient `git`/`gh` credentials in `~/.config`, and reach the network. The token move and env allowlist remove the easy paths, not these. Only a container or a separate OS user closes them, which is a future phase ([issue](../issues/agents-can-reach-daemon-token.md)).

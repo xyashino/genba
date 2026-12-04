@@ -7,6 +7,7 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createSystemClock } from '@repo/host/process/system-clock';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
+import { ensurePrivateDir } from '@repo/host/fs/private-dir';
 import { createSqliteStore } from './adapters/sqlite/store.ts';
 import {
   CLI_TOKEN_FILE,
@@ -16,6 +17,7 @@ import {
   daemonUrlOf,
   portOf,
 } from '@repo/line/runtime-paths';
+import { stateDirOf } from '@repo/line/state-dir';
 import type { FactoryContext } from './application/core/context.ts';
 import { createCellHomes } from './application/cells/cell-homes.ts';
 import { createLineLoader } from './application/core/lines.ts';
@@ -49,6 +51,7 @@ export const startFactory = async ({
 }: FactoryOptions): Promise<number> => {
   const root = realpathSync(repoRoot);
   const dataDir = join(root, DATA_DIR);
+  const stateDir = stateDirOf(root);
   const port = portOf(process.env[PORT_ENV]);
   const fs = createNodeFs();
   const processes = createProcessAdapter();
@@ -122,7 +125,8 @@ export const startFactory = async ({
     return 1;
   }
   await supervisor.recover();
-  await fs.writeText(join(dataDir, CLI_TOKEN_FILE), cliToken, 0o600);
+  ensurePrivateDir(stateDir);
+  await fs.writeText(join(stateDir, CLI_TOKEN_FILE), cliToken, 0o600);
   const timer = setInterval(() => {
     supervisor.reconcile().catch((error: unknown) => console.error(error));
   }, RECONCILE_MS);
@@ -136,7 +140,7 @@ export const startFactory = async ({
   clearInterval(timer);
   await server.stop(true);
   context.store.close();
-  await fs.remove(join(dataDir, CLI_TOKEN_FILE));
+  await fs.remove(join(stateDir, CLI_TOKEN_FILE));
   await pidFile.remove(dataDir);
   return 0;
 };

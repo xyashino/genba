@@ -25,7 +25,7 @@ const spawnHeadless = (spec: RunSpec): HeadlessRun => {
   // Own process group, so the signal reaches the agent's children too.
   const child = spawn(spec.command, spec.args, {
     cwd: spec.cwd,
-    env: childEnvOf(spec.env),
+    env: childEnvOf(spec.env, spec.inherit),
     stdio: ['ignore', log, log],
     detached: !IS_WINDOWS,
   });

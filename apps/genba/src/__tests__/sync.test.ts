@@ -10,12 +10,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderStatus, PrOutcome } from '@repo/contracts/enums';
 import type { WorkOrder } from '@repo/contracts/orders.contract';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
-import { CLI_TOKEN_FILE, DATA_DIR } from '@repo/line/runtime-paths';
+import { CLI_TOKEN_FILE } from '@repo/line/runtime-paths';
+import { stateDirOf } from '@repo/line/state-dir';
 import { runSync } from '../cli/commands/sync.ts';
 import type { CliDeps } from '../cli/context.ts';
 
@@ -31,8 +32,8 @@ const makeRepo = (): string => {
     join(dir, '.genba/config.json'),
     JSON.stringify({ project: 'demo' }),
   );
-  mkdirSync(join(dir, DATA_DIR), { recursive: true });
-  writeFileSync(join(dir, DATA_DIR, CLI_TOKEN_FILE), TOKEN);
+  mkdirSync(stateDirOf(dir), { recursive: true });
+  writeFileSync(join(stateDirOf(dir), CLI_TOKEN_FILE), TOKEN);
   return dir;
 };
 
@@ -172,7 +173,16 @@ const closeServers = () =>
       .map((server) => new Promise((resolve) => server.close(resolve))),
   );
 
+beforeEach(() => {
+  const runtimeDir = realpathSync(
+    mkdtempSync(join(tmpdir(), 'genba-runtime-')),
+  );
+  tempDirs.push(runtimeDir);
+  vi.stubEnv('XDG_RUNTIME_DIR', runtimeDir);
+});
+
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await closeServers();
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true });

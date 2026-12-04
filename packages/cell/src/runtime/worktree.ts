@@ -23,7 +23,14 @@ const runHook = async (
     await job.note(`${name} start`, command);
     const end = await runTracked(
       job,
-      { command: 'sh', args: ['-c', command], cwd, env: {}, logPath },
+      {
+        command: 'sh',
+        args: ['-c', command],
+        cwd,
+        env: {},
+        inherit: job.manifest.envAllowlist,
+        logPath,
+      },
       hook.timeoutMs,
     );
     if (end.kind !== 'exited' || end.exitCode !== 0) {

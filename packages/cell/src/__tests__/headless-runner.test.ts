@@ -30,6 +30,7 @@ describe('headless runner', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it('writes stdout and stderr to the step log and reports the exit code', async () => {
@@ -77,6 +78,30 @@ describe('headless runner', () => {
     expect(stillRunning).toBe(true);
     expect(gone).toBe(true);
     expect(result.exitCode).toBe(-1);
+  });
+
+  it('keeps the forge token out of the agent process and passes the run env', async () => {
+    // Arrange
+    vi.stubEnv('GH_TOKEN', 'fake-gh-token');
+    const logPath = join(mkdtempSync(join(tmpdir(), 'headless-')), 'step.log');
+    const printEnv = 'process.stdout.write(JSON.stringify(process.env));';
+    const runner = createHeadlessRunner();
+
+    // Act
+    const handle = await runner.start({
+      ...spec(printEnv, logPath),
+      env: { FAKE_RUN_VAR: 'set' },
+    });
+    await runner.wait(handle);
+    const printed = JSON.parse(readFileSync(logPath, 'utf8')) as Record<
+      string,
+      string
+    >;
+
+    // Assert
+    expect(printed).not.toHaveProperty('GH_TOKEN');
+    expect(printed).toHaveProperty('PATH');
+    expect(printed['FAKE_RUN_VAR']).toBe('set');
   });
 
   it('stops the agent children with it when the run is aborted', async () => {

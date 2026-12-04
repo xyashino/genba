@@ -1,11 +1,69 @@
-const OWN_PREFIX = 'GENBA_';
+const PROTECTED_PREFIX = 'GENBA_';
+const IS_WINDOWS = process.platform === 'win32';
+// Patterns: an exact name, or a prefix ending in `*`.
+const BASE_ENV = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'TERM',
+  'LANG',
+  'LC_*',
+  'TZ',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'no_proxy',
+  'SSL_CERT_FILE',
+  'NODE_EXTRA_CA_CERTS',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_STATE_HOME',
+  'SYSTEMROOT',
+  'SYSTEMDRIVE',
+  'WINDIR',
+  'COMSPEC',
+  'PATHEXT',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'PROGRAMDATA',
+  'HOMEDRIVE',
+  'HOMEPATH',
+];
 
-/** Parent environment without genba's own variables, so no daemon or Cell secret reaches a child. */
+type Env = Readonly<Record<string, string | undefined>>;
+
+const normalized = (name: string): string =>
+  IS_WINDOWS ? name.toUpperCase() : name;
+
+const matches = (name: string, pattern: string): boolean =>
+  pattern.endsWith('*')
+    ? normalized(name).startsWith(normalized(pattern.slice(0, -1)))
+    : normalized(name) === normalized(pattern);
+
+/**
+ * The environment a child process gets: the base allowlist, the names in `inherit`, then `extra`.
+ * Forge and cloud tokens are not on any list, so they never reach a child.
+ */
 export const childEnvOf = (
   extra: Readonly<Record<string, string>>,
-): Record<string, string | undefined> => ({
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith(OWN_PREFIX)),
-  ),
-  ...extra,
-});
+  inherit: readonly string[] = [],
+  parent: Env = process.env,
+): Record<string, string> => {
+  const patterns = [...BASE_ENV, ...inherit];
+  const inherited = Object.entries(parent).filter(
+    (entry): entry is [string, string] =>
+      entry[1] !== undefined &&
+      !normalized(entry[0]).startsWith(PROTECTED_PREFIX) &&
+      patterns.some((pattern) => matches(entry[0], pattern)),
+  );
+  return { ...Object.fromEntries(inherited), ...extra };
+};

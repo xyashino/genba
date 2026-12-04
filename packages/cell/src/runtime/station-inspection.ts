@@ -33,6 +33,7 @@ export const runInspectionStation = async (
           args: ['-c', command],
           cwd: workspace.path,
           env: {},
+          inherit: job.manifest.envAllowlist,
           logPath,
         },
         station.timeoutMs,

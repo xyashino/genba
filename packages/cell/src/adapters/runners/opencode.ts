@@ -85,6 +85,13 @@ export const opencodeRunner: RunnerAdapter = {
   name: BINARY,
   binary: BINARY,
   restrictsReadMode: false,
+  authEnv: [
+    'OPENCODE_*',
+    'ANTHROPIC_*',
+    'OPENAI_*',
+    'GOOGLE_*',
+    'OPENROUTER_*',
+  ],
   buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
   parseOutput,

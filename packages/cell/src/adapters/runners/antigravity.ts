@@ -69,6 +69,7 @@ export const antigravityRunner: RunnerAdapter = {
   name: 'antigravity',
   binary: BINARY,
   restrictsReadMode: false,
+  authEnv: ['GOOGLE_*', 'GEMINI_*', 'ANTIGRAVITY_*'],
   buildCommand: (spec) => [
     BINARY,
     '--mode',

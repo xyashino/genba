@@ -14,9 +14,9 @@ import type {
   RunnerPort,
   RunSpec,
 } from '../../ports/runner.port.ts';
+import { childEnvOf } from '../process/child-env.ts';
 
 const HERDR = 'herdr';
-const PATH_ENV = 'PATH';
 const POLL_MS = 200;
 const PID_WAIT_MS = 10_000;
 const KILL_AFTER_MS = 5_000;
@@ -48,17 +48,20 @@ const sleep = (ms: number): Promise<void> =>
 const shellQuote = (text: string): string =>
   `'${text.replaceAll("'", `'\\''`)}'`;
 
-// The pane starts with the herdr server's environment, not the Cell's.
+// The pane starts with the herdr server's environment, so the agent gets `env -i` with only its own.
 const launcherOf = (spec: RunSpec, exitFile: string, pidFile: string): string =>
   [
     '#!/bin/bash',
     `cd ${shellQuote(spec.cwd)} || exit 127`,
     `echo "$$" > ${shellQuote(pidFile)}`,
-    'for name in $(compgen -e GENBA_); do unset "$name"; done',
-    ...Object.entries({ PATH: process.env[PATH_ENV] ?? '', ...spec.env }).map(
-      ([key, value]) => `export ${key}=${shellQuote(value)}`,
-    ),
-    [spec.command, ...spec.args].map(shellQuote).join(' '),
+    [
+      'env',
+      '-i',
+      ...Object.entries(childEnvOf(spec.env, spec.inherit)).map(
+        ([key, value]) => shellQuote(`${key}=${value}`),
+      ),
+      [spec.command, ...spec.args].map(shellQuote).join(' '),
+    ].join(' '),
     `echo "$?" > ${shellQuote(exitFile)}`,
     '',
   ].join('\n');
