@@ -34,11 +34,11 @@ Only `apps/genba` exists. `apps/hub` and `apps/web` are planned ([migration.md](
 | **0: Kits & OS**     | `packages/sqlite-kit`                                                      | `bun:sqlite` + Drizzle client and embedded migrations                                                                                                                                                                                                      |
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                  |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                              |
-| **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`                                                                                                                           |
+| **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; cell uses its `git` subpath                                                                                                                           |
 | **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                                                |
 | **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                                                                     |
 | **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                                              |
-| **2: Runtimes**      | `packages/cell`                                                            | Worker runtime: Cell loop, Order worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`), `ROLE.md` guards, adapters (`git`, `forge`, `runners`, `operator-endpoint`), read-only `@repo/cell/probes` |
+| **2: Runtimes**      | `packages/cell`                                                            | Worker runtime: Cell loop, Order worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`), `ROLE.md` guards, adapters (`forge`, `runners`, `operator-endpoint`), git via `@repo/forge/git`, read-only `@repo/cell/probes` |
 | **Tooling**          | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs                                                                                                                                                 |
 
 ## Package Dependency Graph
@@ -66,6 +66,9 @@ flowchart LR
   CEL --> HST
   CEL --> CTR
   CEL --> PRM
+  CEL --> FRG["packages/forge"]
+
+  FRG --> HST
 
   LIN --> CTR
   LIN --> CK
@@ -79,6 +82,8 @@ flowchart LR
 - `apps/hub` **never** imports `packages/factory`, `packages/cell`, or `packages/line`.
 - `apps/web` **never** imports any server or runtime package (only `packages/contracts`).
 - `apps/genba` **never** imports `packages/sqlite-kit` or `packages/nitpick`.
+
+`packages/factory`, `packages/line`, `apps/hub` and `apps/web` must not depend on `@repo/forge`. `packages/cell` uses it for git only until the forge and genba markers are unified (see [boundaries.md](./boundaries.md#git--forge-ownership)). This rule is not lint-enforced; review checks it.
 
 ## Inside Each Module
 
@@ -114,7 +119,7 @@ packages/factory/src/
 
 ### `packages/cell`
 
-Holds `domain/`, `ports/`, `adapters/`, `runtime/`, `builtin/` (built-in `ROLE.md` templates), and `probes.ts`. Exports `@repo/cell/main`, `@repo/cell/loop`, and `@repo/cell/deps` for the `genba __cell` entrypoint and standalone runtime. ESLint (`apps/genba/eslint.config.mjs`) keeps `cli/` off `@repo/factory` and `operator/` off `@repo/cell` and `@repo/factory` entirely; `packages/cell/eslint.config.mjs` keeps the package off `@repo/factory`, `@repo/sqlite-kit`, and `@repo/genba`.
+Holds `domain/`, `ports/`, `adapters/`, `runtime/`, `builtin/` (built-in `ROLE.md` templates), and `probes.ts`. Git runs through `@repo/forge/git`, wired in `runtime/deps.ts` and `probes.ts`; the gh/glab adapters stay in `adapters/forge/`. Exports `@repo/cell/main`, `@repo/cell/loop`, and `@repo/cell/deps` for the `genba __cell` entrypoint and standalone runtime. ESLint (`apps/genba/eslint.config.mjs`) keeps `cli/` off `@repo/factory` and `operator/` off `@repo/cell` and `@repo/factory` entirely; `packages/cell/eslint.config.mjs` keeps the package off `@repo/factory`, `@repo/sqlite-kit`, and `@repo/genba`.
 
 ```text
 packages/cell/src/
@@ -122,7 +127,6 @@ packages/cell/src/
 ├── builtin/                # Built-in ROLE.md templates and their registry
 ├── ports/                  # git, forge, runner, operator, loopback-api
 ├── adapters/
-│   ├── git/                # worktree & branch operations
 │   ├── forge/              # gh / glab router + auth/PR probes
 │   ├── runners/            # claude, codex, copilot, cursor, opencode, antigravity, herdr, headless
 │   ├── operator-endpoint/  # per-job loopback server for `genba operator`

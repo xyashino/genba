@@ -7,7 +7,7 @@ import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { parseLine } from '@repo/line/line';
 import { parseRepoManifest } from '@repo/line/manifest';
-import { createGitAdapter } from '../adapters/git/git.ts';
+import { createGitAdapter } from '../probes.ts';
 import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
 import type { RunSpec } from '../ports/runner.port.ts';
 import type { CellDeps, JobContext, Workspace } from '../runtime/context.ts';

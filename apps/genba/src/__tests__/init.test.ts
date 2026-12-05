@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGitAdapter } from '@repo/cell/adapters/git/git';
+import { createGitAdapter } from '@repo/cell/probes';
 import { createRunnerCatalog } from '@repo/cell/adapters/runners/catalog';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
