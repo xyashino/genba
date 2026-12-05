@@ -11,4 +11,4 @@ date: 2026-12-05
 - Narrowed from the order: `gh`, `glab`, router, cli and detect stay in `packages/cell`; forge markers and `genba:*` markers are not unified yet
 - `packages/forge` unchanged; `packages/factory`, `packages/line`, `apps/hub`, `apps/web` stay free of `@repo/forge`
 - `docs/architecture.md` and `docs/boundaries.md` list `packages/forge` and its dependency edges
-- Gap: the cell test for secrets kept after a later commit or a merge is gone; forge's git tests do not cover it yet
+- Kept the cell git cases forge does not cover: secrets kept after a later commit or a merge, origin-only parent stacking, fetch failure (`__tests__/git-wiring.test.ts`)
