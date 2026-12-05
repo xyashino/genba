@@ -1,8 +1,8 @@
 import { join } from 'node:path';
+import { createGitClient } from '@repo/forge/git';
 import { createForgeRouter } from '../adapters/forge/router.ts';
 import { createFileLock } from '@repo/host/fs/lock';
 import { createNodeFs } from '@repo/host/fs/node-fs';
-import { createGitAdapter } from '../adapters/git/git.ts';
 import { createLoopbackEndpoint } from '../adapters/operator-endpoint/loopback.ts';
 import { selfCommand } from '@repo/host/process/self';
 import { createProcessAdapter } from '@repo/host/process/spawn';
@@ -23,7 +23,7 @@ export type CellWiring = Pick<
 /** The real adapters of a Cell, whoever answers its API. */
 export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
   const processes = createProcessAdapter();
-  const git = createGitAdapter(processes);
+  const git = createGitClient(processes, createNodeFs());
   return {
     ...wiring,
     git,

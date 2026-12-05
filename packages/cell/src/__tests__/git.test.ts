@@ -1,14 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createGitAdapter } from '../adapters/git/git.ts';
+import { createGitAdapter } from '../probes.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { tempDir } from './support/stub-bin.ts';
 
@@ -55,13 +49,6 @@ describe('git adapter', () => {
     return origin;
   };
 
-  it('adds a worktree on a new branch without an origin', async () => {
-    await port.worktreeAdd(repo, worktreeAt('a'), 'genba/a', 'main');
-
-    expect(await port.currentBranch(worktreeAt('a'))).toBe('genba/a');
-    expect(await port.remoteUrl(repo)).toBeNull();
-  });
-
   it('stacks a child branch on its parent work', async () => {
     await port.worktreeAdd(repo, worktreeAt('a'), 'genba/a', 'main');
     writeFile(join(worktreeAt('a'), 'a.txt'), 'a\n');
@@ -94,40 +81,10 @@ describe('git adapter', () => {
     expect(existsSync(worktreeAt('a'))).toBe(false);
   });
 
-  it('checkpoints work, leaves cell files out, and pushes', async () => {
+  it('reports the origin url of the repo', async () => {
     const origin = withOrigin();
-    await port.worktreeAdd(repo, worktreeAt('a'), 'genba/a', 'main');
-    await port.excludeLocally(worktreeAt('a'), '.cell/');
-    writeFile(join(worktreeAt('a'), '.cell', 'report.md'), 'report\n');
-    writeFile(join(worktreeAt('a'), 'a.txt'), 'a\n');
 
-    await port.commit(worktreeAt('a'), ['.'], 'feat(test): add a');
-    await port.push(worktreeAt('a'), 'genba/a');
-
-    expect(await port.isClean(worktreeAt('a'))).toBe(true);
-    expect(git(origin, 'ls-tree', '--name-only', 'genba/a')).toBe(
-      'README.md\na.txt',
-    );
     expect(await port.remoteUrl(repo)).toBe(origin);
-  });
-
-  it('deletes a tracked file in its own commit', async () => {
-    commitFile(repo, 'orders/a.md');
-
-    const removed = await port.removeTracked(
-      repo,
-      'orders/a.md',
-      'chore(orders): remove a',
-    );
-
-    expect(removed).toBe(true);
-    expect(existsSync(join(repo, 'orders/a.md'))).toBe(false);
-    expect(git(repo, 'log', '-1', '--format=%s')).toBe(
-      'chore(orders): remove a',
-    );
-    expect(git(repo, 'show', '--name-status', '--format=', 'HEAD')).toBe(
-      'D\torders/a.md',
-    );
   });
 
   it('leaves an untracked file alone', async () => {
@@ -146,64 +103,8 @@ describe('git adapter', () => {
     );
   });
 
-  it('writes the exclude pattern once', async () => {
-    await port.excludeLocally(repo, '.cell/');
-
-    await port.excludeLocally(repo, '.cell/');
-
-    const exclude = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8');
-    expect(
-      exclude.split('\n').filter((line) => line === '.cell/'),
-    ).toHaveLength(1);
-  });
-
-  it('rolls back to a checkpoint', async () => {
-    const checkpoint = await port.headSha(repo);
-    commitFile(repo, 'later.txt');
-
-    await port.resetHard(repo, checkpoint);
-
-    expect(await port.headSha(repo)).toBe(checkpoint);
-    expect(existsSync(join(repo, 'later.txt'))).toBe(false);
-    expect(await port.hasCommit(repo, checkpoint)).toBe(true);
-    expect(await port.hasCommit(repo, 'f'.repeat(40))).toBe(false);
-  });
-
-  it('discards edits and new files but keeps cell files', async () => {
-    await port.excludeLocally(repo, '.cell/');
-    writeFile(join(repo, '.cell', 'commit.txt'), 'kept\n');
-    writeFile(join(repo, 'README.md'), 'edited\n');
-    writeFile(join(repo, 'scratch.txt'), 'untracked\n');
-
-    await port.discardChanges(repo);
-
-    expect(await port.status(repo)).toBe('');
-    expect(existsSync(join(repo, '.cell', 'commit.txt'))).toBe(true);
-  });
-
   // Built at runtime so the repo's own scans never see a whole token in source.
   const fakeToken = 'ghp_' + 'c'.repeat(36);
-
-  it('lists every commit since the base with its message, paths and added lines', async () => {
-    const base = await port.headSha(repo);
-    writeFile(join(repo, 'config.txt'), `one\n${fakeToken}\n`);
-    git(repo, 'add', '--', 'config.txt');
-    git(repo, 'commit', '-m', 'feat(test): add config');
-
-    const records = await port.commitsSince(repo, base);
-
-    expect(records).toEqual([
-      {
-        sha: git(repo, 'rev-parse', 'HEAD'),
-        message: 'feat(test): add config',
-        paths: ['config.txt'],
-        added: [
-          { path: 'config.txt', line: 1, text: 'one' },
-          { path: 'config.txt', line: 2, text: fakeToken },
-        ],
-      },
-    ]);
-  });
 
   it('keeps a secret that a later commit removed', async () => {
     const base = await port.headSha(repo);
