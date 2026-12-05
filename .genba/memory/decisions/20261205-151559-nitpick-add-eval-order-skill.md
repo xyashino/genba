@@ -21,6 +21,7 @@ tags: [nitpick, skills, eval]
 - Judge's read-only and blind rules hold by instruction only: Explore has Bash, so git metadata stays reachable
 - Single read-only role runs the whole line: `planner` on `feature` only; `doctor` is not covered (its `audit.md` is outside the readable run files)
 - The 1-station drop rests on reading `sourceOf` (station-deliver.ts:54-66), which returns empty for undeclared outputs; not run
+- Changes from the order: 1-station single-role recipe replaced, owner-accepted
 - Recipe 3 pins A to a resolved `origin/main` SHA; judge copies redact variant names before judging
 - Newest slug match wins in step 3; the report names that folder id
 - Scratch branch and worktree cleanup is offered, never automatic
