@@ -47,7 +47,8 @@ const USAGE = `usage: genba <command>
   stop                         stop cells and the daemon
   orders import [<path>...]    queue orders/*.md, or the given files and folders
   run <order.md>               queue one order and follow it to the end
-  run <order.md> --once        run it here: no daemon, no queue
+  run <order.md> --once [--no-deliver] [--slug <name>] [--line <name>] [--base <ref>]
+                               run it here: no daemon, no queue; --no-deliver keeps it local
   queue [--json]               list orders
   sync [--json]                record merged or closed PRs of delivered orders
   checks [--json]              CI result of each delivered PR
@@ -77,6 +78,10 @@ const parse = (argv: readonly string[]) =>
       json: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
       once: { type: 'boolean', default: false },
+      'no-deliver': { type: 'boolean', default: false },
+      slug: { type: 'string' },
+      line: { type: 'string' },
+      base: { type: 'string' },
       now: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       cell: { type: 'string' },
@@ -144,7 +149,25 @@ const route = (
       return first === 'import' ? runImport(deps, positionals.slice(2)) : null;
     case 'run':
       if (first === undefined) return null;
-      return values.once ? runOnce(deps, first) : runRun(deps, first);
+      if (values.once) {
+        return runOnce(deps, first, {
+          noDeliver: values['no-deliver'],
+          slug: values.slug,
+          line: values.line,
+          base: values.base,
+        });
+      }
+      if (
+        values['no-deliver'] ||
+        values.slug !== undefined ||
+        values.line !== undefined ||
+        values.base !== undefined
+      ) {
+        throw new CliError(
+          '--no-deliver, --slug, --line and --base need --once',
+        );
+      }
+      return runRun(deps, first);
     case 'queue':
       return runQueue(deps, { json });
     case 'sync':

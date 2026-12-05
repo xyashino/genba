@@ -74,6 +74,7 @@ const discardHistory = async (
 };
 
 const resolveBaseBranch = async (job: JobContext): Promise<string> => {
+  if (job.baseRef !== undefined) return job.baseRef;
   const parent = job.assignment.parentBranch;
   if (parent === null) return job.manifest.git.baseBranch;
   const hasOrigin = (await job.git.remoteUrl(job.repoRoot)) !== null;

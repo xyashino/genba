@@ -38,6 +38,17 @@ const hookLog = join(work, 'hooks.log');
 const herdrLog = join(work, 'herdr.log');
 let env: Record<string, string | undefined> = {};
 
+type LocalMetrics = {
+  slug: string;
+  status: string;
+  line: string;
+  baseSha: string;
+  headSha: string;
+  branch: string;
+  diff: { filesChanged: number; insertions: number; deletions: number };
+  stations: { stationId: string }[];
+};
+
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim();
 
@@ -121,6 +132,25 @@ const addOrder = (slug: string, body: string, line = 'standard'): string => {
   writeFileSync(path, `---\ntitle: ${slug}\nline: ${line}\n---\n${body}\n`);
   return path;
 };
+
+const localRunOf = (slug: string): { dir: string; metrics: LocalMetrics } => {
+  const runs = join(repo, DATA_DIR, 'runs');
+  for (const id of readdirSync(runs)) {
+    const dir = join(runs, id);
+    if (!existsSync(join(dir, 'metrics.json'))) continue;
+    const metrics = JSON.parse(
+      readFileSync(join(dir, 'metrics.json'), 'utf8'),
+    ) as LocalMetrics;
+    if (metrics.slug === slug) return { dir, metrics };
+  }
+  throw new Error(`no local run for ${slug}`);
+};
+
+const localBranches = (pattern: string): string =>
+  git(repo, 'branch', '--list', pattern);
+
+const originRefs = (): string =>
+  git(origin, 'for-each-ref', '--format=%(refname) %(objectname)');
 
 describe('standalone genba on a fresh non-Bun repo', () => {
   beforeAll(async () => {
@@ -848,6 +878,207 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(readFileSync(herdrLog, 'utf8')).not.toMatch(/^workspace close /m);
       rmSync(role);
       writeFileSync(config, original);
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'runs a one-off order to the end without pushing or opening anything',
+    () => {
+      const callsBefore = forge().calls.length;
+      const originBefore = originRefs();
+
+      const output = genba(
+        'run',
+        addOrder('local-only', 'Add a greeting file.'),
+        '--once',
+        '--no-deliver',
+      );
+
+      expect(output).toContain('local-only: delivered');
+      expect(forge().calls).toHaveLength(callsBefore);
+      expect(originRefs()).toBe(originBefore);
+      expect(localBranches('genba/local-only')).toContain('genba/local-only');
+      expect(existsSync(join(repo, '.worktrees', 'local-only'))).toBe(false);
+      const { dir, metrics } = localRunOf('local-only');
+      expect(metrics).toMatchObject({
+        slug: 'local-only',
+        status: 'delivered',
+        line: 'standard',
+        branch: 'genba/local-only',
+        headSha: git(repo, 'rev-parse', 'genba/local-only'),
+        baseSha: git(repo, 'rev-parse', 'origin/main'),
+      });
+      expect(metrics.stations.map((station) => station.stationId)).toContain(
+        'build',
+      );
+      expect(readFileSync(join(dir, 'diff.patch'), 'utf8')).toContain(
+        '+++ b/greeting.txt',
+      );
+      expect(metrics.diff.filesChanged).toBeGreaterThan(0);
+      git(repo, 'branch', '-D', 'genba/local-only');
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'runs two variants of one order file side by side under their own slugs',
+    () => {
+      const path = addOrder('twin', 'Add a greeting file.');
+
+      const first = genba(
+        'run',
+        path,
+        '--once',
+        '--no-deliver',
+        '--slug',
+        'twin-a',
+      );
+      const second = genba(
+        'run',
+        path,
+        '--once',
+        '--no-deliver',
+        '--slug',
+        'twin-b',
+      );
+
+      expect(first).toContain('twin-a: delivered');
+      expect(second).toContain('twin-b: delivered');
+      expect(localBranches('genba/twin-*')).toContain('genba/twin-a');
+      expect(localBranches('genba/twin-*')).toContain('genba/twin-b');
+      expect(localRunOf('twin-a').metrics.status).toBe('delivered');
+      expect(localRunOf('twin-b').metrics.status).toBe('delivered');
+      git(repo, 'branch', '-D', 'genba/twin-a', 'genba/twin-b');
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'takes the line from --line instead of the order file',
+    () => {
+      const path = addOrder('lined', 'Add a greeting file.');
+
+      genba(
+        'run',
+        path,
+        '--once',
+        '--no-deliver',
+        '--slug',
+        'lined-fast',
+        '--line',
+        'fast',
+      );
+
+      expect(localRunOf('lined-fast').metrics.line).toBe('fast');
+      git(repo, 'branch', '-D', 'genba/lined-fast');
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'starts the worktree from the --base commit and refuses an unknown ref',
+    () => {
+      const base = git(
+        repo,
+        'commit-tree',
+        'HEAD^{tree}',
+        '-p',
+        'HEAD',
+        '-m',
+        'chore(repo): base',
+      );
+      const path = addOrder('based', 'Add a greeting file.');
+
+      genba('run', path, '--once', '--no-deliver', '--base', base);
+
+      expect(localRunOf('based').metrics.baseSha).toBe(base);
+      git(repo, 'branch', '-D', 'genba/based');
+
+      const refusal = refusedBy(
+        repo,
+        'run',
+        path,
+        '--once',
+        '--no-deliver',
+        '--base',
+        'nope',
+      );
+      expect(refusal.stderr).toContain('--base "nope" does not resolve');
+      expect(localBranches('genba/based')).toBe('');
+      expect(existsSync(join(repo, '.worktrees', 'based'))).toBe(false);
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'combines the local flags with zero forge or push calls',
+    () => {
+      const base = git(
+        repo,
+        'commit-tree',
+        'HEAD^{tree}',
+        '-p',
+        'HEAD',
+        '-m',
+        'chore(repo): base two',
+      );
+      const stateBefore = JSON.stringify(forge());
+      const originBefore = originRefs();
+
+      genba(
+        'run',
+        addOrder('combo', 'Add a greeting file.'),
+        '--once',
+        '--no-deliver',
+        '--slug',
+        'alt',
+        '--line',
+        'fast',
+        '--base',
+        base,
+      );
+
+      expect(JSON.stringify(forge())).toBe(stateBefore);
+      expect(originRefs()).toBe(originBefore);
+      expect(localRunOf('alt').metrics).toMatchObject({
+        status: 'delivered',
+        line: 'fast',
+        baseSha: base,
+      });
+      git(repo, 'branch', '-D', 'genba/alt');
+    },
+    SETTLE_MS,
+  );
+
+  it(
+    'keeps a blocked local run in its worktree and makes no draft PR or issue',
+    () => {
+      const stateBefore = JSON.stringify(forge());
+      const path = addOrder('local-stuck', 'FORCE_FAILURE');
+
+      // An earlier test marks the agent as fixed; the forced failure needs it unset.
+      rmSync(agentFixed, { force: true });
+      const refusal = (() => {
+        try {
+          return refusedBy(repo, 'run', path, '--once', '--no-deliver');
+        } finally {
+          writeFileSync(agentFixed, '');
+        }
+      })();
+
+      expect(refusal.status).not.toBe(0);
+      expect(JSON.stringify(forge())).toBe(stateBefore);
+      expect(existsSync(join(repo, '.worktrees', 'local-stuck'))).toBe(true);
+      expect(localRunOf('local-stuck').metrics.status).toBe('blocked');
+      git(
+        repo,
+        'worktree',
+        'remove',
+        '--force',
+        join(repo, '.worktrees', 'local-stuck'),
+      );
+      git(repo, 'branch', '-D', 'genba/local-stuck');
     },
     SETTLE_MS,
   );

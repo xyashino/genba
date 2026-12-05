@@ -144,6 +144,16 @@ guards:
 - Does not check the daemon queue: do not run a slug both ways at once.
 - No supervisor: after `kill -9` or power loss, the agent process and workspace may remain.
 - A loopback endpoint still serves `genba operator` for the running agent.
+- `--no-deliver`: runs the full line but never pushes, opens a PR/MR or files an Andon issue, on delivery or escalation. `genba/<slug>` stays local; the worktree is removed when delivered and kept when blocked or interrupted.
+- `--slug <name>`: overrides the order slug for this run. Lowercase `[a-z0-9-]` only. Lock, branch `genba/<slug>` and worktree `.worktrees/<slug>` follow it, so two variants of one order file can run. Default: the order slug, refused if `genba/<slug>` exists.
+- `--line <name>`: overrides the order's `line`. The file `.genba/lines/<name>.yml` must exist.
+- `--base <ref>`: starts the worktree from this ref or commit instead of `origin/<baseBranch>`. Refused when it does not resolve to a commit.
+- `--no-deliver`, `--slug`, `--line` and `--base` need `--once`; without it they are refused.
+- Local artifacts in `.genba-local/runs/<orderId>/`, written only by `--no-deliver` runs:
+  - `diff.patch`: `git diff <baseSha> <headSha>`; empty when nothing changed.
+  - `metrics.json`: `slug`, `orderTitle`, `line`, `baseSha`, `headSha`, `branch`, `status` (`delivered` | `blocked` | `failed`), `durationMs` (order start to the last delivery attempt), `diff` (`filesChanged`, `insertions`, `deletions`), `stations` (`stationId`, `attempts`, `outcome`, `runner`, `model`, `durationMs`, `costUsd`, `usage`; agent values from the station's last attempt).
+  - `status` is that of the last delivery or escalation attempt: `failed` when it neither delivered nor blocked.
+- `--no-deliver` runs have no `prNumber`, so `genba dream` skips them.
 
 ## Dream (`genba dream`)
 
