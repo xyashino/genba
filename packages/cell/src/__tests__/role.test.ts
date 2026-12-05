@@ -15,7 +15,6 @@ input:
   order: string
   checks: string
   feedback: string
-  lessons: string
   operatorCommand: string
 outputs:
   report:
@@ -109,7 +108,6 @@ describe('Role contracts and live guards', () => {
       order: 'Add handler',
       checks: 'go test ./...',
       feedback: 'None',
-      lessons: 'None',
       operatorCommand: 'genba operator',
     });
     expect(rendered).toContain('You implement the work order alone.');

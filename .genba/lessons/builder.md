@@ -1,6 +1,0 @@
-- CI hosts have no runner CLIs (`claude`, `herdr`); the local gate does
-  - Tests must not probe the real PATH: use a stub binary or `createRunnerCatalog(async () => true)`
-- One `.genba/memory/decisions/` entry per order
-  - On a retry edit it; never add a second one
-  - Body bullets at most 240 characters; stage, then run `bun run nitpick:check`
-- In Markdown tables, change only the rows the order needs; no re-padding

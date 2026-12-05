@@ -95,7 +95,6 @@ input:
   order: string
   checks: string
   feedback: string
-  lessons: string
   operatorCommand: string
 outputs:
   report: { file: report.md }
@@ -110,7 +109,6 @@ guards:
 - **Memory check**: any change under `memory` checks every page live: relative links inside `memory` resolve; `title` and `summary` present; `decisions/` records need `summary` and `why` instead; `knowledge/` and `notes/` pages list `sources`; each source is a repo file (no PR numbers, URLs or `.genba-local/`) and not a replaced decision. Violations are reported by `genba operator done`; `genba doctor` fails on them.
 - **Live gatekeeping**: failed output/guard checks return non-zero to `genba operator done` so the live agent fixes them in-session.
 - **Runner quirks stay in adapters**: CLI-specific rules live in `adapters/runners/*.ts`, never in `ROLE.md`. Each adapter maps its CLI to one common API (`buildCommand`, `buildHeadlessCommand`, `parseOutput`).
-- **Role lessons**: optional `.genba/lessons/<role>.md` injects recurring repo-specific fixes into context.
 - **Built-in `kaizen`**: the dream consolidator. It writes only `.genba/memory/**` and runs in the `dream` line (`kaizen` station -> `deliver`). Its `ROLE.md` is in `packages/cell/src/builtin/roles/kaizen/`.
 
 ## Orders, Retries, Incidents
