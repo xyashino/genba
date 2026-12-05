@@ -1,0 +1,273 @@
+import { z } from 'zod';
+import type { ProcessPort } from '@repo/host/ports/process.port';
+import { composeBody, fitTitle, recordedTitleOf, titleFor } from './body.ts';
+import {
+  ARG_BYTES_LIMIT,
+  bodyArgs,
+  createdRefOf,
+  issueMarkerOf,
+  issueUpdateWarnings,
+  parseForgeJson,
+  runForgeCli,
+} from './cli.ts';
+import type { AdapterOptions } from './cli.ts';
+import type {
+  CheckOutcome,
+  PrCheck,
+  PrOutcome,
+  PublishPrSpec,
+  RemoteForgeClient,
+  UpsertIssueSpec,
+} from './types.ts';
+
+const GH = 'gh';
+const PR_URL = /https:\/\/\S+\/pull\/(\d+)/;
+const ISSUE_URL = /https:\/\/\S+\/issues\/(\d+)/;
+const ISSUE_SCAN_LIMIT = '1000';
+const BODY_LIMIT = Math.min(65_536, ARG_BYTES_LIMIT);
+const PASSING_CONCLUSIONS = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
+const PENDING_STATES = ['PENDING', 'EXPECTED'];
+const PR_STATUS = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const;
+
+const refShape = { number: z.number().int().positive(), url: z.url() };
+const openPrsSchema = z.array(
+  z.object({
+    ...refShape,
+    isDraft: z.boolean(),
+    title: z.string(),
+    body: z.string().nullable(),
+  }),
+);
+const issuesSchema = z.array(
+  z.object({
+    ...refShape,
+    title: z.string(),
+    body: z.string().nullable(),
+  }),
+);
+const prStateSchema = z.object({
+  state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
+});
+const rollupSchema = z.object({
+  statusCheckRollup: z.array(
+    z.discriminatedUnion('__typename', [
+      z.object({
+        __typename: z.literal('CheckRun'),
+        name: z.string(),
+        status: z.string(),
+        conclusion: z.string(),
+      }),
+      z.object({
+        __typename: z.literal('StatusContext'),
+        context: z.string(),
+        state: z.string(),
+      }),
+    ]),
+  ),
+});
+
+type RollupItem = z.infer<typeof rollupSchema>['statusCheckRollup'][number];
+
+// Omitting the field keeps the forge's current body.
+const bodyField = (body: string | null): Record<string, string> =>
+  body === null ? {} : { body };
+
+const outcomeOf = (item: RollupItem): CheckOutcome => {
+  if (item.__typename === 'CheckRun') {
+    if (item.status !== 'COMPLETED') return 'pending';
+    return PASSING_CONCLUSIONS.includes(item.conclusion)
+      ? 'passing'
+      : 'failing';
+  }
+  if (PENDING_STATES.includes(item.state)) return 'pending';
+  return item.state === 'SUCCESS' ? 'passing' : 'failing';
+};
+
+const checkOf = (item: RollupItem): PrCheck => ({
+  name: item.__typename === 'CheckRun' ? item.name : item.context,
+  outcome: outcomeOf(item),
+});
+
+export const createGhClient = (
+  process: ProcessPort,
+  { host, redact }: AdapterOptions = {},
+): RemoteForgeClient => {
+  const gh = (args: readonly string[], cwd: string): Promise<string> =>
+    runForgeCli(process, GH, args, cwd, redact);
+  // `gh pr edit` and `gh issue edit` of older releases query Projects (classic) and fail.
+  const patch = (
+    cwd: string,
+    resource: string,
+    fields: Record<string, string>,
+  ): Promise<string> =>
+    gh(
+      [
+        ...['api', `repos/{owner}/{repo}/${resource}`, '--method', 'PATCH'],
+        ...(host ? ['--hostname', host] : []),
+        ...Object.entries(fields).flatMap(([key, value]) => [
+          '--raw-field',
+          `${key}=${value}`,
+        ]),
+      ],
+      cwd,
+    );
+  // `pr view <branch>` would also match a merged or closed PR, so only open ones are listed.
+  const openPrOf = async ({ cwd, branch }: PublishPrSpec) => {
+    const stdout = await gh(
+      [
+        ...['pr', 'list', '--head', branch, '--state', 'open'],
+        ...['--json', 'number,url,isDraft,title,body', '--limit', '1'],
+      ],
+      cwd,
+    );
+    return parseForgeJson(openPrsSchema, stdout, 'gh pr list')[0];
+  };
+  return {
+    publishPr: async (spec) => {
+      const { cwd, branch, baseBranch, title, body, draft, wipTitle } = spec;
+      const open = await openPrOf(spec);
+      if (open === undefined) {
+        const next = fitTitle(title);
+        const composed = composeBody({
+          existing: null,
+          body,
+          title: next,
+          limit: BODY_LIMIT,
+        });
+        const stdout = await gh(
+          [
+            ...['pr', 'create', '--base', baseBranch, '--head', branch],
+            ...['--title', next, ...bodyArgs('--body', composed.body)],
+            ...(draft ? ['--draft'] : []),
+          ],
+          cwd,
+        );
+        return {
+          ...createdRefOf(stdout, PR_URL, 'gh pr create'),
+          warnings: composed.warnings,
+        };
+      }
+      const next = titleFor({
+        existing: open.title,
+        wanted: fitTitle(title),
+        recorded: recordedTitleOf(open.body),
+        wipTitle,
+      });
+      const composed = composeBody({
+        existing: open.body ?? '',
+        body,
+        title: next.record,
+        limit: BODY_LIMIT,
+      });
+      const id = String(open.number);
+      await patch(cwd, `pulls/${id}`, {
+        base: baseBranch,
+        title: next.title,
+        ...bodyField(composed.body),
+      });
+      if (open.isDraft !== draft) {
+        await gh(['pr', 'ready', id, ...(draft ? ['--undo'] : [])], cwd);
+      }
+      return {
+        url: open.url,
+        number: open.number,
+        warnings: composed.warnings,
+      };
+    },
+    upsertIssue: async ({
+      cwd,
+      key,
+      title,
+      body,
+      labels = [],
+    }: UpsertIssueSpec) => {
+      const stdout = await gh(
+        [
+          ...['issue', 'list', '--state', 'open'],
+          ...['--json', 'number,url,title,body', '--limit', ISSUE_SCAN_LIMIT],
+        ],
+        cwd,
+      );
+      const marker = issueMarkerOf(key);
+      const existing = parseForgeJson(
+        issuesSchema,
+        stdout,
+        'gh issue list',
+      ).find((issue) => issue.body?.includes(marker));
+      const managed = `${body}\n\n${marker}`.trim();
+      if (existing !== undefined) {
+        const next = titleFor({
+          existing: existing.title,
+          wanted: fitTitle(title),
+          recorded: recordedTitleOf(existing.body),
+        });
+        const composed = composeBody({
+          existing: existing.body ?? '',
+          body: managed,
+          title: next.record,
+          limit: BODY_LIMIT,
+        });
+        const warnings = await issueUpdateWarnings(composed.warnings, () =>
+          patch(cwd, `issues/${existing.number}`, {
+            title: next.title,
+            ...bodyField(composed.body),
+          }),
+        );
+        return { url: existing.url, number: existing.number, warnings };
+      }
+      for (const label of labels) {
+        // Fails when the label exists; any other cause resurfaces from `issue create`.
+        await process.run(
+          GH,
+          [
+            ...['label', 'create', label.name, '--color', label.color],
+            ...(label.description ? ['--description', label.description] : []),
+          ],
+          cwd,
+        );
+      }
+      const next = fitTitle(title);
+      const composed = composeBody({
+        existing: null,
+        body: managed,
+        title: next,
+        limit: BODY_LIMIT,
+      });
+      const created = await gh(
+        [
+          ...['issue', 'create'],
+          ...labels.flatMap((label) => ['--label', label.name]),
+          ...['--title', next, ...bodyArgs('--body', composed.body)],
+        ],
+        cwd,
+      );
+      return {
+        ...createdRefOf(created, ISSUE_URL, 'gh issue create'),
+        warnings: composed.warnings,
+      };
+    },
+    getPrStatus: async (cwd, prNumber): Promise<PrOutcome> => {
+      const stdout = await gh(
+        ['pr', 'view', String(prNumber), '--json', 'state'],
+        cwd,
+      );
+      const { state } = parseForgeJson(prStateSchema, stdout, 'gh pr view');
+      return PR_STATUS[state];
+    },
+    getPrChecks: async (cwd, prNumber) => {
+      const stdout = await gh(
+        ['pr', 'view', String(prNumber), '--json', 'statusCheckRollup'],
+        cwd,
+      );
+      return parseForgeJson(
+        rollupSchema,
+        stdout,
+        'gh pr view',
+      ).statusCheckRollup.map(checkOf);
+    },
+    checkAuth: async (cwd) => {
+      const args = ['auth', 'status', ...(host ? ['--hostname', host] : [])];
+      return (await process.run(GH, args, cwd)).exitCode === 0;
+    },
+  };
+};

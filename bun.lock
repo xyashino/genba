@@ -130,6 +130,23 @@
         "vitest": "catalog:",
       },
     },
+    "packages/forge": {
+      "name": "@repo/forge",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/host": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/eslint-config": "workspace:*",
+        "@repo/typescript-config": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "eslint": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/host": {
       "name": "@repo/host",
       "version": "0.0.0",
@@ -332,6 +349,8 @@
     "@repo/eslint-config": ["@repo/eslint-config@workspace:packages/eslint-config"],
 
     "@repo/factory": ["@repo/factory@workspace:packages/factory"],
+
+    "@repo/forge": ["@repo/forge@workspace:packages/forge"],
 
     "@repo/genba": ["@repo/genba@workspace:apps/genba"],
 
