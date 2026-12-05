@@ -32,7 +32,6 @@ export const cellDirOf = (cellId: string): string => `${CELLS_DIR}/${cellId}`;
 export const timelinePathOf = (cellId: string): string =>
   `${cellDirOf(cellId)}/events.jsonl`;
 
-/** What crashed predecessors of this Cell logged. */
 export const crashPathOf = (cellId: string): string =>
   `${cellDirOf(cellId)}/crash.jsonl`;
 
@@ -45,7 +44,6 @@ export const runSummaryPathOf = (orderId: string): string =>
 export const runFailuresPathOf = (orderId: string): string =>
   `${orderRunsDirOf(orderId)}/${RUN_FAILURES_FILE}`;
 
-/** Which dream PR took this run's knowledge. */
 export const dreamMarkPathOf = (orderId: string): string =>
   `${orderRunsDirOf(orderId)}/${DREAM_MARK_FILE}`;
 

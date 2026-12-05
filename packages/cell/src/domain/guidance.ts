@@ -8,13 +8,11 @@ const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
 const NAME_FIELD = /^name:\s*(.+)$/m;
 const DESC_FIELD = /^description:\s*(.+)$/m;
 
-/** One listed rule or skill: exact candidates (must exist) or a glob under a base dir (optional). */
 export type GuidanceEntry =
   | { kind: 'exact'; candidates: readonly string[] }
   | { kind: 'glob'; baseDir: string; pattern: string };
 
 export type ResolvedGuidance = {
-  /** repo-relative files to read, without repeats */
   files: string[];
   /** the candidates of each exact entry that matched nothing */
   missing: string[];

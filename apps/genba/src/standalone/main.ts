@@ -83,7 +83,6 @@ const singleOrder = async (deps: CliDeps, path: string) => {
   return order;
 };
 
-/** Runs one parsed order in this process, with its own temporary Cell. */
 export const runOrderOnce = async (
   deps: CliDeps,
   order: ParsedOrder,
@@ -205,6 +204,5 @@ export const runOrderOnce = async (
   }
 };
 
-/** `genba run --once`: one order in this process, with its own temporary Cell. */
 export const runOnce = async (deps: CliDeps, path: string): Promise<number> =>
   runOrderOnce(deps, await singleOrder(deps, path));

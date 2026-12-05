@@ -70,7 +70,6 @@ export type DecisionInput = {
   steps: readonly ScheduledStep[];
   stationId: string;
   outcome: JobOutcome;
-  /** station that raised the open incident */
   incidentStationId: string | null;
   mechanicRuns: number;
 };

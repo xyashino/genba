@@ -46,7 +46,6 @@ export type DaemonLink = {
 const portHint = (port: number): string =>
   `another genba daemon holds port ${port}: stop it, or set ${PORT_ENV}`;
 
-/** The running daemon of this repo, or null when none answers. */
 export const findDaemon = async (deps: CliDeps): Promise<DaemonLink | null> => {
   const root = realpathSync(await repoRootOf(deps));
   const tokenPath = join(stateDirOf(root), CLI_TOKEN_FILE);

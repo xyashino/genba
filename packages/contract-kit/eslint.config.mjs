@@ -4,7 +4,6 @@ import { config } from '@repo/eslint-config/base';
 export default [
   ...config,
   {
-    // Function style: arrow function expressions only, in implementation and tests.
     files: ['src/**/*.ts'],
     rules: {
       'func-style': ['error', 'expression', { allowArrowFunctions: true }],

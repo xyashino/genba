@@ -66,7 +66,6 @@ export type Supervisor = {
   /** one health pass: bury dead Cells, then respawn up to the target */
   reconcile(): Promise<void>;
   status(): { desired: number; crashLoop: boolean; cells: CellView[] };
-  /** the Cell owning a bearer token */
   cellOfToken(token: string): string | undefined;
   isStopping(cellId: string): boolean;
   setRunner(cellId: string, runner: RunnerProcess | null): void;
@@ -197,7 +196,6 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
     return cellIdOf(slot);
   };
 
-  // Removes everything left by Cells above the target, alive or not.
   const purge = async (above: number): Promise<void> => {
     for (const cellId of await homes.known()) {
       if (slotOf(cellId)! <= above || cells.has(cellId)) continue;

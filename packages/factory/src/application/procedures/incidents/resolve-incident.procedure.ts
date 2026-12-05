@@ -15,7 +15,6 @@ import { cancelQueuedDescendants } from '../../orders/cancel-queued-descendants.
 
 export type Resolution = {
   resolution: IncidentResolution;
-  /** station id */
   stepId?: string;
   diagnosis?: string;
 };

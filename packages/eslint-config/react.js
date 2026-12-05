@@ -32,7 +32,7 @@ export const config = [
     settings: { react: { version: 'detect' } },
     rules: {
       ...pluginReactHooks.configs.recommended.rules,
-      // React scope no longer necessary with new JSX transform.
+      // The new JSX transform does not need React in scope.
       'react/react-in-jsx-scope': 'off',
       // Allow stripping props with `_prefixed` names (e.g. `variant: _variant`).
       '@typescript-eslint/no-unused-vars': [

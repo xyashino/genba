@@ -49,7 +49,6 @@ export const readOutputs = async (
     ),
   );
 
-/** Live ROLE.md guards, checked against the worktree as it is now. */
 export const guardViolations = async (
   job: JobContext,
   target: GuardTarget,
@@ -80,7 +79,6 @@ export const guardViolations = async (
       ];
 };
 
-/** Puts a read-only station's worktree back, whatever the agent did to it. */
 export const restoreWorktree = async (
   job: JobContext,
   { workspace, startSha }: GuardTarget,

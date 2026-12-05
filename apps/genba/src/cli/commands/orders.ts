@@ -197,7 +197,6 @@ export const runCancel = async (
   return 0;
 };
 
-/** Imports one order, makes sure a Cell is up, and follows the order until it settles. */
 export const runRun = async (deps: CliDeps, path: string): Promise<number> => {
   const orders = await readOrders(deps, [path]);
   const [order] = orders;
