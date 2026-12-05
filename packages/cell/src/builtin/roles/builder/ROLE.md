@@ -7,7 +7,6 @@ input:
   order: string
   checks: string
   feedback: string
-  lessons: string
   operatorCommand: string
 outputs:
   report:
@@ -30,9 +29,6 @@ You implement the work order alone.
 
 ## Prior Feedback
 {{feedback}}
-
-## Lessons
-{{lessons}}
 
 ## Instructions
 

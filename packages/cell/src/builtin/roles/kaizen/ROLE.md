@@ -7,7 +7,6 @@ input:
   order: string
   checks: string
   feedback: string
-  lessons: string
   operatorCommand: string
 outputs:
   report:
