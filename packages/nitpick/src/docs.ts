@@ -10,6 +10,7 @@ import type { SettingsSource } from './settings.ts';
 type Docs = {
   files: Map<string, string | Uint8Array>;
   outputDir: string;
+  mirrorDirs: string[];
   problems: string[];
   rulePaths: Map<string, string>;
 };
@@ -20,6 +21,7 @@ type Output = {
   toc?: { agents?: boolean; skills?: boolean; rules?: boolean };
   triggers?: boolean;
   copy?: boolean;
+  mirror?: boolean;
 };
 
 type Item = { importance: Importance; text: string };
@@ -257,8 +259,9 @@ export const buildDocs = (
   const sources = readSources(refs, configDir, problems);
   problems.push(...validateRefs(refs, sources));
 
-  const [primary = DEFAULT_OUTPUT[0] as Output, ...others] =
-    config.output ?? [];
+  const [primary = DEFAULT_OUTPUT[0] as Output, ...rest] = config.output ?? [];
+  const others = rest.filter(({ mirror }) => !mirror);
+  const mirrors = rest.filter(({ mirror }) => mirror);
   const rules = listRules(config);
   const groups = [
     ...new Set([
@@ -552,6 +555,16 @@ export const buildDocs = (
     for (const [file, text] of built.files) files.set(file, text);
   }
 
+  const primaryDir = join(projectRoot, primary.path);
+  for (const { path } of mirrors) {
+    for (const [file, content] of [...files]) {
+      const inside = relative(primaryDir, file);
+      if (!inside.startsWith('..')) {
+        files.set(join(projectRoot, path, inside), content);
+      }
+    }
+  }
+
   const rulePaths = new Map(
     [...unitTargets]
       .filter(([id]) => rules.some((rule) => rule.id === id))
@@ -563,7 +576,8 @@ export const buildDocs = (
 
   return {
     files,
-    outputDir: join(projectRoot, primary.path),
+    outputDir: primaryDir,
+    mirrorDirs: mirrors.map(({ path }) => join(projectRoot, path)),
     problems,
     rulePaths,
   };

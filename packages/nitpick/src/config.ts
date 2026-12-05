@@ -70,6 +70,7 @@ type Output = {
   toc?: { agents?: boolean; skills?: boolean; rules?: boolean };
   triggers?: boolean;
   copy?: boolean;
+  mirror?: boolean;
 };
 
 export type RuleUnit<I extends string = never, K extends string = never> = {

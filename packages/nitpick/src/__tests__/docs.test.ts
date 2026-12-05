@@ -597,6 +597,18 @@ describe('Outputs work when', () => {
     expect(read('.ai', 'GEMINI.md')).toBe(root);
   });
 
+  it('mirrors every first output file under a mirror output', async () => {
+    const { read, keys } = await setup([
+      { path: '.ai', root: 'AGENTS.md' },
+      { path: '.mirror', root: 'AGENTS.md', mirror: true },
+    ]);
+    const mirrored = keys.filter((key) => key.startsWith('.mirror/'));
+    expect(mirrored.length).toBeGreaterThan(0);
+    for (const key of mirrored) {
+      expect(read(key)).toBe(read(key.replace('.mirror/', '.ai/')));
+    }
+  });
+
   it('keeps absolute, external and anchor links in a copy', async () => {
     const { read } = await build({
       output: [

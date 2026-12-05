@@ -42,15 +42,21 @@ const isInside = (root: string, dir: string): boolean => {
   return path !== '' && !path.startsWith('..') && !isAbsolute(path);
 };
 
+const outputDirs = (docs: ReturnType<typeof buildDocs>): string[] => [
+  docs.outputDir,
+  ...docs.mirrorDirs,
+];
+
 const staleFiles = async (
   docs: ReturnType<typeof buildDocs>,
   projectRoot: string,
 ): Promise<string[]> => {
-  const output = resolve(docs.outputDir);
-  if (!isInside(resolve(projectRoot), output)) return [];
   const expected = new Set([...docs.files.keys()].map((file) => resolve(file)));
+  const dirs = outputDirs(docs)
+    .map((dir) => resolve(dir))
+    .filter((dir) => isInside(resolve(projectRoot), dir));
   const found = await Promise.all(
-    MANAGED.map((name) => listFiles(join(output, name))),
+    dirs.flatMap((dir) => MANAGED.map((name) => listFiles(join(dir, name)))),
   );
   return found.flat().filter((file) => !expected.has(resolve(file)));
 };
@@ -120,9 +126,11 @@ export const run = async (
       await writeFile(file, content);
     }
     for (const file of await staleFiles(docs, projectRoot)) await rm(file);
-    for (const name of MANAGED) {
-      const dir = join(resolve(docs.outputDir), name);
-      if (isInside(resolve(projectRoot), dir)) await removeEmptyDirs(dir);
+    for (const output of outputDirs(docs)) {
+      for (const name of MANAGED) {
+        const dir = join(resolve(output), name);
+        if (isInside(resolve(projectRoot), dir)) await removeEmptyDirs(dir);
+      }
     }
     return 0;
   }

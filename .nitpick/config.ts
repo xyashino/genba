@@ -12,6 +12,7 @@ export default config({
       toc: { agents: false, skills: false },
       triggers: true,
     },
+    { path: '.claude', root: 'AGENTS.md', mirror: true },
     { path: '.', root: 'AGENTS.md', copy: true },
     { path: '.', root: 'CLAUDE.md', copy: true },
   ],
