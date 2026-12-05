@@ -45,6 +45,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@repo/contracts": "workspace:*",
+        "@repo/forge": "workspace:*",
         "@repo/host": "workspace:*",
         "@repo/line": "workspace:*",
         "@repo/prompt": "workspace:*",
