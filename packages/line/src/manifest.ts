@@ -45,15 +45,12 @@ const repoDir = (fallback: string) =>
 
 export const repoManifestSchema = z.object({
   project: nonEmptyTrimmed,
-  /** folder holding the `<name>.md` files that roles list under `rules` */
   rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
-  /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
   skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
   /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
   memory: repoDir(MEMORY_DIR),
   // Unknown keys are ignored, so an old custom folder would be dropped silently.
   wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
-  /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
   /** parent variables passed to agents and checks, on top of the base and runner auth lists */
   envAllowlist: z.array(envName).default([]),
@@ -67,7 +64,6 @@ export const repoManifestSchema = z.object({
         .min(1)
         .max(100)
         .default(DEFAULT_DREAM_EVERY_MERGED),
-      /** how long full logs of consolidated runs stay on this machine */
       keepRunsDays: z
         .number()
         .int()

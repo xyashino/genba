@@ -36,7 +36,6 @@ export type CommandLine = {
 export type CommandOptions = {
   model?: string;
   permission?: 'read' | 'write';
-  /** defaults to true */
   headless?: boolean;
 };
 

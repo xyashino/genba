@@ -18,7 +18,6 @@ const ADAPTERS: readonly RunnerAdapter[] = [
 
 const BY_NAME = new Map(ADAPTERS.map((adapter) => [adapter.name, adapter]));
 
-/** Answers whether a binary is on PATH. */
 export type BinaryProbe = (binary: string) => Promise<boolean>;
 
 const onPath: BinaryProbe = async (binary) => Bun.which(binary) !== null;

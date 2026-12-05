@@ -10,7 +10,6 @@ const WORKTREE_MARKER = 'changeover-worktree.done';
 export const WORKTREE_LOG = 'changeover-worktree.log';
 const REPLACES_FILE = 'replaces';
 
-// Returns the failure, or null.
 const runHook = async (
   job: JobContext,
   name: string,
@@ -157,7 +156,6 @@ export const ensureWorktree = async (
   return { path, branch, baseBranch, baseSha };
 };
 
-/** Runs `changeover.worktree` once per worktree; returns the failure, or null. */
 export const runWorktreeHook = async (
   job: JobContext,
   workspace: Workspace,

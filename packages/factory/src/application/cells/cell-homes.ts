@@ -18,7 +18,6 @@ export type CellHomes = {
   /** a fresh log and workspace; after a crash the old log is kept */
   open(cellId: string, options: { crashed: boolean }): Promise<void>;
   close(cellId: string): Promise<void>;
-  /** every Cell that left something behind */
   known(): Promise<string[]>;
   note(cellId: string, action: string, detail?: string): Promise<void>;
 };

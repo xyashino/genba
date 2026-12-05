@@ -163,7 +163,6 @@ export const parseRole = (
   return mergeExtendedRole(parseRole(baseSource), prompt, config);
 };
 
-/** Repo files this role must read, relative to the repo root. */
 export const guidanceOf = (
   { config }: RoleDefinition,
   dirs: { rules: string; skills: string },

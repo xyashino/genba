@@ -75,12 +75,10 @@ export type AgentRunRow = {
 export type DeliveryFacts = {
   title: string;
   objective: string;
-  /** commit message body: the list of behaviour changes */
   changes: string;
   decisions: DecisionEntry[];
   report: string;
   checks: CheckRun[];
-  /** null when the Line has no audit station */
   audit: AuditRun | null;
   stations: StationRow[];
   agentRuns?: AgentRunRow[];
@@ -88,7 +86,6 @@ export type DeliveryFacts = {
 
 export type CompletedStation = {
   stationId: string;
-  /** subject of the station's checkpoint commit; null when it has none */
   subject: string | null;
   changes: string;
 };

@@ -89,7 +89,6 @@ const replacementProblemsOf = (
   return problems;
 };
 
-/** Broken links, missing frontmatter, sources that are no repo file or were replaced. */
 export const memoryProblemsOf = async (
   fs: MemoryFs,
   root: string,

@@ -1,6 +1,5 @@
 import type { RunnerPort } from '../../ports/runner.port.ts';
 
-/** A run that asks for a pane goes to `pane`; every other command stays headless. */
 export const createRoutingRunner = (
   headless: RunnerPort,
   pane: RunnerPort,

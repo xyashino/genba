@@ -50,7 +50,6 @@ const ANDON_TITLE_PREFIX = 'genba andon:';
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Reads a delivery source written as `<station>.<output>`. */
 const sourceOf = async (
   job: JobContext,
   workspace: Workspace,

@@ -55,7 +55,6 @@ const baseBranchOf = async (deps: CliDeps, root: string): Promise<string> => {
   return current.exitCode === 0 ? current.stdout.trim() : 'main';
 };
 
-/** Detects the repo and writes its config, lines, and roles. */
 export const runInit = async (
   deps: CliDeps,
   { force }: { force: boolean },

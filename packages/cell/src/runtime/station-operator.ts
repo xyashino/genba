@@ -66,12 +66,10 @@ export type AgentRun = {
 export type AgentTask = {
   workspace: Workspace;
   stationId: string;
-  /** runner, model, permission and timeout; `profile` names the role */
   agent: AgentDefinition;
   /** values for the ROLE.md inputs, without `operatorCommand` */
   inputs: Record<string, string>;
   stationInputs: readonly StationInput[];
-  /** report verbs this role may use */
   verbs: readonly string[];
   /** turns an accepted report verb into the job outcome, or refuses it */
   accept: (
@@ -248,7 +246,6 @@ const checkpoint = async (
   await job.fs.writeText(marker, `${await job.git.headSha(workspace.path)}\n`);
 };
 
-/** Starts one agent with its own operator endpoint and holds it to the role's guards. */
 export const runAgent = async (
   job: JobContext,
   task: AgentTask,

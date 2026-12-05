@@ -27,7 +27,6 @@ const linesOf = async (fs: FsPort, path: string): Promise<string[]> => {
   }
 };
 
-/** Returns a reader that gives each saved entry once, oldest first. */
 export const timelineReader = (
   fs: FsPort,
   root: string,
@@ -55,7 +54,6 @@ export const timelineReader = (
   };
 };
 
-/** Saved history of the Cells that still exist, then new entries until Ctrl+C. */
 export const runWatchFull = async (
   deps: CliDeps,
   filter: TimelineFilter,
