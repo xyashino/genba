@@ -66,7 +66,7 @@ Derive per variant:
 
 - Pass: `status` is `delivered`.
 - Retries: sum of `attempts - 1` over stations.
-- Cost and tokens: sum `costUsd` and `usage` where present. Missing stays "n/a".
+- Cost and tokens: sum `costUsd` over stations. Tokens: sum `usage.inputTokens` and `usage.outputTokens` over stations, and report `usage.cacheReadTokens` and `usage.cacheWriteTokens` apart. Missing stays "n/a".
 
 Before judging, compare `baseSha` in both `metrics.json`. If they differ, stop, report the mismatch to the user and do not judge. Recipe 3 is exempt: its bases differ on purpose, so each candidate's rules come from its own `baseSha` (step 4.3).
 
@@ -75,7 +75,7 @@ No `metrics.json` means run ended before delivery. Report no result. Do not judg
 ## 4. Blind judge
 
 1. Coin flip: Variant A or B becomes `Candidate 1`, other becomes `Candidate 2`. Keep mapping in own notes. Never write it to a file judge can read.
-2. Copy each `diff.patch` to scratchpad as `candidate-1.patch` and `candidate-2.patch`. Keep copies outside repo.
+2. Copy each `diff.patch` to scratchpad as `candidate-1.patch` and `candidate-2.patch`. Keep copies outside repo. In the copies only (never the run folder), replace every line that names a variant's slug, line, role, `eval-a`, `eval-b` or `eval/<name>` with `[redacted]`. Tell the user the judge saw redacted patches.
 3. Spawn one fresh read-only subagent (Agent tool, `subagent_type: "Explore"`). Give it only:
    - order body,
    - two patch paths,
@@ -132,16 +132,15 @@ Then ask before cleanup. Offer to delete `genba/<slug>-eval-a` and `genba/<slug>
    genba run <order.md> --once --no-deliver --slug <slug>-eval-b --base <pinned-sha>
    ```
 
-3. **Rules or memory ablation**: scratch branch `eval/<name>` with edit as one local commit. Never push. Run `--base origin/main` (A) against `--base eval/<name>` (B). Repo-root files untouched, so runs may go parallel. Judge rules per step 4.3 (own `baseSha` per candidate).
+3. **Rules or memory ablation**: scratch branch `eval/<name>` with edit as one local commit. Never push. Resolve `origin/main` to a SHA first (`git fetch origin && git rev-parse origin/main`) and run A against that SHA, B against `--base eval/<name>`. Repo-root files untouched, so runs may go parallel. Judge rules per step 4.3 (own `baseSha` per candidate).
 
    ```sh
-   genba run <order.md> --once --no-deliver --slug <slug>-eval-a --base origin/main
+   genba run <order.md> --once --no-deliver --slug <slug>-eval-a --base <main-sha>
    genba run <order.md> --once --no-deliver --slug <slug>-eval-b --base eval/<name>
    ```
 
-4. **Single read-only role, whole line runs**: a 1-station line is not used. Delivery reads `<station>.commit` and `<station>.report` only from outputs the role declares (`sourceOf` in `packages/cell/src/runtime/station-deliver.ts`), and `planner` declares only `plan`, `doctor` only `audit`. Undeclared outputs return empty; verified by reading code, not by running. So test the role on the full line that uses it:
-   - `planner`: `--line feature` (plan, build, quality-gate, audit all run).
-   - `doctor`: `--line standard` (build, quality-gate, audit run).
+4. **Planner role, whole line run**: a 1-station line is not used. Delivery reads `<station>.commit` and `<station>.report` only from outputs the role declares (`sourceOf` in `packages/cell/src/runtime/station-deliver.ts`), and `planner` declares only `plan`. Undeclared outputs return empty; verified by reading code, not by running. So test the planner on the full `feature` line (plan, build, quality-gate, audit all run). Its effect is judged through the builder diff; `plan.md` is not in the judge's input.
+   - `doctor` is not covered: its output is `audit.md` in the station folder, which the hard rules forbid reading. Do not run a doctor A/B with this skill.
 
    Role prompt A/B uses recipe 2 with the same line flag and `--base <pinned-sha>`:
 

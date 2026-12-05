@@ -19,8 +19,9 @@ tags: [nitpick, skills, eval]
 - Judge gets one shared rules SHA in recipes 1, 2, 4; in recipe 3 each candidate gets its own `baseSha` rules, so blindness is weaker there
 - Judge reads tracked `.nitpick/rules/` coding, typescript and testing at that SHA; decision-log and rich-commit are inline in config, so unchecked
 - Judge's read-only and blind rules hold by instruction only: Explore has Bash, so git metadata stays reachable
-- Single read-only role runs the whole line (`planner` on `feature`, `doctor` on `standard`); a 1-station line was dropped
+- Single read-only role runs the whole line: `planner` on `feature` only; `doctor` is not covered (its `audit.md` is outside the readable run files)
 - The 1-station drop rests on reading `sourceOf` (station-deliver.ts:54-66), which returns empty for undeclared outputs; not run
+- Recipe 3 pins A to a resolved `origin/main` SHA; judge copies redact variant names before judging
 - Newest slug match wins in step 3; the report names that folder id
 - Scratch branch and worktree cleanup is offered, never automatic
 - Generated `.agents/skills/eval-order/` comes from `bun run nitpick:sync`; no CLI code changed
