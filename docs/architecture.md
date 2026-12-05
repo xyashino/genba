@@ -76,7 +76,9 @@ flowchart LR
 
 ### Forbidden Edges (Enforced by `package.json`)
 
-- `packages/factory` **never** imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners.
+- `packages/factory` **never** imports `packages/cell`, `packages/prompt`, `@repo/forge`, or AI runners.
+- `packages/line`, `apps/hub`, and `apps/web` **never** import `@repo/forge`.
+- `packages/forge` **never** imports `packages/cell`, `packages/line`, or `packages/factory`; it needs only `@repo/host`.
 - `packages/cell` **never** imports `packages/factory` or `packages/sqlite-kit`.
 - `packages/line` **never** imports `packages/host`, `packages/sqlite-kit`, `packages/factory`, or `packages/cell` (pure domain, zero IO).
 - `apps/hub` **never** imports `packages/factory`, `packages/cell`, or `packages/line`.
@@ -120,6 +122,8 @@ packages/factory/src/
 ### `packages/cell`
 
 Holds `domain/`, `ports/`, `adapters/`, `runtime/`, `builtin/` (built-in `ROLE.md` templates), and `probes.ts`. Git runs through `@repo/forge/git`, wired in `runtime/deps.ts` and `probes.ts`; the gh/glab adapters stay in `adapters/forge/`. Exports `@repo/cell/main`, `@repo/cell/loop`, and `@repo/cell/deps` for the `genba __cell` entrypoint and standalone runtime. ESLint (`apps/genba/eslint.config.mjs`) keeps `cli/` off `@repo/factory` and `operator/` off `@repo/cell` and `@repo/factory` entirely; `packages/cell/eslint.config.mjs` keeps the package off `@repo/factory`, `@repo/sqlite-kit`, and `@repo/genba`.
+
+Git operations (worktrees, commits, push, exclude) come from `@repo/forge/git`; `packages/cell` wires it with the host process and fs ports. `gh`/`glab` calls, the forge PR and issue markers, and Genba's `genba:*` body and title markers stay in `packages/cell` for now; moving them onto `@repo/forge` is a follow-up.
 
 ```text
 packages/cell/src/

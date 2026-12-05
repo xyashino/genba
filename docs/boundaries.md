@@ -36,6 +36,8 @@ Hub (0..1, optional, multi-repo)            Line (static YAML blueprint, zero st
 | **Genba CLI** (`apps/genba`) | Human entrypoint & single-binary shell | Arg validation, `init` auto-detection, `doctor` read-only probes, Factory auto-start, `--once` wiring, table/JSON output | Direct SQLite writes, scheduling, mutating execution | Factory loopback (`127.0.0.1:7072`); read-only host probes | CLI bearer from the same user-private state folder |
 | **Web UI** (`apps/web`, optional) | Supervisor dashboard | Fleet, orders, Andon incidents, OEE views, BFF session/CSRF | Direct DB access, process spawning, execution decisions | Hub or local Factory loopback | `web_session` / loopback |
 
+`@repo/forge` (`packages/forge`) is a dependency of `packages/cell` only, for git operations. `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` must not depend on it.
+
 One Factory per repo, state in `<repo>/.genba-local/`; its CLI token lives in `$XDG_RUNTIME_DIR/genba/<repo hash>/` (or `~/.local/state/genba/<repo hash>/`), never in the repo tree. CLI and daemon must share `XDG_RUNTIME_DIR` (both set or both unset) to find the token; ssh, sudo or cron sessions without it see no daemon. Second repo at the same time needs another `GENBA_PORT`.
 
 ## Git & Forge Ownership
