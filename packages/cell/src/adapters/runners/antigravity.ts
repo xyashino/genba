@@ -68,6 +68,7 @@ const parseOutput = (log: string): RunnerReport => {
 export const antigravityRunner: RunnerAdapter = {
   name: 'antigravity',
   binary: BINARY,
+  // `--mode plan` stops every shell call, so `genba operator` cannot run; `--sandbox` blocks nothing extra
   restrictsReadMode: false,
   authEnv: ['GOOGLE_*', 'GEMINI_*', 'ANTIGRAVITY_*'],
   buildCommand: (spec) => [

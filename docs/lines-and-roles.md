@@ -73,6 +73,7 @@ deliver:
 - Worktrees start from `origin/<base>` when it exists, else local `<base>`.
 - `profile` names `.genba/roles/<profile>.md`. Profile `doctor` reports a verdict.
 - `permission: read` needs a runner with a read mode. `model` omitted: CLI default.
+- Read guarantee per runner: `claude` denies edit tools, shell can write; `codex` `workspace-write` with loopback, repo edits caught only by guard + restore; `opencode` has no read mode (`plan` agent refused output writes live); `cursor` and `copilot` untested here; `antigravity` has no read mode (`plan` stops `genba operator`).
 - `herdr: true` in `config.json` runs every agent interactively in a herdr tab named `<order>:<station>` in its Cell's workspace; hooks and gates stay headless. The agent is stopped when its station ends; its tab stays until the Cell's next agent starts, and its last screen is saved to `step.log`. Needs a running herdr server. Genba does not edit runner trust settings: answer any trust prompt in the pane. Default `false`: headless. Lines have no `headless` key.
 - Unknown keys are rejected.
 - `timeout`: `s`, `m`, `h`; default `30m`.

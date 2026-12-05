@@ -29,12 +29,16 @@ const eventSchema = z.object({
     .optional(),
 });
 
+const agentArgs = ({ permission }: CommandSpec): string[] =>
+  permission === 'read' ? ['--agent', 'plan'] : [];
+
 const modelArgs = ({ model }: CommandSpec): string[] =>
   model === undefined ? [] : ['-m', model];
 
 const buildArgv = (spec: CommandSpec): string[] => [
   BINARY,
   'run',
+  ...agentArgs(spec),
   ...modelArgs(spec),
   promptFor(spec.promptFile),
 ];
@@ -84,6 +88,7 @@ const parseOutput = (log: string): RunnerReport => {
 export const opencodeRunner: RunnerAdapter = {
   name: BINARY,
   binary: BINARY,
+  // `--agent plan` denies edits, but the model refused its own shell write of the output file in plan mode, so read roles cannot finish
   restrictsReadMode: false,
   authEnv: [
     'OPENCODE_*',
