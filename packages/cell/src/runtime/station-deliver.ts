@@ -359,7 +359,7 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
   let draftPrUrl: string | null = null;
   try {
     const workspace = await ensureWorktree(job);
-    const message = `chore(genba): work in progress on ${order.slug}`;
+    const message = `chore(genba): work in progress on ${order.slug}\n\n- Checkpoint of unfinished work`;
     if (!(await job.git.isClean(workspace.path))) {
       await job.git.commitAll(workspace.path, message);
     }

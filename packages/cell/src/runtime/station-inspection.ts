@@ -5,7 +5,8 @@ import { readIfPresent, runTracked, stationDirOf, tailOf } from './context.ts';
 import type { StationRun } from './station-operator.ts';
 
 const LOG_FILE = 'gate.log';
-const WIP_MESSAGE = 'chore(genba): work in progress';
+const WIP_MESSAGE =
+  'chore(genba): work in progress\n\n- Checkpoint of unfinished work';
 
 export const runInspectionStation = async (
   job: JobContext,
