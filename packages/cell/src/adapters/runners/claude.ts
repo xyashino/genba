@@ -76,6 +76,7 @@ export const claudeRunner: RunnerAdapter = {
   name: BINARY,
   binary: BINARY,
   restrictsReadMode: true,
+  authEnv: ['ANTHROPIC_*', 'CLAUDE_*'],
   // The prompt goes first: variadic `--disallowedTools` would swallow a trailing one.
   buildCommand: (spec) => [
     BINARY,

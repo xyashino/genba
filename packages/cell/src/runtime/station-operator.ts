@@ -388,6 +388,10 @@ export const runAgent = async (
         ...line,
         cwd: workspace.path,
         env: session.env,
+        inherit: [
+          ...job.catalog.authEnv(agent.runner),
+          ...job.manifest.envAllowlist,
+        ],
         logPath,
         ...(job.manifest.herdr
           ? {

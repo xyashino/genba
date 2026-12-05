@@ -107,6 +107,7 @@ export const copilotRunner: RunnerAdapter = {
   name: BINARY,
   binary: BINARY,
   restrictsReadMode: true,
+  authEnv: ['COPILOT_*'],
   buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
   parseOutput,

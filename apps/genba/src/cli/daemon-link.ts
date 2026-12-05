@@ -8,6 +8,7 @@ import {
   PORT_ENV,
   daemonUrlOf,
 } from '@repo/line/runtime-paths';
+import { stateDirOf } from '@repo/line/state-dir';
 import {
   ApiError,
   ApiUnreachableError,
@@ -48,7 +49,7 @@ const portHint = (port: number): string =>
 /** The running daemon of this repo, or null when none answers. */
 export const findDaemon = async (deps: CliDeps): Promise<DaemonLink | null> => {
   const root = realpathSync(await repoRootOf(deps));
-  const tokenPath = join(root, DATA_DIR, CLI_TOKEN_FILE);
+  const tokenPath = join(stateDirOf(root), CLI_TOKEN_FILE);
   const token = (await deps.fs.exists(tokenPath))
     ? (await deps.fs.readText(tokenPath)).trim()
     : 'none';

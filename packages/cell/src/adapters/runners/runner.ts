@@ -12,6 +12,8 @@ export type RunnerAdapter = {
   binary: string;
   /** false when `read` builds the same argv as `write` */
   restrictsReadMode: boolean;
+  /** parent variables this CLI authenticates with, by name or `PREFIX*` */
+  authEnv: readonly string[];
   /** argv, binary first */
   buildCommand(spec: CommandSpec): string[];
   /** argv for a headless run; the same as buildCommand for most CLIs */

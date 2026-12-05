@@ -53,6 +53,7 @@ export const cursorRunner: RunnerAdapter = {
   name: 'cursor',
   binary: BINARY,
   restrictsReadMode: true,
+  authEnv: ['CURSOR_*'],
   buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
   parseOutput,

@@ -3,6 +3,8 @@ export type RunSpec = {
   args: readonly string[];
   cwd: string;
   env: Readonly<Record<string, string>>;
+  /** parent variables the run may inherit, by name or `PREFIX*`, on top of the base list */
+  inherit?: readonly string[];
   logPath: string;
   /** set for an interactive run the user can watch */
   pane?: { workspace: string; tab: string; logsCommand: string };
@@ -66,6 +68,8 @@ export type RunnerCatalogPort = {
   isInstalled(name: string): Promise<boolean>;
   /** false when `read` permission adds no restriction for this CLI */
   restrictsReadMode(name: string): boolean;
+  /** parent variables the CLI needs to authenticate, by name or `PREFIX*` */
+  authEnv(name: string): readonly string[];
   commandLine(
     name: string,
     promptFile: string,

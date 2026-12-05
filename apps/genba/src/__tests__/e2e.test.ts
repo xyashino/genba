@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,6 +17,8 @@ import { EXIT } from '../domain/exit-codes.ts';
 import { FORGE_STATE_ENV } from '@repo/cell/__tests__/support/forge-state';
 import type { FakeForgeState } from '@repo/cell/__tests__/support/forge-state';
 import { installStub, tempDir } from '@repo/cell/__tests__/support/stub-bin';
+import { CLI_TOKEN_FILE, DATA_DIR } from '@repo/line/runtime-paths';
+import { stateDirOf } from '@repo/line/state-dir';
 
 const ENTRY = fileURLToPath(new URL('../bin.ts', import.meta.url));
 const AGENT_LOG_ENV = 'FAKE_AGENT_LOG';
@@ -24,6 +27,7 @@ const PATH_ENV = 'PATH';
 const SETTLE_MS = 90_000;
 
 const work = tempDir('e2e');
+const runtime = tempDir('runtime');
 const binary = join(work, 'genba');
 const repo = join(work, 'shop');
 const origin = join(work, 'origin.git');
@@ -158,6 +162,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       ...process.env,
       PATH: [...stubs, process.env[PATH_ENV]].join(delimiter),
       GENBA_PORT: String(await freePort()),
+      XDG_RUNTIME_DIR: runtime,
       [FORGE_STATE_ENV]: forgeState,
       [AGENT_LOG_ENV]: agentLog,
       [AGENT_FIXED_ENV]: agentFixed,
@@ -187,6 +192,13 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       git: { provider: 'github', baseBranch: 'main' },
     });
     expect(git(repo, 'status', '--porcelain')).toBe('?? .genba/');
+    writeFileSync(
+      join(repo, '.genba', 'config.json'),
+      JSON.stringify({
+        ...config,
+        envAllowlist: [AGENT_LOG_ENV, AGENT_FIXED_ENV],
+      }),
+    );
   });
 
   it(
@@ -641,7 +653,11 @@ describe('standalone genba on a fresh non-Bun repo', () => {
 
   it('refuses web pages and callers without the token', async () => {
     const url = `http://127.0.0.1:${env['GENBA_PORT']}/api/v1/health`;
-    const token = readFileSync(join(repo, '.genba-local', 'cli-token'), 'utf8');
+    expect(existsSync(join(repo, DATA_DIR, CLI_TOKEN_FILE))).toBe(false);
+    const token = readFileSync(
+      join(stateDirOf(realpathSync(repo), env), CLI_TOKEN_FILE),
+      'utf8',
+    );
     const authorization = `Bearer ${token}`;
 
     const attempts: Record<string, string>[] = [

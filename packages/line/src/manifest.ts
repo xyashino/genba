@@ -11,6 +11,13 @@ import {
 const DEFAULT_DREAM_EVERY_MERGED = 5;
 const DEFAULT_DREAM_KEEP_RUNS_DAYS = 30;
 const nonEmptyTrimmed = z.string().trim().min(1);
+const envName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'use a plain variable name')
+  .refine(
+    (name) => !name.startsWith('GENBA_'),
+    'GENBA_ variables are reserved',
+  );
 /** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
 export const DEFAULT_MECHANIC: AgentInput = {
   profile: 'mechanic',
@@ -48,6 +55,8 @@ export const repoManifestSchema = z.object({
   wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
   /** run agents interactively in herdr panes instead of headless */
   herdr: z.boolean().default(false),
+  /** parent variables passed to agents and checks, on top of the base and runner auth lists */
+  envAllowlist: z.array(envName).default([]),
   /** `prefault` parses the default, so the agent gets the same transforms as a written one */
   mechanic: agentSchema.prefault(DEFAULT_MECHANIC),
   dream: z
