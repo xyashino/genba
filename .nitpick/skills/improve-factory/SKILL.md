@@ -60,7 +60,7 @@ Owner `mechanic`: wait. Owner `supervisor` and order `blocked`: find the cause b
 | Defect in the order's change | finding holds in the diff | resolve with `restart_from_step --step build` and a diagnosis |
 | Finding is wrong | code or test disproves it | resolve with a diagnosis that gives the proof |
 | Order text is ambiguous | rounds pull in different directions | decide in the diagnosis and report the choice. Scope change: ask |
-| Same mistake across orders | repeats in several summaries | add a lesson in `.genba/lessons/builder.md` |
+| Same mistake across orders | repeats in several summaries | record it in repo memory with `genba dream` (`.genba/memory/`) |
 | Factory bug | reproduces without this order | fix it, see section 6 |
 | Host problem | disk, load, missing tool | fix what is yours, ask for the rest |
 | Missing permission or secret | 401, 403, denied | leave it open and report it |
@@ -92,7 +92,7 @@ For each delivered PR:
    - Does not block: write an order with [create-order](../create-order/SKILL.md) when the user asks, else record it in `issues/` or the report.
 3. Fix with a regression test that fails before and passes after. Follow the repo rules: checks, one decision entry, commit format.
 4. Deliver as the grant allows. After a push, check CI.
-5. Make the fix live before the rerun. Roles, lines and lessons reach only worktrees created from a base that has them. Code needs a build, install and daemon restart. `genba stop` clears Cell history and the watch workspace: ask first.
+5. Make the fix live before the rerun. Roles and lines reach only worktrees created from a base that has them. Code needs a build, install and daemon restart. `genba stop` clears Cell history and the watch workspace: ask first.
 6. Rerun the blocked order, then confirm the cause is gone. A fix on the base can conflict with open order branches: check them.
 
 ## 7. Report

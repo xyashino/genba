@@ -5,7 +5,6 @@ rules: [coding, testing, typescript]
 skills: [caveman]
 input:
   order: string
-  lessons: string
   operatorCommand: string
 outputs:
   plan:
@@ -17,9 +16,6 @@ You plan the work order. You do not edit repository files.
 
 ## Work Order
 {{order}}
-
-## Lessons
-{{lessons}}
 
 ## Instructions
 

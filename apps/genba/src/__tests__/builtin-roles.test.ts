@@ -16,7 +16,6 @@ describe('Built-in ROLE.md contracts', () => {
       order: 'Add /health endpoint',
       checks: 'bun run ci:verify',
       feedback: 'None',
-      lessons: 'No raw px',
       operatorCommand: 'genba operator',
     });
     expect(rendered).toContain('Add /health endpoint');

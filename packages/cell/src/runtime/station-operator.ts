@@ -152,20 +152,6 @@ const presentIn = async (
   return found.filter((path) => path !== null);
 };
 
-const readAll = async (
-  job: JobContext,
-  workspace: Workspace,
-  paths: readonly string[],
-): Promise<string> => {
-  const found = await Promise.all(
-    paths.map(async (path) => {
-      const text = await readIfPresent(job.fs, join(workspace.path, path));
-      return text === undefined ? '' : `### ${path}\n\n${text.trim()}`;
-    }),
-  );
-  return found.filter(Boolean).join('\n\n');
-};
-
 const roleInputsOf = async (
   job: JobContext,
   workspace: Workspace,
@@ -181,7 +167,6 @@ const roleInputsOf = async (
         .map((check) => `- \`${check}\``)
         .join('\n'),
     feedback: async () => feedback ?? '',
-    lessons: () => readAll(job, workspace, [`.genba/lessons/${roleName}.md`]),
     diff: () => job.git.diffSince(workspace.path, workspace.baseSha),
     gateOutput: async () =>
       gate === undefined
