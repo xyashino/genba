@@ -22,7 +22,8 @@ import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
 import type { CellDeps, JobContext } from './context.ts';
-import { CellStopped, loadLine, loadManifest } from './context.ts';
+import { CellStopped, deliversOf, loadLine, loadManifest } from './context.ts';
+import { writeLocalRun } from './local-run.ts';
 import { runDeliverStation, runEscalation } from './station-deliver.ts';
 import { runInspectionStation } from './station-inspection.ts';
 import { runMechanicStation } from './station-mechanic.ts';
@@ -305,6 +306,16 @@ const runJob = async (
   const seconds = Math.round(Math.max(deps.clock.now() - started, 0) / 1000);
   await note(run.outcome.kind, `${seconds}s ${reasonOf(run.outcome)}`.trim());
   await archiveOrNote(deps, assignment, note);
+  if (
+    !deliversOf(deps) &&
+    (job.stationId === DELIVER_STATION || job.stationId === ESCALATE_STATION)
+  ) {
+    await writeLocalRun(deps, {
+      assignment,
+      outcome: run.outcome,
+      now: deps.clock.now(),
+    }).catch((error: unknown) => note('local run not written', String(error)));
+  }
   await recordFailure(deps, assignment, run.outcome).catch((error: unknown) =>
     note('failure not recorded', String(error)),
   );

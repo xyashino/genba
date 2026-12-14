@@ -34,6 +34,11 @@ export type OrderDag = {
   childrenByParent: Map<string, ParsedOrder[]>;
 };
 
+export const orderSlugOf = (raw: string): string | null => {
+  const parsed = slugSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+};
+
 export const parseOrderMarkdown = (
   rawSlug: string,
   source: string,

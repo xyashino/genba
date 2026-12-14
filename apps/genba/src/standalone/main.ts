@@ -6,7 +6,13 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
 import { onceIdOf, workspaceLabelOf } from '@repo/line/cells';
-import { DATA_DIR, WORKTREES_DIR, linePathOf } from '@repo/line/runtime-paths';
+import {
+  DATA_DIR,
+  WORKTREES_DIR,
+  isAssetName,
+  linePathOf,
+} from '@repo/line/runtime-paths';
+import { orderSlugOf } from '@repo/line/order';
 import type { ParsedOrder } from '@repo/line/order';
 import { renderEntry, renderHeader } from '@repo/line/timeline';
 import { createLoopbackApi } from '@repo/cell/adapters/http/loopback-api';
@@ -27,6 +33,19 @@ const PROGRESS = / (attempt \d+|-> \w+)$/;
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 type FallbackLine = { name: string; text: string };
+
+export type OnceOptions = {
+  noDeliver: boolean;
+  slug?: string;
+  line?: string;
+  base?: string;
+};
+
+type RunOptions = {
+  fallbackLine?: FallbackLine;
+  deliver?: boolean;
+  baseRef?: string;
+};
 
 // Read once, so editing a line file cannot change a run midway.
 const readOnce = (deps: CliDeps, root: string, fallback?: FallbackLine) => {
@@ -83,11 +102,42 @@ const singleOrder = async (deps: CliDeps, path: string) => {
   return order;
 };
 
+const slugFlagOf = (value: string): string => {
+  const slug = orderSlugOf(value);
+  if (slug === null) {
+    throw new CliError(
+      `--slug "${value}": use lowercase letters, digits and dashes`,
+    );
+  }
+  return slug;
+};
+
+const lineFlagOf = (deps: CliDeps, root: string, name: string): string => {
+  if (
+    !isAssetName(name) ||
+    deps.readTextIfPresent(join(root, linePathOf(name))) === undefined
+  ) {
+    throw new CliError(`--line "${name}": ${linePathOf(name)} does not exist`);
+  }
+  return name;
+};
+
+const baseFlagOf = async (
+  deps: CliDeps,
+  root: string,
+  ref: string,
+): Promise<string> => {
+  if (!(await deps.git.hasCommit(root, ref))) {
+    throw new CliError(`--base "${ref}" does not resolve to a commit`);
+  }
+  return ref;
+};
+
 /** Runs one parsed order in this process, with its own temporary Cell. */
 export const runOrderOnce = async (
   deps: CliDeps,
   order: ParsedOrder,
-  options?: { fallbackLine?: FallbackLine },
+  options?: RunOptions,
 ): Promise<number> => {
   const root = realpathSync(await repoRootOf(deps));
   const manifest = await manifestOf(deps, root);
@@ -152,6 +202,8 @@ export const runOrderOnce = async (
       const cellDeps = cellDepsOf({
         cellId,
         repoRoot: root,
+        deliver: options?.deliver,
+        baseRef: options?.baseRef,
         api: untilSettled(
           apiOf(factory.cellToken),
           () => factory.order(order.slug)!.status,
@@ -206,5 +258,26 @@ export const runOrderOnce = async (
 };
 
 /** `genba run --once`: one order in this process, with its own temporary Cell. */
-export const runOnce = async (deps: CliDeps, path: string): Promise<number> =>
-  runOrderOnce(deps, await singleOrder(deps, path));
+export const runOnce = async (
+  deps: CliDeps,
+  path: string,
+  options: OnceOptions,
+): Promise<number> => {
+  const root = realpathSync(await repoRootOf(deps));
+  const slug =
+    options.slug === undefined ? undefined : slugFlagOf(options.slug);
+  const line =
+    options.line === undefined
+      ? undefined
+      : lineFlagOf(deps, root, options.line);
+  const baseRef =
+    options.base === undefined
+      ? undefined
+      : await baseFlagOf(deps, root, options.base);
+  const order = await singleOrder(deps, path);
+  return runOrderOnce(
+    deps,
+    { ...order, slug: slug ?? order.slug, line: line ?? order.line },
+    { deliver: !options.noDeliver, baseRef },
+  );
+};

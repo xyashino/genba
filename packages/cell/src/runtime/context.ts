@@ -48,6 +48,10 @@ export type CellDeps = {
   ) => Promise<void>;
   /** aborts when the Cell is told to stop */
   signal: AbortSignal;
+  /** false: the Cell never pushes, opens PRs or files Andon issues; the branch stays local */
+  deliver?: boolean;
+  /** starting ref of the order worktree, instead of the base branch */
+  baseRef?: string;
 };
 
 export type JobContext = CellDeps & {
@@ -191,3 +195,6 @@ export const roleOf = async (
   }
   throw new Error(`missing ${path}`);
 };
+
+export const deliversOf = (deps: Pick<CellDeps, 'deliver'>): boolean =>
+  deps.deliver !== false;

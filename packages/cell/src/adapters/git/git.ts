@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { baseRefOf } from '@repo/line/branch';
-import type { GitPort } from '../../ports/git.port.ts';
+import type { DiffStat, GitPort } from '../../ports/git.port.ts';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import type { ScannedLine } from '@repo/line/secrets';
 import { addInfoExclude } from './exclude.ts';
@@ -74,10 +74,34 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
     return baseRefOf(baseBranch, remote.exitCode === 0);
   };
   const lines = (text: string): string[] => text.split('\0').filter(Boolean);
+  const statOf = (numstat: string): DiffStat =>
+    numstat
+      .split('\n')
+      .filter(Boolean)
+      .reduce<DiffStat>(
+        (total, line) => {
+          const [added = '', removed = ''] = line.split('\t');
+          return {
+            filesChanged: total.filesChanged + 1,
+            insertions: total.insertions + (Number(added) || 0),
+            deletions: total.deletions + (Number(removed) || 0),
+          };
+        },
+        { filesChanged: 0, insertions: 0, deletions: 0 },
+      );
   return {
     baseRef: startPointOf,
     mergeBase: async (cwd, ref) =>
       (await git(['merge-base', 'HEAD', ref], cwd)).trim(),
+    mergeBaseOf: async (cwd, left, right) =>
+      (await git(['merge-base', left, right], cwd)).trim(),
+    patchBetween: (cwd, base, head) =>
+      git(
+        ['diff', '--no-ext-diff', '--no-color', '--binary', base, head, '--'],
+        cwd,
+      ),
+    statBetween: async (cwd, base, head) =>
+      statOf(await git(['diff', '--numstat', base, head, '--'], cwd)),
     changedPaths: async (cwd, sinceSha) => {
       const tracked = await git(
         ['diff', '--name-only', '--no-renames', '-z', sinceSha, '--'],

@@ -35,7 +35,7 @@ import {
 import { describeFindings } from '@repo/line/secrets';
 import { isSideStation } from '@repo/line/stations';
 import type { JobContext, Workspace } from './context.ts';
-import { readIfPresent, roleOf, stationDirOf } from './context.ts';
+import { deliversOf, readIfPresent, roleOf, stationDirOf } from './context.ts';
 import { CHECKPOINT_FILE, JUDGE_PROFILE } from './station-operator.ts';
 import type { StationRun } from './station-operator.ts';
 import {
@@ -117,7 +117,9 @@ const auditOf = async (
   };
 };
 
-const stationRowsOf = (job: JobContext): StationRow[] =>
+export const stationRowsOf = (
+  job: Pick<JobContext, 'assignment'>,
+): StationRow[] =>
   job.assignment.steps
     .filter(
       (step) =>
@@ -131,7 +133,9 @@ const stationRowsOf = (job: JobContext): StationRow[] =>
       attemptsUsed,
     }));
 
-const agentRunsOf = (job: JobContext): AgentRunRow[] =>
+export const agentRunsOf = (
+  job: Pick<JobContext, 'assignment'>,
+): AgentRunRow[] =>
   job.assignment.jobs
     .filter(
       (entry) =>
@@ -287,18 +291,20 @@ export const runDeliverStation = async (
     join(ORDERS_DIR, `${order.slug}.md`),
     `chore(orders): remove delivered ${order.slug}\n\n- Delete the delivered order file`,
   );
-  await job.note('push', workspace.branch);
-  await pushBranch(job, workspace);
   let published: ForgeResult | undefined;
-  if (job.line.deliver.to === 'new-pr') {
-    published = await job.forgeOf(job.manifest).publishPr({
-      cwd: workspace.path,
-      branch: workspace.branch,
-      baseBranch: workspace.baseBranch,
-      title,
-      body,
-      draft: false,
-    });
+  if (deliversOf(job)) {
+    await job.note('push', workspace.branch);
+    await pushBranch(job, workspace);
+    if (job.line.deliver.to === 'new-pr') {
+      published = await job.forgeOf(job.manifest).publishPr({
+        cwd: workspace.path,
+        branch: workspace.branch,
+        baseBranch: workspace.baseBranch,
+        title,
+        body,
+        draft: false,
+      });
+    }
   }
   // The branch is pushed, so a leftover directory must not fail the delivery.
   await removeWorktree(job, workspace).catch(() => undefined);
@@ -402,32 +408,36 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
         `secret found, nothing pushed or published: ${describeFindings(findings)}`,
       );
     }
-    await pushBranch(job, workspace);
-    const draft = await forge.publishPr({
-      cwd: workspace.path,
-      branch: workspace.branch,
-      baseBranch: workspace.baseBranch,
-      title,
-      body: blocksBody(sections),
-      draft: true,
-    });
-    draftPrUrl = draft.url;
-    warnings.push(...draft.warnings);
+    if (deliversOf(job)) {
+      await pushBranch(job, workspace);
+      const draft = await forge.publishPr({
+        cwd: workspace.path,
+        branch: workspace.branch,
+        baseBranch: workspace.baseBranch,
+        title,
+        body: blocksBody(sections),
+        draft: true,
+      });
+      draftPrUrl = draft.url;
+      warnings.push(...draft.warnings);
+    }
   } catch (error) {
     warnings.push(`draft PR failed: ${messageOf(error)}`);
   }
   let issueUrl: string | null = null;
-  try {
-    const issue = await forge.upsertAndonIssue({
-      cwd: job.repoRoot,
-      orderSlug: order.slug,
-      title: issueTitle,
-      body: escalationSections({ ...facts, completed, draftPrUrl }),
-    });
-    issueUrl = issue.url;
-    warnings.push(...issue.warnings);
-  } catch (error) {
-    warnings.push(`andon issue failed: ${messageOf(error)}`);
+  if (deliversOf(job)) {
+    try {
+      const issue = await forge.upsertAndonIssue({
+        cwd: job.repoRoot,
+        orderSlug: order.slug,
+        title: issueTitle,
+        body: escalationSections({ ...facts, completed, draftPrUrl }),
+      });
+      issueUrl = issue.url;
+      warnings.push(...issue.warnings);
+    } catch (error) {
+      warnings.push(`andon issue failed: ${messageOf(error)}`);
+    }
   }
   const outcome: JobOutcome = {
     kind: 'escalated',

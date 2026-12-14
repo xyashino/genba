@@ -18,7 +18,8 @@ import type { LoopDeps } from './loop.ts';
 export type CellWiring = Pick<
   LoopDeps,
   'cellId' | 'repoRoot' | 'api' | 'signal' | 'trackRunner' | 'log'
->;
+> &
+  Partial<Pick<LoopDeps, 'deliver' | 'baseRef'>>;
 
 /** The real adapters of a Cell, whoever answers its API. */
 export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
