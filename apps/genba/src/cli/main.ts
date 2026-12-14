@@ -18,7 +18,6 @@ import {
 import { runClean } from './commands/clean.ts';
 import { runDoctor } from './commands/doctor.ts';
 import { runChecks } from './commands/checks.ts';
-import { runDream } from './commands/dream.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
 import { runInit } from './commands/init.ts';
 import {
@@ -33,7 +32,7 @@ import { runSync } from './commands/sync.ts';
 import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
 import { runWatchFull } from './commands/watch-full.ts';
-import { runOnce, runOrderOnce } from '../standalone/main.ts';
+import { runOnce } from '../standalone/main.ts';
 import type { CliDeps } from './context.ts';
 import { CliError } from './context.ts';
 
@@ -59,8 +58,6 @@ const USAGE = `usage: genba <command>
   watch [--json]               stream daemon events
   watch --full [--cell <name>] [--order <slug>]
                                Cell history in detail, then live
-  dream [--now] [--dry-run] [--json]
-                               consolidate merged runs into .genba/memory/ and clean closed runs
   clean [--dry-run] [--json]   remove closed runs and worktrees and branches of
                                closed or merged orders
   update [--repo <path>] [--force] [--no-restart]
@@ -81,7 +78,6 @@ const parse = (argv: readonly string[]) =>
       slug: { type: 'string' },
       line: { type: 'string' },
       base: { type: 'string' },
-      now: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       cell: { type: 'string' },
       order: { type: 'string' },
@@ -205,12 +201,6 @@ const route = (
         force: values.force,
         noRestart: values['no-restart'],
       });
-    case 'dream':
-      return runDream(
-        deps,
-        { now: values.now, dryRun: values['dry-run'], json },
-        (cliDeps, order) => runOrderOnce(cliDeps, order),
-      );
     default:
       return null;
   }

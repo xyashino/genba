@@ -6,7 +6,6 @@ const FENCE_BLOCK = /```[\s\S]*?```/g;
 const INLINE_CODE = /`[^`\n]+`/g;
 const MD_LINK = /(?<!!)\[[^\]]*\]\(([^)\s]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-export const DREAM_LINE = 'dream';
 const SUMMARY_OUTCOMES = new Set<RunSummaryOutcome>(['delivered', 'escalated']);
 
 export type MemoryPage = {
@@ -86,6 +85,13 @@ const matchesOrderText = (page: MemoryPage, normalizedOrder: string): boolean =>
     return prefix.length > 0 && normalizedOrder.includes(prefix);
   });
 
+const matchesChangedPath = (pattern: string, changedPath: string): boolean => {
+  const prefix = pathTokensOf(pattern).toLowerCase();
+  if (prefix.length === 0) return false;
+  const candidate = normalizePath(changedPath).toLowerCase();
+  return candidate === prefix || candidate.startsWith(`${prefix}/`);
+};
+
 export const parseMemoryPage = (path: string, markdown: string): MemoryPage => {
   const normalized = normalizePath(path);
   // Failsafe keeps every scalar as text: core YAML reads an all-digit short SHA as a number and drops leading zeros.
@@ -128,6 +134,18 @@ export const rankMemoryPages = (
     a.path.localeCompare(b.path);
   return [...relevant.sort(byPath), ...rest.sort(byPath)];
 };
+
+export const matchingMemoryPages = (
+  pages: readonly MemoryPage[],
+  changedPaths: readonly string[],
+): MemoryPage[] =>
+  pages
+    .filter((page) =>
+      page.paths.some((pattern) =>
+        changedPaths.some((changed) => matchesChangedPath(pattern, changed)),
+      ),
+    )
+    .sort((a, b) => a.path.localeCompare(b.path));
 
 export const brokenMemoryLinks = (
   pagePath: string,

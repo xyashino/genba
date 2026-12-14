@@ -82,7 +82,7 @@ export type AgentTask = {
 
 const adrNoteOf = (job: JobContext, permission: 'read' | 'write'): string =>
   job.line.deliver.requireAdr && permission === 'write'
-    ? `\n\n## Decision Record\n\nDelivery needs exactly one new file in \`${decisionsDirOf(job.manifest.memory)}/\` for the whole order, with \`summary\` and \`why\` frontmatter. Add it, or update the one an earlier attempt added.`
+    ? `\n\n## Decision Record\n\nDelivery needs exactly one new file in \`${decisionsDirOf(job.manifest.memory.dir)}/\` for the whole order, with \`summary\` and \`why\` frontmatter. Add it, or update the one an earlier attempt added.`
     : '';
 
 const refused = (message: string): OperatorResponse => ({
@@ -282,19 +282,24 @@ export const runAgent = async (
       },
     };
   }
-  const knowledge = await knowledgeIndexOf(
-    job.fs,
-    workspace.path,
-    job.manifest.memory,
-  );
   const { order } = job.assignment;
+  const memory = job.manifest.memory.enabled
+    ? {
+        dir: job.manifest.memory.dir,
+        pages: rankMemoryPages(
+          await knowledgeIndexOf(
+            job.fs,
+            workspace.path,
+            job.manifest.memory.dir,
+          ),
+          `${order.title}\n${order.body}`,
+        ),
+      }
+    : undefined;
   const guidance = {
     rules: rules.files,
     skills: await skillIndexOf(job.fs, workspace.path, skills.files),
-    memory: {
-      dir: job.manifest.memory,
-      pages: rankMemoryPages(knowledge, `${order.title}\n${order.body}`),
-    },
+    ...(memory !== undefined ? { memory } : {}),
     fallback: await presentIn(job, workspace, RULE_FILES),
   };
   const stationDir = stationDirOf(workspace, stationId);

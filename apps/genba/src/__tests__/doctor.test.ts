@@ -7,7 +7,6 @@ import { tempDir } from '@repo/cell/__tests__/support/stub-bin';
 import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
-import { runSummaryPathOf } from '@repo/line/cells';
 import { runDoctor } from '../cli/commands/doctor.ts';
 import type { CliDeps } from '../cli/context.ts';
 
@@ -51,7 +50,9 @@ const writeFile = (dir: string, path: string, text: string): void => {
   writeFileSync(join(dir, path), text);
 };
 
-const memoryRepo = (everyMerged = 2): string => {
+const memoryRepo = (
+  memory: { enabled?: boolean; dir?: string; autoUpdate?: boolean } = {},
+): string => {
   const dir = mkdtempSync(join(work, 'repo-'));
   runGit(dir, 'init', '-b', 'main');
   runGit(dir, 'config', 'user.name', 'genba test');
@@ -59,7 +60,10 @@ const memoryRepo = (everyMerged = 2): string => {
   writeFile(
     dir,
     '.genba/config.json',
-    JSON.stringify({ project: 'demo', dream: { everyMerged } }),
+    JSON.stringify({
+      project: 'demo',
+      ...(Object.keys(memory).length > 0 ? { memory } : {}),
+    }),
   );
   return dir;
 };
@@ -92,9 +96,6 @@ const doctorChecksOf = async (dir: string): Promise<CheckRow[]> => {
 
 const checkOf = (checks: CheckRow[], name: string): CheckRow | undefined =>
   checks.find((check) => check.name === name);
-
-const writeRunSummary = (dir: string, orderId: string): void =>
-  writeFile(dir, runSummaryPathOf(orderId), `---\norderId: ${orderId}\n---\n`);
 
 const commitWithAllDigitShortSha = (dir: string, path: string): string => {
   for (let attempt = 0; attempt < 1000; attempt += 1) {
@@ -142,7 +143,7 @@ describe('doctor in the genba repo', () => {
   });
 });
 
-describe('doctor memory and dream checks', () => {
+describe('doctor memory checks', () => {
   it('reports no memory pages when the repo has no memory yet', async () => {
     const dir = memoryRepo();
 
@@ -292,49 +293,32 @@ describe('doctor memory and dream checks', () => {
     expect(checkOf(checks, 'memory')).toMatchObject({ level: 'ok' });
   });
 
-  it('prints memory and dream rows in plain text', async () => {
-    const dir = memoryRepo(2);
+  it('prints memory row in plain text', async () => {
+    const dir = memoryRepo();
     writeFile(
       dir,
       '.genba/memory/knowledge/index.md',
       '---\ntitle: Index\nsummary: Map\nsources: [.genba/config.json]\n---\n# Index\n',
     );
-    writeRunSummary(dir, 'ord-1');
     const outputs: string[] = [];
 
     await runDoctor(depsOf(dir, outputs), { json: false });
 
     expect(outputs[0]?.split('\n')).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^ok {3}memory: /),
-        expect.stringMatching(/^ok {3}dream runs: /),
-      ]),
+      expect.arrayContaining([expect.stringMatching(/^ok {3}memory: /)]),
     );
   });
 
-  it('stays quiet while pending run summaries are below the dream threshold', async () => {
-    const dir = memoryRepo(2);
-    writeRunSummary(dir, 'ord-1');
+  it('skips memory validation when memory is disabled in config', async () => {
+    const dir = memoryRepo({ enabled: false });
+    writeFile(dir, '.genba/memory/knowledge/broken.md', '# No frontmatter\n');
 
     const checks = await doctorChecksOf(dir);
 
-    expect(checkOf(checks, 'dream runs')).toEqual({
-      name: 'dream runs',
+    expect(checkOf(checks, 'memory')).toEqual({
+      name: 'memory',
       level: 'ok',
-      detail: '1/2 run summaries pending',
-    });
-  });
-
-  it('suggests genba dream once pending run summaries reach the threshold', async () => {
-    const dir = memoryRepo(2);
-    writeRunSummary(dir, 'ord-1');
-    writeRunSummary(dir, 'ord-2');
-
-    const checks = await doctorChecksOf(dir);
-
-    expect(checkOf(checks, 'dream runs')).toMatchObject({
-      level: 'warn',
-      detail: expect.stringContaining('run `genba dream`'),
+      detail: 'disabled',
     });
   });
 });

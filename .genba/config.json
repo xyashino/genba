@@ -2,6 +2,11 @@
   "project": "genba",
   "rules": "./.agents/rules",
   "skills": "./.agents/skills",
+  "memory": {
+    "enabled": true,
+    "dir": ".genba/memory",
+    "autoUpdate": false
+  },
   "herdr": true,
   "git": {
     "provider": "github",

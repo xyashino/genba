@@ -6,7 +6,6 @@ import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { agentsOf, checksOfLine, parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
-import { RUNS_DIR, dreamMarkPathOf, runSummaryPathOf } from '@repo/line/cells';
 import {
   LINES_DIR,
   PR_TEMPLATE_PATH,
@@ -14,11 +13,7 @@ import {
   toPosixPath,
 } from '@repo/line/runtime-paths';
 import type { RepoManifest } from '@repo/line/manifest';
-import {
-  DREAM_LINE,
-  parseMemoryPage,
-  parseRunSummary,
-} from '@repo/line/memory';
+import { parseMemoryPage } from '@repo/line/memory';
 import { memoryProblemsOf } from '@repo/cell/domain/memory';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
@@ -140,23 +135,12 @@ const lineChecks = async (
     ...guidance.values(),
   ]);
   const unverified = lines
-    .filter(
-      (line) => line.name !== DREAM_LINE && checksOfLine(line).length === 0,
-    )
+    .filter((line) => checksOfLine(line).length === 0)
     .map((line) => line.name);
   return [
     problems.length === 0
       ? check('ok', `${files.length} lines, ${roles.length} roles`)
       : check('fail', problems.join('; ')),
-    ...(lineNames.has(DREAM_LINE)
-      ? []
-      : [
-          {
-            level: 'warn' as const,
-            name: 'dream line',
-            detail: `missing ${LINES_DIR}/${DREAM_LINE}.yml (needed for genba dream)`,
-          },
-        ]),
     {
       // A warning: `changeover.worktree` may generate them in each worktree.
       level: missing.length === 0 ? 'ok' : 'warn',
@@ -183,13 +167,17 @@ const memoryCheck = async (
   root: string,
   manifest: RepoManifest,
 ): Promise<Check> => {
-  const files = (await deps.fs.filesAt(join(root, manifest.memory))).filter(
-    (file) => file.endsWith('.md'),
+  if (!manifest.memory.enabled) {
+    return { level: 'ok', name: 'memory', detail: 'disabled' };
+  }
+  const memoryDir = manifest.memory.dir;
+  const files = (await deps.fs.filesAt(join(root, memoryDir))).filter((file) =>
+    file.endsWith('.md'),
   );
   if (files.length === 0) {
     return { level: 'ok', name: 'memory', detail: 'no memory pages' };
   }
-  const invalid = await memoryProblemsOf(deps.fs, root, manifest.memory);
+  const invalid = await memoryProblemsOf(deps.fs, root, memoryDir);
   const stale: string[] = [];
   for (const file of files) {
     const path = toPosixPath(relative(root, file));
@@ -220,32 +208,6 @@ const memoryCheck = async (
     name: 'memory',
     detail: [`${files.length} pages`, ...problems].join('; '),
   };
-};
-
-// Counts local run summaries only: the forge is never asked, so doctor stays offline.
-const dreamRunsCheck = async (
-  deps: CliDeps,
-  root: string,
-  manifest: RepoManifest,
-): Promise<Check> => {
-  const orderIds = await deps.fs.list(join(root, RUNS_DIR));
-  let pending = 0;
-  for (const orderId of orderIds) {
-    const path = join(root, runSummaryPathOf(orderId));
-    if (!(await deps.fs.exists(path))) continue;
-    if (await deps.fs.exists(join(root, dreamMarkPathOf(orderId)))) continue;
-    const summary = parseRunSummary(await deps.fs.readText(path));
-    if (summary?.line !== DREAM_LINE) pending += 1;
-  }
-  const threshold = manifest.dream.everyMerged;
-  const summary = `${pending}/${threshold} run summaries pending`;
-  return pending >= threshold
-    ? {
-        level: 'warn',
-        name: 'dream runs',
-        detail: `${summary}: run \`genba dream\``,
-      }
-    : { level: 'ok', name: 'dream runs', detail: summary };
 };
 
 const herdrCheck = async (deps: CliDeps, root: string): Promise<Check> => {
@@ -346,7 +308,6 @@ const checksOf = async (deps: CliDeps, root: string): Promise<Check[]> => {
     },
     ...(await lineChecks(deps, root, manifest)),
     await memoryCheck(deps, root, manifest),
-    await dreamRunsCheck(deps, root, manifest),
     ...(manifest.herdr ? [await herdrCheck(deps, root)] : []),
   ];
 };

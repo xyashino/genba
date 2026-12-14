@@ -131,7 +131,7 @@ const lineFields: Partial<LineDefinition> = {
 const line = lineFields as LineDefinition;
 
 const manifest = {
-  memory: '.genba/memory',
+  memory: { enabled: true, dir: '.genba/memory', autoUpdate: false },
   git: { baseBranch: 'main' },
 } as RepoManifest;
 

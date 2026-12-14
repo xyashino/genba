@@ -9,13 +9,14 @@ import {
   parseRepoManifest,
 } from '@repo/line/manifest';
 import {
-  DATA_DIR,
-  DEFAULT_GUIDANCE_DIRS,
-  LINES_DIR,
+  MEMORY_DIR,
   MANIFEST_PATH,
+  LINES_DIR,
   PR_TEMPLATE_PATH,
   ROLES_DIR,
   WORKTREES_DIR,
+  DATA_DIR,
+  DEFAULT_GUIDANCE_DIRS,
 } from '@repo/line/runtime-paths';
 import type { CliDeps } from '../context.ts';
 import { CliError, repoRootOf } from '../context.ts';
@@ -105,6 +106,11 @@ export const runInit = async (
     project: basename(root),
     rules: `./${DEFAULT_GUIDANCE_DIRS.rules}`,
     skills: `./${DEFAULT_GUIDANCE_DIRS.skills}`,
+    memory: {
+      enabled: true,
+      dir: MEMORY_DIR,
+      autoUpdate: false,
+    },
     herdr: false,
     git: {
       provider: remote?.provider ?? 'github',

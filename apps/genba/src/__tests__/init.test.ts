@@ -115,8 +115,5 @@ describe('init mechanic and operators', () => {
     );
     expect(standard).not.toContain('mechanic:');
     expect(standard).not.toContain('operators:');
-    const dream = readFileSync(join(repo, '.genba/lines/dream.yml'), 'utf8');
-    expect(dream).toContain('operator: kaizen');
-    expect(dream).not.toContain('operators:');
   });
 });

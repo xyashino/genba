@@ -30,7 +30,6 @@ describe('Built-in ROLE.md contracts', () => {
     });
 
     expect(written.map((asset) => asset.path).sort()).toEqual([
-      '.genba/lines/dream.yml',
       '.genba/lines/fast.yml',
       '.genba/lines/feature.yml',
       '.genba/lines/standard.yml',
