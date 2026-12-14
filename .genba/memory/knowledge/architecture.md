@@ -58,6 +58,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | **0: Kits & OS** | `packages/prompt` | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`) |
 | **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces` |
 | **0: Kits & OS** | `packages/forge` | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath |
+| **0: Kits & OS** | `packages/runners` | CLI runner ports (`RunnerPort`, `RunnerCatalogPort`), `childEnvOf` allowlist, headless/herdr runners, and 6 AI CLI adapters (`claude`, `codex`, `cursor`, `antigravity`, `opencode`, `copilot`); needs only `@repo/host` and `zod` |
 | **1: Shared Domain** | `packages/contracts` | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`) |
 | **1: Shared Domain** | `packages/line` | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO) |
 | **2: Runtimes** | `packages/factory` | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes |
@@ -90,8 +91,10 @@ flowchart LR
   CEL --> CTR
   CEL --> PRM["packages/prompt"]
   CEL --> FRG["packages/forge"]
+  CEL --> RUN["packages/runners"]
 
   FRG --> HST
+  RUN --> HST
 
   LIN --> CTR
   LIN --> CK
@@ -106,6 +109,7 @@ Hard walls (ESLint + `package.json`):
 - `apps/web` never imports runtime packages (only `packages/contracts`).
 - `apps/genba`, `packages/factory`, and `packages/cell` never depend on `packages/nitpick`.
 - `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` must not depend on `@repo/forge`. `packages/cell` uses `@repo/forge/git` only until markers unify ([boundaries](./boundaries.md#git--forge-ownership)).
+- `packages/runners` depends only on `@repo/host` and `zod` — never on `@repo/forge`, `@repo/line`, `@repo/prompt`, `@repo/factory`, or `@repo/sqlite-kit`. `packages/factory` and `packages/line` stay free of `@repo/runners` and `@repo/cell`.
 
 ## Inside Each Module
 
@@ -141,10 +145,9 @@ packages/factory/src/
 packages/cell/src/
 ├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota
 ├── builtin/                # Built-in ROLE.md templates (builder, doctor, kaizen, mechanic, planner)
-├── ports/                  # git, forge, runner, operator, loopback-api
+├── ports/                  # git, forge, operator, loopback-api
 ├── adapters/
 │   ├── forge/              # gh / glab router + auth/PR probes
-│   ├── runners/            # claude, codex, copilot, cursor, opencode, antigravity, herdr, headless
 │   ├── operator-endpoint/  # per-job loopback server for `genba operator`
 │   └── http/               # loopback-api client talking to Factory
 ├── runtime/

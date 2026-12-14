@@ -3,10 +3,10 @@ import { createNodeFs } from '@repo/host/fs/node-fs';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import { createForgeRouter as buildForgeRouter } from './adapters/forge/router.ts';
 import { detectForgeRemote as detectRemote } from './adapters/forge/detect.ts';
-import { createRunnerCatalog as buildRunnerCatalog } from './adapters/runners/catalog.ts';
+import { createRunnerCatalog as buildRunnerCatalog } from '@repo/runners/catalog';
 import type { ForgePort as Forge } from './ports/forge.port.ts';
 import type { GitPort as Git } from './ports/git.port.ts';
-import type { RunnerCatalogPort as RunnerCatalog } from './ports/runner.port.ts';
+import type { RunnerCatalogPort as RunnerCatalog } from '@repo/runners/runner.port';
 
 export const createForgeRouter = buildForgeRouter;
 export const detectForgeRemote = detectRemote;

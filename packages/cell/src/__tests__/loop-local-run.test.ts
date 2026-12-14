@@ -13,7 +13,7 @@ import {
 import { ensureWorktree, runWorktreeHook } from '../runtime/worktree.ts';
 import type { GitPort } from '../ports/git.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
-import type { RunnerCatalogPort, RunnerPort } from '../ports/runner.port.ts';
+import type { RunnerCatalogPort, RunnerPort } from '@repo/runners/runner.port';
 import type { OperatorEndpointPort } from '../ports/operator.port.ts';
 import type { ForgePort } from '../ports/forge.port.ts';
 

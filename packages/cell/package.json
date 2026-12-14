@@ -20,6 +20,7 @@
     "@repo/host": "workspace:*",
     "@repo/line": "workspace:*",
     "@repo/prompt": "workspace:*",
+    "@repo/runners": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
