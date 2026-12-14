@@ -67,7 +67,6 @@ const textOf = (request: OperatorRequest, body: unknown): string => {
     : 'accepted';
 };
 
-/** One request to the Cell, no state: exit 0 accepted, 1 refused, 2 bad usage, 3 unreachable. */
 export const runOperator = async (
   args: readonly string[],
   deps: OperatorDeps,

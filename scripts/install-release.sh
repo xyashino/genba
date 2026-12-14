@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the prebuilt genba binary from a GitHub release. POSIX sh so `curl | sh` works.
+# POSIX sh so `curl | sh` works.
 # SHA256SUMS covers the release assets, not this script.
 set -eu
 

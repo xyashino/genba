@@ -138,7 +138,6 @@ export const insertable = (text: string): string =>
     )
     .join('\n');
 
-/** The title genba last set, kept inside its block so a later publish can tell a human edit apart. */
 export const recordedTitleOf = (body: string | null): string | null => {
   const start = body?.indexOf(START) ?? -1;
   const end = body?.indexOf(END) ?? -1;

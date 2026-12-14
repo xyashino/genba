@@ -24,7 +24,6 @@ export type HerdrWorkspaceDeps = {
   process: ProcessPort;
   fs: FsPort;
   lock: LockPort;
-  /** `.genba-local`, where the ids of the workspaces genba created live */
   dataDir: string;
 };
 

@@ -14,9 +14,7 @@ const limitArgs = (limits: StatusLineOptions['limits'] = {}): string[] =>
     return [`--${period}-limit`, String(value)];
   });
 
-// Built-in plugin: Claude Code status line showing session, daily and weekly
-// spend. Runs the compiled `statusline-bin.js` next to this file. Written to
-// settings.local.json because the command holds an absolute, per-machine path.
+// Written to settings.local.json because the command holds an absolute, per-machine path.
 export const statusLine = (options: StatusLineOptions = {}): Plugin => {
   const bin = fileURLToPath(
     new URL('./statusline-bin.js', import.meta.url),

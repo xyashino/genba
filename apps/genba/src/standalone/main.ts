@@ -171,7 +171,6 @@ const reportOnceOutcome = async (
   return EXIT.refused;
 };
 
-/** Runs one parsed order in this process, with its own temporary Cell. */
 export const runOrderOnce = async (
   deps: CliDeps,
   order: ParsedOrder,
@@ -269,7 +268,6 @@ export const runOrderOnce = async (
   }
 };
 
-/** `genba run --once`: one order in this process, with its own temporary Cell. */
 export const runOnce = async (
   deps: CliDeps,
   path: string,

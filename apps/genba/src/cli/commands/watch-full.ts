@@ -8,7 +8,6 @@ import { timelineReader } from '../services/timeline-reader.ts';
 
 const POLL_MS = 500;
 
-/** Saved history of the Cells that still exist, then new entries until Ctrl+C. */
 export const runWatchFull = async (
   deps: CliDeps,
   filter: TimelineFilter,

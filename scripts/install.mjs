@@ -1,4 +1,3 @@
-// Installs the compiled binary from `bun run build` into a bin directory on this machine.
 import { access, chmod, copyFile, mkdir, rename } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';

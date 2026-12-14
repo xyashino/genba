@@ -44,7 +44,6 @@ export const dayKey = (time: number): string => {
 const daysBefore = (now: Date, count: number): Date =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate() - count);
 
-// Local days, newest first: today, yesterday, ... (WEEK_DAYS entries).
 const recentKeys = (now: Date): string[] =>
   Array.from({ length: WEEK_DAYS }, (_, index) =>
     dayKey(daysBefore(now, index).getTime()),
@@ -192,8 +191,6 @@ const sumDays = (cache: Cache, keys: string[]): Spend => {
   return total;
 };
 
-// Scans Claude Code transcripts incrementally: the cache keeps a byte offset
-// per file, so each run reads only what was appended since the last one.
 export const readUsage = async ({
   projectsDir,
   cachePath,

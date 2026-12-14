@@ -39,7 +39,6 @@ const accept: AgentTask['accept'] = (request, outputs) => {
     : { refusal: 'write the diagnosis output or pass --diagnosis' };
 };
 
-/** One automatic triage of a failed order; the daemon applies the chosen resolution. */
 export const runMechanicStation = async (
   job: JobContext,
   workspace: Workspace,

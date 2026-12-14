@@ -73,7 +73,6 @@ const baseBranchOf = async (deps: CliDeps, root: string): Promise<string> => {
   return current.exitCode === 0 ? current.stdout.trim() : 'main';
 };
 
-/** Detects the repo and writes its config, lines, and roles. */
 export const runInit = async (
   deps: CliDeps,
   { force }: { force: boolean },
@@ -87,7 +86,6 @@ export const runInit = async (
     await Promise.all(
       DETECTION_FILES.map(async (name) => {
         const path = join(root, name);
-        // Lockfiles only need to exist, and the binary one is not text.
         return [
           name,
           (await deps.fs.exists(path))

@@ -118,7 +118,6 @@ const fakeFs = (seed: Record<string, string>) => {
   return { port, files };
 };
 
-// Runs the loop until it has claimed the one job and found the queue empty.
 const runOneJob = async (
   fs: FsPort,
   stop: AbortController,

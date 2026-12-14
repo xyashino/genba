@@ -32,7 +32,6 @@ const serverProblems = (name: string, server: McpServer): string[] =>
     ? secretProblems(`mcp "${name}" headers`, server.headers)
     : secretProblems(`mcp "${name}" env`, server.env);
 
-// Groups every source by target file. Same key from two sources = config error.
 const merge = (
   sources: SettingsSource[],
 ): { byName: Map<string, Settings>; problems: string[] } => {

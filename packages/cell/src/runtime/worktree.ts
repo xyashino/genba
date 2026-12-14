@@ -10,7 +10,6 @@ const WORKTREE_MARKER = 'changeover-worktree.done';
 export const WORKTREE_LOG = 'changeover-worktree.log';
 const REPLACES_FILE = 'replaces';
 
-// Returns the failure, or null.
 const runHook = async (
   job: JobContext,
   name: string,
@@ -58,7 +57,6 @@ const runRootHook = async (job: JobContext): Promise<string | null> => {
   );
 };
 
-// Drops the old worktree and branch, and returns the commit a later push may overwrite.
 const discardHistory = async (
   job: JobContext,
   path: string,
@@ -112,10 +110,6 @@ export const removeWorktree = async (
   await job.git.worktreeRemove(job.repoRoot, workspace.path);
 };
 
-/**
- * Creates, re-attaches, or reuses the order's worktree.
- * `changeover` runs `changeover.root` first when the worktree has not had it.
- */
 export const ensureWorktree = async (
   job: JobContext,
   { changeover = false }: { changeover?: boolean } = {},
@@ -158,7 +152,6 @@ export const ensureWorktree = async (
   return { path, branch, baseBranch, baseSha };
 };
 
-/** Runs `changeover.worktree` once per worktree; returns the failure, or null. */
 export const runWorktreeHook = async (
   job: JobContext,
   workspace: Workspace,

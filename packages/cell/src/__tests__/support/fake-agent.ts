@@ -1,4 +1,3 @@
-// Stands in for the `claude` CLI inside a real Cell: does the station's work and reports through `genba operator`.
 import { execSync } from 'node:child_process';
 import {
   appendFileSync,

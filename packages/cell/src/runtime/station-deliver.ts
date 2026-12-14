@@ -51,7 +51,6 @@ const ANDON_TITLE_PREFIX = 'genba andon:';
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Reads a delivery source written as `<station>.<output>`. */
 const sourceOf = async (
   job: JobContext,
   workspace: Workspace,
@@ -326,11 +325,7 @@ export const runDeliverStation = async (
   };
 };
 
-/**
- * Hands a stuck order to a human: WIP draft PR plus `genba:andon` issue.
- * Forge failures never fail the escalation; they come back as a warning.
- * A secret in anything outgoing stops the push, the PR and the issue.
- */
+/** Forge failures never fail the escalation; a secret in anything outgoing stops the push, the PR and the issue. */
 export const runEscalation = async (job: JobContext): Promise<StationRun> => {
   const { order, incident, steps } = job.assignment;
   const forge = job.forgeOf(job.manifest);

@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 export const tempDir = (prefix: string): string =>
   mkdtempSync(join(tmpdir(), `genba-${prefix}-`));
 
-/** Installs a support script as an executable named like the CLI it stands in for. */
 export const installStub = (script: string, binary: string): string => {
   const dir = tempDir('bin');
   const source = fileURLToPath(new URL(script, import.meta.url));

@@ -108,7 +108,6 @@ const pythonHooks = (files: ProjectFiles): DetectedProject | null => {
   };
 };
 
-/** Stack and hooks guessed from the repo root. A Makefile wins only when no stack gave checks. */
 export const detectProject = (files: ProjectFiles): DetectedProject => {
   const stacks = [
     nodeHooks(files),

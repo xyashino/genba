@@ -59,7 +59,6 @@ export const daemonUrlOf = (port: number): string =>
 
 export const toPosixPath = (path: string): string => path.replaceAll('\\', '/');
 
-/** POSIX roots, drive letters, UNC shares and any `..` segment, whichever separator is used. */
 export const isEscapingPath = (path: string): boolean => {
   const posix = toPosixPath(path);
   return (
