@@ -14,11 +14,9 @@ const EMBEDDED_PORT = 0;
 export const EMBEDDED_URL = 'http://factory.embedded';
 
 export type EmbeddedFactoryOptions = {
-  /** the one Cell this process runs */
   cellId: string;
   /** a repo file by relative path, or undefined when it is missing */
   readRepo: (path: string) => string | undefined;
-  /** what the Cell's log and workspace need */
   homes: CellHomeDeps;
 };
 
@@ -35,7 +33,6 @@ const noFleet: Supervisor = {
   stopAll: async () => undefined,
 };
 
-/** The factory's HTTP API in this process: no socket, and nothing written to disk. */
 export const createEmbeddedFactory = ({
   cellId,
   readRepo,

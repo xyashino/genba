@@ -62,7 +62,6 @@ export const fitTitle = (title: string, limit = TITLE_LIMIT): string =>
     ? title
     : `${title.slice(0, limit - 3).replace(/[\uD800-\uDBFF]$/, '')}...`;
 
-// The title last set by the caller, kept inside the managed block so a later publish can tell a human edit apart.
 export const recordedTitleOf = (body: string | null): string | null => {
   const start = body?.indexOf(START) ?? -1;
   const end = body?.indexOf(END) ?? -1;

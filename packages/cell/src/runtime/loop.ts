@@ -340,7 +340,6 @@ const runJob = async (
   });
 };
 
-/** Claim, run, report, repeat, until stopped or the daemon is gone. */
 export const runCellLoop = async (input: LoopDeps): Promise<void> => {
   const deps: LoopDeps = {
     ...input,

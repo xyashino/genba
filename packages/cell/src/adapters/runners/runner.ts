@@ -18,7 +18,6 @@ export type RunnerAdapter = {
   buildCommand(spec: CommandSpec): string[];
   /** argv for a headless run; the same as buildCommand for most CLIs */
   buildHeadlessCommand(spec: CommandSpec): string[];
-  /** absent when the CLI's output has no parser */
   parseOutput?(log: string): RunnerReport;
 };
 

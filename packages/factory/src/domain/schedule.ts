@@ -221,7 +221,6 @@ export const initialSteps = (line: LineDefinition): ScheduledStep[] => [
   freshStep(DELIVER_STATION, 1),
 ];
 
-/** The station the order's next job runs, or null when nothing is runnable. */
 export const nextStationId = (
   line: LineDefinition,
   steps: readonly ScheduledStep[],
@@ -326,7 +325,6 @@ export const decideAfterJob = (input: DecisionInput): Decision => {
 export const isParentReady = (status: OrderStatus): boolean =>
   PARENT_READY.includes(status);
 
-/** In-progress orders first, then priority, then age; a child waits for its parent. */
 export const rankCandidates = <T extends Candidate>(
   candidates: readonly T[],
 ): T[] =>

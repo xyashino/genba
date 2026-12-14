@@ -125,7 +125,6 @@ const manifestWith = (model?: string) =>
       : {}),
   });
 
-// Runs the mechanic station and returns the command the runner was asked to start.
 const startedBy = async (
   line: string,
   manifest: ReturnType<typeof manifestWith>,

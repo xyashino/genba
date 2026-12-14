@@ -11,7 +11,6 @@ const filesOf = async (deps: CliDeps, path: string): Promise<string[]> => {
     throw new CliError(`no such file or directory: ${path}`);
   }
   const files = await deps.fs.filesAt(full);
-  // Single file path keeps its name; folder path filters to top-level *.md files.
   if (files.length === 1 && files[0] === full) return files;
   return (await deps.fs.list(full))
     .map((name) => join(full, name))

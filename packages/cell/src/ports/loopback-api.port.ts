@@ -1,11 +1,9 @@
 export type LoopbackApiPort = {
-  /** resolves with the parsed JSON body of a 200 reply */
   request(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
   ): Promise<unknown>;
-  /** server-sent event payloads until the signal aborts or the server closes */
   events(signal: AbortSignal): AsyncIterable<unknown>;
 };
 

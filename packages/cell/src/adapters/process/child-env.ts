@@ -49,10 +49,7 @@ const matches = (name: string, pattern: string): boolean =>
     ? normalized(name).startsWith(normalized(pattern.slice(0, -1)))
     : normalized(name) === normalized(pattern);
 
-/**
- * The environment a child process gets: the base allowlist, the names in `inherit`, then `extra`.
- * Forge and cloud tokens are not on any list, so they never reach a child.
- */
+/** Forge and cloud tokens are not on any list, so they never reach a child. */
 export const childEnvOf = (
   extra: Readonly<Record<string, string>>,
   inherit: readonly string[] = [],

@@ -37,13 +37,10 @@ const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
 
 export type FactoryOptions = {
   repoRoot: string;
-  /** the argv prefix that starts the host binary again */
   selfCommand: readonly string[];
-  /** the host binary's verb that runs a Cell */
   cellVerb: string;
 };
 
-/** The one writer of the repo's queue; resolves once the factory shuts down. */
 export const startFactory = async ({
   repoRoot,
   selfCommand,

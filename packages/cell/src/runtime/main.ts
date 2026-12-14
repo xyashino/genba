@@ -7,7 +7,6 @@ import {
 import { cellDepsOf } from './deps.ts';
 import { runCellLoop } from './loop.ts';
 
-/** `genba __cell <id>`: a disposable worker with one job and one worktree at a time. */
 export const runCell = async (cellId: string): Promise<number> => {
   const url = process.env[DAEMON_URL_ENV];
   const token = process.env[CELL_TOKEN_ENV];

@@ -1,4 +1,3 @@
-// Runs after `bun install`: husky, then regenerate the AI docs.
 // Every step is best effort so a missing tool never fails the install.
 import { spawnSync } from 'node:child_process';
 

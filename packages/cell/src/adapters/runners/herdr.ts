@@ -83,7 +83,6 @@ const within = async <T>(
   }
 };
 
-/** Runs an interactive agent in a herdr tab, so it can be watched and answered. */
 export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
   const processes = deps.process;
   const runs = new Map<string, PaneRun>();

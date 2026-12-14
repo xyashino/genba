@@ -102,7 +102,6 @@ export const operatorCommandOf = (
 export const orNone = (value: string | null | undefined): string =>
   value === null || value === undefined || value.trim() === '' ? NONE : value;
 
-/** What the Cell adds to every role: rules, skills index, inputs, where outputs go, and how to report. */
 export const promptFooter = (
   footer: PromptFooter,
   verbs: readonly string[],

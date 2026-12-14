@@ -66,7 +66,6 @@ export type Supervisor = {
   /** one health pass: bury dead Cells, then respawn up to the target */
   reconcile(): Promise<void>;
   status(): { desired: number; crashLoop: boolean; cells: CellView[] };
-  /** the Cell owning a bearer token */
   cellOfToken(token: string): string | undefined;
   isStopping(cellId: string): boolean;
   setRunner(cellId: string, runner: RunnerProcess | null): void;

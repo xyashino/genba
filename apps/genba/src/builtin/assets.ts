@@ -59,7 +59,7 @@ const lineTextOf = (
   );
 };
 
-/** The line files `genba init` writes. Built-in roles are used directly unless overridden in `.genba/roles/`. */
+/** Built-in roles are used directly unless overridden in `.genba/roles/`. */
 export const templateAssets = (values: LineValues): Asset[] =>
   Object.entries(BUILTIN_LINES).map(([name, template]) => ({
     path: linePathOf(name),

@@ -57,7 +57,6 @@ const readSource = (configDir: string, file: string): string =>
 
 const FENCE = /^\s*(```|~~~)/;
 
-/** First prose line of a rule, skipping fenced code, comments, headings and intro lines. */
 const summaryOf = (text: string | undefined): string => {
   let fenced = false;
   for (const raw of (text ?? '').split('\n')) {

@@ -1,4 +1,3 @@
-// Stands in for an agent CLI: reads the prompt, reports through the operator loopback.
 import { readFileSync } from 'node:fs';
 import {
   CYCLE_TOKEN_ENV,

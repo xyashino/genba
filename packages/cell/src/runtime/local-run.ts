@@ -79,7 +79,6 @@ const stationsOf = (assignment: JobAssignment): LocalStation[] => {
   );
 };
 
-/** Writes diff.patch and metrics.json for the order branch, which survives delivery. */
 export const writeLocalRun = async (
   deps: LocalRunDeps,
   { assignment, outcome, now }: LocalRunInput,

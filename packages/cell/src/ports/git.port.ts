@@ -61,7 +61,6 @@ export type GitPort = {
     message: string,
     options?: { allowEmpty?: boolean; amend?: boolean },
   ): Promise<void>;
-  /** commit of a local branch, or null when there is none */
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
   worktreeAttach(repoRoot: string, path: string, branch: string): Promise<void>;
 };

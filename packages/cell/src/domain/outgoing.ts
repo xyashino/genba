@@ -17,7 +17,6 @@ const commitFindings = (commit: CommitRecord): SecretFinding[] => {
   ];
 };
 
-/** Everything that leaves the machine with a push: commits, then the genba text written to the forge. */
 export const outgoingFindings = (
   commits: readonly CommitRecord[],
   texts: readonly OutgoingText[],

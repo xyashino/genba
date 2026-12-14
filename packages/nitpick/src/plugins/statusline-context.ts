@@ -15,8 +15,6 @@ const sumUsage = (usage: NonNullable<ContextInput['current_usage']>): number =>
   (usage.cache_creation_input_tokens ?? 0) +
   (usage.cache_read_input_tokens ?? 0);
 
-// Prefers Claude Code's own used_percentage; falls back to the last request's
-// tokens over the window size. Null when the window size is unknown.
 export const contextUsage = (
   input: ContextInput | undefined,
 ): Context | null => {

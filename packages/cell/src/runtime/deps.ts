@@ -21,7 +21,6 @@ export type CellWiring = Pick<
 > &
   Partial<Pick<LoopDeps, 'deliver' | 'baseRef'>>;
 
-/** The real adapters of a Cell, whoever answers its API. */
 export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
   const processes = createProcessAdapter();
   const git = createGitClient(processes, createNodeFs());

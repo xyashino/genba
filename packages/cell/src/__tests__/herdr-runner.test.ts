@@ -33,7 +33,6 @@ describe('herdr runner', () => {
   });
 
   it('runs the agent in its pane without the forge token', async () => {
-    // Arrange
     vi.stubEnv('GITHUB_TOKEN', 'fake-github-token');
     const dir = mkdtempSync(join(tmpdir(), 'herdr-'));
     const launchers: string[] = [];
@@ -51,13 +50,11 @@ describe('herdr runner', () => {
       pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
     });
 
-    // Act
     const printed = JSON.parse(
       execFileSync('bash', [launchers[0]!], { encoding: 'utf8' }),
     ) as Record<string, string>;
     await runner.abort(handle);
 
-    // Assert
     expect(printed).not.toHaveProperty('GITHUB_TOKEN');
     expect(printed).toHaveProperty('PATH');
     expect(printed['FAKE_RUN_VAR']).toBe('set');
