@@ -6,7 +6,7 @@ paths:
 sources:
   - packages/cell/src/adapters/forge/gh.ts
   - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
-verifiedAt: ab2abba
+verifiedAt: 0bbef51
 ---
 # Edit GitHub PRs and issues with gh api
 

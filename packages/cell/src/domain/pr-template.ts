@@ -84,7 +84,7 @@ const PLACEHOLDER_LINE = /^\{\{([^{}\n]*)\}\}$/;
 const PLACEHOLDER_TOKEN = /\{\{([^{}\n]*)\}\}/g;
 const STRAY_BRACES = /\{\{|\}\}/;
 const MALFORMED_PLACEHOLDER =
-  'malformed placeholder, write {{name}} with a name from docs/lines-and-roles.md';
+  'malformed placeholder, write {{name}} with a name from .genba/memory/knowledge/forge-delivery-and-safety.md';
 const COMMENT = /<!--[\s\S]*?-->/g;
 const COMMENT_OPEN = '<!--';
 const NON_NEWLINE = /[^\n]/g;

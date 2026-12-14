@@ -1,0 +1,206 @@
+---
+title: Architecture and Tooling
+summary: Single-binary layout, package dependency graph, ESLint walls, lint/test/nitpick gotchas, Windows paths, and genba update
+paths:
+  - apps/genba/**
+  - packages/**
+  - .nitpick/**
+  - turbo.json
+sources:
+  - apps/genba/package.json
+  - apps/genba/eslint.config.mjs
+  - packages/factory/eslint.config.mjs
+  - packages/cell/eslint.config.mjs
+  - turbo.json
+  - apps/genba/src/cli/commands/update.ts
+  - .genba/memory/decisions/20261127-233315-docs-update-runtime-package-boundaries.md
+  - .genba/memory/decisions/20261128-181935-genba-isolate-operator-from-cell.md
+  - .genba/memory/decisions/20261130-103019-genba-fix-cached-build-stamp.md
+  - .genba/memory/decisions/20261130-221410-genba-fix-windows-paths-quoting.md
+  - .genba/memory/decisions/20261130-232729-genba-add-update-command.md
+  - .genba/memory/decisions/20261201-002224-nitpick-simplify-rule-files.md
+  - .genba/memory/decisions/20261205-150321-repo-add-forge-package.md
+  - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
+  - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
+verifiedAt: 0bbef51
+---
+# Architecture and Tooling
+
+See [Index](./index.md), [Runtime & Domain Boundaries](./boundaries.md), and [Migration Plan](./migration.md).
+
+## Packaging Model (Option 1: Single Binary + Layered Packages)
+
+Rule: **`apps/` = deployable entrypoints** (never import another app's `src/`); **`packages/` = isolated runtime and domain libraries** enforced by `package.json` dependencies.
+
+Why Hono Factory lives in `packages/factory`:
+1. **Single binary distribution**: `apps/genba` compiles (`bun build --compile`) into one `genba` binary covering CLI, Factory (`__daemon`), Cell (`__cell`), and `operator`.
+2. **Zero-port `--once` mode**: `genba run --once` imports `@repo/factory/embedded` and calls Hono `app.request()` against `:memory:` SQLite — no extra binary, no TCP port, same HTTP contracts.
+3. **Hard runtime isolation**: `packages/factory` and `packages/cell` never import each other.
+
+## Workspace Layout
+
+### `apps/` (1 active, 2 planned)
+
+Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan](./migration.md) phases 5-6).
+
+| App          | Artifact                       | Responsibility |
+| :----------- | :----------------------------- | :--- |
+| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI, `genba operator` client, built-in line templates, `--once` composition |
+| `apps/hub`   | Optional `genba-hub` server    | Standalone multi-factory Hono server: registry, read projections, SSE fan-out, command outbox (never embedded in `genba`) |
+| `apps/web`   | Optional supervisor Web UI     | Single frontend targeting `apps/hub` or local Factory loopback |
+
+### `packages/` (Layered Modules)
+
+| Layer | Package | Responsibility |
+| :--- | :--- | :--- |
+| **0: Kits & OS** | `packages/contract-kit` | Shared Zod contract and HTTP reply helpers |
+| **0: Kits & OS** | `packages/sqlite-kit` | `bun:sqlite` + Drizzle client and embedded migrations |
+| **0: Kits & OS** | `packages/prompt` | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`) |
+| **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces` |
+| **0: Kits & OS** | `packages/forge` | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath |
+| **1: Shared Domain** | `packages/contracts` | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`) |
+| **1: Shared Domain** | `packages/line` | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO) |
+| **2: Runtimes** | `packages/factory` | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes |
+| **2: Runtimes** | `packages/cell` | Worker runtime: Cell loop, worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`, `memory`), `ROLE.md` guards, adapters, git via `@repo/forge/git`, read-only `@repo/cell/probes` |
+| **Tooling** | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs |
+
+## Package Dependency Graph & Forbidden Edges
+
+```mermaid
+flowchart LR
+  WEB["apps/web"] --> CTR["packages/contracts"]
+  HUB["apps/hub"] --> CTR
+  HUB --> CK["packages/contract-kit"]
+  HUB --> SQ["packages/sqlite-kit"]
+
+  GENBA["apps/genba\n(thin CLI + bin.ts)"] --> FAC["packages/factory"]
+  GENBA --> CEL["packages/cell"]
+  GENBA --> LIN["packages/line"]
+  GENBA --> HST["packages/host"]
+  GENBA --> CTR
+
+  FAC --> LIN
+  FAC --> HST
+  FAC --> CTR
+  FAC --> CK
+  FAC --> SQ
+
+  CEL --> LIN
+  CEL --> HST
+  CEL --> CTR
+  CEL --> PRM["packages/prompt"]
+  CEL --> FRG["packages/forge"]
+
+  FRG --> HST
+
+  LIN --> CTR
+  LIN --> CK
+```
+
+Hard walls (ESLint + `package.json`):
+- `packages/factory` never imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners (`packages/factory/eslint.config.mjs`); `domain/` stays pure; `application/` and `db/` never import Hono or adapters.
+- `packages/cell` never imports `packages/factory`, `packages/sqlite-kit`, or `apps/genba` (`packages/cell/eslint.config.mjs`); `domain/` stays pure with zero node/bun IO.
+- `packages/line` never imports `packages/host`, `packages/sqlite-kit`, `packages/factory`, or `packages/cell` (pure domain, zero IO).
+- `apps/genba/src/cli/` never imports `@repo/factory/**`; `apps/genba/src/operator/` never imports `@repo/cell/**` or `@repo/factory/**` (`apps/genba/eslint.config.mjs`).
+- `apps/hub` never imports `packages/factory`, `packages/cell`, or `packages/line`.
+- `apps/web` never imports runtime packages (only `packages/contracts`).
+- `apps/genba`, `packages/factory`, and `packages/cell` never depend on `packages/nitpick`.
+- `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` must not depend on `@repo/forge`. `packages/cell` uses `@repo/forge/git` only until markers unify ([boundaries](./boundaries.md#git--forge-ownership)).
+
+## Inside Each Module
+
+### `packages/factory`
+
+```text
+packages/factory/src/
+├── domain/                 # Pure scheduling & retry/escalation rules (schedule.ts)
+├── db/                     # Drizzle schema, client, embedded SQLite migrations
+├── application/
+│   ├── core/               # context, errors, procedure, lines loader, pagination
+│   ├── ports/              # store.port, auth.port, event-bus.port
+│   ├── cells/              # supervisor.ts (kill-before-requeue), cell-homes.ts
+│   ├── orders/             # apply-decision, requeue-job, settle-job, cancel-queued-descendants, waiting-on
+│   └── procedures/         # cells/, factory/, incidents/, jobs/, orders/
+├── adapters/
+│   ├── auth/               # token-auth.adapter.ts
+│   ├── memory/             # event-bus.adapter.ts (in-process SSE bus)
+│   ├── sqlite/             # store.ts
+│   └── hono/               # routes, middlewares, error-handlers
+├── config.ts               # Limits and timings
+├── app.ts                  # createApp(): Hono router + middleware
+├── start.ts                # startFactory(): loopback Bun.serve + supervisor
+└── embedded.ts             # createEmbeddedFactory(): :memory: SQLite + app.request()
+```
+
+- Procedures never touch Hono; return `{ code }` or throw `BaseError`. Only `events.route.ts` streams. Use `StorePort`, not Drizzle directly.
+- HTTP tests: `packages/factory/test/blackbox/`, via `app.request()`.
+
+### `packages/cell`
+
+```text
+packages/cell/src/
+├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota
+├── builtin/                # Built-in ROLE.md templates (builder, doctor, kaizen, mechanic, planner)
+├── ports/                  # git, forge, runner, operator, loopback-api
+├── adapters/
+│   ├── forge/              # gh / glab router + auth/PR probes
+│   ├── runners/            # claude, codex, copilot, cursor, opencode, antigravity, herdr, headless
+│   ├── operator-endpoint/  # per-job loopback server for `genba operator`
+│   └── http/               # loopback-api client talking to Factory
+├── runtime/
+│   ├── loop.ts             # Claim -> run -> archive -> report
+│   ├── worktree.ts         # Order worktree lifecycle & changeover hooks
+│   ├── station-operator.ts # Agent run + operator verbs
+│   ├── station-inspection.ts
+│   ├── station-mechanic.ts
+│   ├── mechanic-agent.ts   # Line mechanic, else repo config's
+│   ├── station-memory.ts   # Pre-deliver in-MR kaizen auto-update
+│   ├── station-deliver.ts  # PR, or Draft PR + Andon Issue
+│   ├── guard-validator.ts  # Live ROLE.md guards
+│   ├── prompt.ts           # ROLE.md footer: inputs, outputs, verbs
+│   └── main.ts             # `genba __cell` composition root
+└── probes.ts               # Narrow read-only host probes for CLI `init` / `doctor`
+```
+
+Exports `@repo/cell/main`, `@repo/cell/loop`, `@repo/cell/deps`, `@repo/cell/probes`.
+
+### `apps/genba`
+
+```text
+apps/genba/src/
+├── builtin/                # Embedded line templates: lines/*.yml (`with { type: 'text' }`)
+├── domain/                 # detect-project.ts, exit-codes.ts
+├── operator/               # `genba operator <verb>` zero-state client + exit mapping
+├── standalone/             # `genba run --once` wiring (@repo/factory/embedded + @repo/cell)
+├── cli/
+│   ├── commands/           # checks, clean, daemon, doctor, incidents, init, orders, sync, test, update, watch-full
+│   ├── services/           # cleaner, concurrency, doctor-probes, factory-queries, orders-reader, timeline-reader
+│   ├── context.ts, daemon-link.ts, main.ts, output.ts
+└── bin.ts                  # Dynamic `await import(...)` dispatch keeping `genba operator` light
+```
+
+- Mutating execution (`spawnRunner`, worktree writes, `publishPr`) stays in `packages/cell` runtime; read-only probes (`probeRunners`, `git.remoteUrl`, `forge.checkAuth`) come via `@repo/cell/probes`.
+
+## Lint, Test & Nitpick Gotchas
+
+- ESLint flags `as unknown as` (`no-restricted-syntax`) with `--max-warnings 0`; build real or partial adapters in tests.
+- `packages/cell` and `apps/genba` Vitest both transform `.md` text imports (`packages/cell/vitest.config.ts`).
+- CI has no runner CLIs (`claude`, `herdr`). Tests [must not probe PATH](../notes/testing/no-runner-clis-in-ci.md): use `installStub` or `createRunnerCatalog(async () => true)`.
+- `.agents/`, `.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json` are gitignored and generated from `.nitpick/` via `bun run nitpick:sync`.
+- Commit-msg hook runs `bun run nitpick:check` (sync state, strict `rich-commit`, 1 new `.genba/memory/decisions/` ADR per non-decisions commit). Genba commits [skip hooks](../notes/git/genba-commits-skip-hooks.md); PR CI enforces <=1 new ADR per commit.
+- Prose rules live in `.nitpick/rules/<group>.md` (`1. (A|O|D|I) text`), mapped by `.nitpick/config.ts`. `.genba/roles/builder.md` and `doctor.md` use `rules: ['*']`.
+- `bun run ci:verify` runs Prettier, ESLint, TypeScript, Vitest, and single-binary build.
+- Vitest uses one temp root per run (`packages/host/src/__tests__/support/temp-root.ts`); `turbo.json` passes `TMPDIR`. Signal handlers SIGKILL descendants and clean temp root on SIGINT/SIGTERM.
+
+## Windows Paths and Quoting
+
+- Use `toPosixPath` and `isEscapingPath` from `@repo/line/runtime-paths` for prompt paths and path guards.
+- Detect compiled binary with `isCompiledEntry` (`packages/host/src/process/self.ts`): virtual root `/$bunfs/` on POSIX, `B:/~BUN/` on Windows.
+- `operatorCommandOf` quotes per platform (`packages/cell/src/runtime/prompt.ts`): double quotes on Windows, single elsewhere.
+
+## Build Stamp & `genba update`
+
+- Binary embeds `git rev-parse HEAD` as `GENBA_BUILD_COMMIT` and checkout root as `GENBA_SOURCE_DIR` (`apps/genba/package.json`).
+- `@repo/genba#build` sets `cache: false` in `turbo.json`: [keep it uncached](../notes/build/genba-build-uncached.md) so unchanged-tree commits do not replay old stamp.
+- `genba update [--repo <path>] [--force] [--no-restart]` runs `git pull --ff-only`, `bun install --frozen-lockfile`, `bun run build` in checkout (`--repo`, else `GENBA_REPO`, else `GENBA_SOURCE_DIR`), then atomically replaces binary via `<target>.new`.
+- Refuses source run, dirty checkout, or non-`main` branch (`--force` overrides branch and forces rebuild when `HEAD` matches). Idle daemon restarts at saved cell count; busy cells keep old daemon unless `--force`.

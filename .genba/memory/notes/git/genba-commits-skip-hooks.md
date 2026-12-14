@@ -2,10 +2,10 @@
 title: Genba commits skip git hooks
 summary: Hooks never check agent commits; line gates and CI do
 paths:
-  - packages/cell/src/adapters/git/git.ts
+  - packages/forge/src/git.ts
 sources:
-  - packages/cell/src/adapters/git/git.ts
-verifiedAt: ab2abba
+  - packages/forge/src/git.ts
+verifiedAt: 0bbef51
 ---
 # Genba commits skip git hooks
 

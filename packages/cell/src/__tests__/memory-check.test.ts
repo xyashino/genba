@@ -85,6 +85,15 @@ describe('repo memory check', () => {
     ]);
   });
 
+  it('allows decisions to cite historical sources removed later', async () => {
+    const repo = repoWith({
+      '.genba/memory/decisions/20261204-000823-old.md':
+        '---\nsummary: Old choice\nwhy: Historical context\nsources:\n  - docs/removed.md\n---\n\n- Kept for history\n',
+    });
+
+    expect(await problemsOf(repo)).toEqual([]);
+  });
+
   it('stops pages citing a decision that a newer one replaced', async () => {
     const old = '.genba/memory/decisions/old.md';
     const repo = repoWith({
