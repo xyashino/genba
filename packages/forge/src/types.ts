@@ -8,6 +8,12 @@ export type PrCheck = { name: string; outcome: CheckOutcome };
 
 export type AddedLine = { path: string; line: number; text: string };
 
+export type DiffStat = {
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+};
+
 export type CommitRecord = {
   sha: string;
   message: string;
@@ -93,6 +99,9 @@ export type GitClient = {
   /** the origin branch ref when it exists, else the local one */
   baseRef(cwd: string, baseBranch: string): Promise<string>;
   mergeBase(cwd: string, ref: string): Promise<string>;
+  mergeBaseOf(cwd: string, left: string, right: string): Promise<string>;
+  patchBetween(cwd: string, base: string, head: string): Promise<string>;
+  statBetween(cwd: string, base: string, head: string): Promise<DiffStat>;
   /** tracked changes since `sinceSha` (committed or not) plus untracked files */
   changedPaths(cwd: string, sinceSha: string): Promise<string[]>;
   /** files committed since `sinceSha` that did not exist then, under `dir` */

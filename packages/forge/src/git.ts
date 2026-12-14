@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { AddedLine, CommitRecord, GitClient } from './types.ts';
+import type { AddedLine, CommitRecord, DiffStat, GitClient } from './types.ts';
 
 const GIT = 'git';
 const REMOTE = 'origin';
@@ -19,6 +19,22 @@ const DIFF_FLAGS = [
 ];
 
 const lines = (text: string): string[] => text.split('\0').filter(Boolean);
+
+const statOf = (numstat: string): DiffStat =>
+  numstat
+    .split('\n')
+    .filter(Boolean)
+    .reduce<DiffStat>(
+      (total, line) => {
+        const [added = '', removed = ''] = line.split('\t');
+        return {
+          filesChanged: total.filesChanged + 1,
+          insertions: total.insertions + (Number(added) || 0),
+          deletions: total.deletions + (Number(removed) || 0),
+        };
+      },
+      { filesChanged: 0, insertions: 0, deletions: 0 },
+    );
 
 // Headers (`+++ b/...`) only sit between `diff --git` and the first hunk; inside a hunk a `+` line is content.
 const addedLinesOf = (patch: string): AddedLine[] => {
@@ -112,6 +128,15 @@ export const createGitClient = (
     baseRef: startPointOf,
     mergeBase: async (cwd, ref) =>
       (await git(['merge-base', 'HEAD', ref], cwd)).trim(),
+    mergeBaseOf: async (cwd, left, right) =>
+      (await git(['merge-base', left, right], cwd)).trim(),
+    patchBetween: (cwd, base, head) =>
+      git(
+        ['diff', '--no-ext-diff', '--no-color', '--binary', base, head, '--'],
+        cwd,
+      ),
+    statBetween: async (cwd, base, head) =>
+      statOf(await git(['diff', '--numstat', base, head, '--'], cwd)),
     changedPaths: async (cwd, sinceSha) => {
       const tracked = await git(
         ['diff', '--name-only', '--no-renames', '-z', sinceSha, '--'],
