@@ -20,7 +20,7 @@ genba run order.md --once      # same, without daemon or queue
 
 Order file: markdown, optional frontmatter (`title`, `line`, `priority`, `depends_on`). File name is the slug.
 
-Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import <path>...`), `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba sync` (records merged or closed PRs), `genba stats` (yield and merge rates), `genba checks` (CI of delivered PRs), `genba incident`, `genba stop`. `genba dream [--now] [--dry-run] [--json]` consolidates merged runs into `.genba/memory/` and cleans closed ones. `genba --help` lists all commands.
+Queue mode: `genba orders import` (queues `orders/*.md`, or `genba orders import <path>...`), `genba start 3`, `genba watch` (`--full` for detailed Cell history), `genba queue`, `genba sync` (records merged or closed PRs), `genba checks` (CI of delivered PRs), `genba incident`, `genba clean`, `genba stop`. When `memory.autoUpdate` is enabled in `.genba/config.json`, `kaizen` updates `.genba/memory/` inside each delivered MR. `genba --help` lists all commands.
 
 In this repo, `genba doctor` warns when the binary lags behind the checked out sources.
 
@@ -31,10 +31,13 @@ In this repo, `genba doctor` warns when the binary lags behind the checked out s
 ## Docs
 
 - [docs/README.md](docs/README.md) — Overview, core value, glossary
-- [docs/architecture.md](docs/architecture.md) — Monorepo layout, runtime boundaries, import rules
-- [docs/boundaries.md](docs/boundaries.md) — Runtime ownership matrix, topology, invariants
-- [docs/lines-and-roles.md](docs/lines-and-roles.md) — Repo-agnostic Lines, `ROLE.md` guards, Forge Andon
-- [docs/migration.md](docs/migration.md) — Phased migration plan from `software-factory`
+- [.genba/memory/knowledge/index.md](.genba/memory/knowledge/index.md) — Engineering reference map
+- [.genba/memory/knowledge/architecture.md](.genba/memory/knowledge/architecture.md) — Monorepo layout, runtime boundaries, import rules
+- [.genba/memory/knowledge/boundaries.md](.genba/memory/knowledge/boundaries.md) — Runtime ownership matrix, topology, invariants
+- [.genba/memory/knowledge/lines-and-roles.md](.genba/memory/knowledge/lines-and-roles.md) — Repo-agnostic Lines, `ROLE.md` guards, Cell runtime
+- [.genba/memory/knowledge/forge-delivery-and-safety.md](.genba/memory/knowledge/forge-delivery-and-safety.md) — PR/MR templates, Forge Andon, secret scanning
+- [.genba/memory/knowledge/memory-and-kaizen.md](.genba/memory/knowledge/memory-and-kaizen.md) — Memory layers, `manifest.memory` flags, in-MR `kaizen`
+- [.genba/memory/knowledge/migration.md](.genba/memory/knowledge/migration.md) — Phased migration plan from `software-factory`
 
 ## Workspace
 

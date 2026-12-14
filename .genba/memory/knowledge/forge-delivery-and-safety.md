@@ -1,6 +1,6 @@
 ---
 title: Forge Delivery and Safety
-summary: PR templates, Andon handoff, human-edit markers, secret scanning, CI lookups, and forge CLI quirks
+summary: PR/MR templates, delivered body layout, human edits, size limits, Andon handoff, secret scanning, and gh/glab quirks
 paths:
   - packages/cell/src/adapters/forge/**
   - packages/cell/src/runtime/station-deliver.ts
@@ -8,62 +8,66 @@ paths:
   - packages/cell/src/domain/pr-template.ts
   - packages/cell/src/domain/description.ts
   - packages/line/src/secrets.ts
-  - docs/lines-and-roles.md
+  - packages/forge/**
 sources:
-  - docs/lines-and-roles.md
+  - packages/cell/src/runtime/station-deliver.ts
+  - packages/cell/src/domain/pr-body.ts
+  - packages/cell/src/domain/pr-template.ts
+  - packages/cell/src/domain/description.ts
+  - packages/line/src/secrets.ts
+  - packages/cell/src/adapters/forge/gh.ts
+  - packages/cell/src/adapters/forge/glab.ts
   - .genba/memory/decisions/20261128-184108-genba-make-delivery-pr-body-safe.md
   - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
   - .genba/memory/decisions/20261129-111457-genba-fix-andon-report.md
   - .genba/memory/decisions/20261129-224849-genba-add-pr-templates.md
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
-  - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: 6bc2628
+verifiedAt: 0bbef51
 ---
 # Forge Delivery and Safety
 
-Full PR template grammar, body limits and handoff scrub rules: `docs/lines-and-roles.md`.
-
-See [Index](./index.md), [Cell Runtime and Guards](./cell-runtime-and-guards.md), and [Order Lifecycle and Factory](./order-lifecycle.md).
+See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md), and [Order Lifecycle and Factory](./order-lifecycle.md).
 
 ## GitHub & GitLab Quirks
 
-- GitHub PR and issue edits MUST use `gh api` (not `gh pr edit`), because `gh pr edit` of older releases [fails on Projects (classic)](../notes/forge/gh-edit-uses-api.md) (`.genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md`).
-- Andon issue lookup matches the body marker without relying on label filters so issues do not duplicate.
-- A refused Andon issue update (`gh` or `glab`) still returns the found issue, with an `andon issue not updated` warning, so the incident keeps its link.
-- CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` and head pipeline jobs on `glab`, ignoring retried and skipped `glab` jobs. On `gh`, a `SKIPPED` conclusion counts as passing.
-- `genba test pr` exercises real forge create/update flows; never run in CI because it requires a write token and leaves test PR/issue to close (`.genba/memory/decisions/20261129-130000-repo-add-main-guards.md`).
+- GitHub PR/issue edits MUST use `gh api` (not `gh pr edit`), because older `gh` releases [fail on Projects (classic)](../notes/forge/gh-edit-uses-api.md).
+- Andon issue lookup matches body marker (`genba:andon:<slug>`) without label filters so issues do not duplicate. Refused issue updates still return the found issue with warning `andon issue not updated`.
+- CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` (`SKIPPED` = pass) and head pipeline jobs on `glab` (ignores retried/skipped jobs).
+- `genba test pr` tests real forge create/update flows; never run in CI (needs write token and leaves test PR/issue).
 
-## Order File Removal
+## Order File Removal & Decision Records
 
-- After the secret scan and before the push, `deliver` deletes a tracked `orders/<slug>.md` in its own `chore(orders)` commit, so delivered orders are not imported again after merge (`packages/cell/src/runtime/station-deliver.ts`).
-- `GitPort.removeTracked` leaves untracked order files alone and commits with `--no-verify` (`packages/cell/src/adapters/git/git.ts`).
+- After secret scan and before push, `deliver` removes tracked `orders/<slug>.md` in its own `chore(orders)` commit so delivered orders do not re-import (`station-deliver.ts`). `GitPort.removeTracked` leaves untracked orders alone and commits with `--no-verify`.
+- `requireAdr` needs one new file under `<memory>/decisions/`; delivered PR `Decision` section lists new entries there.
 
-## Decision Records
+## PR/MR Template (`.genba/templates/pr.md`)
 
-- `requireAdr` needs exactly one new file under `<memory>/decisions/`; the PR `Decision` section lists new files there (`packages/cell/src/runtime/station-deliver.ts`).
+Read from repo root (never worktree). Missing file uses built-in `DEFAULT_PR_TEMPLATE` (the only built-in fallback for repo files).
 
-## PR Template
+Placeholders (`{{name}}`, trimmed alone on a line, max once each): `{{summary}}`, `{{changes}}`, `{{decision}}`, `{{verification}}`, `{{audit_output}}`, `{{work_order}}`, `{{builder_report}}`, `{{stations}}`, `{{agent_runs}}`.
 
-- The delivered PR/MR body is rendered from `.genba/templates/pr.md`, read from the repo root. A missing file uses the built-in `DEFAULT_PR_TEMPLATE`, the one exception to no built-in fallback for repo files.
-- Placeholders: `summary`, `changes`, `decision`, `verification`, `audit_output`, `work_order`, `builder_report`, `stations`. The grammar is strict (`packages/cell/src/domain/pr-template.ts`).
-- An invalid template stops delivery before any push with an `env_error`; `genba doctor` has a `pr template` check.
-- A template cannot hand-write a passed check: the verification section is guarded, and it is appended if `{{verification}}` is absent.
+Grammar (`pr-template.ts`, <= 16 KiB after LF normalization):
+- Every non-comment line is: blank, `{{name}}`, static ATX heading, thematic break (`---`/`***`/`___` after blank or file start), built-in `<details><summary>LABEL</summary>{{...}}</details>` (`Audit output`, `Work order`, `Builder report`, `Stations`, `Agent runs`), or static text (no `{{`, `}}`, `<`, code fences, setext underlines, or bare list/quote markers).
+- Empty values drop their line/collapsed block and empty headings.
+- Verification guard: any heading containing `Verification` must read `Verification` and hold `{{verification}}`; only `{{verification}}` may stand bare in verification sections; no `{{verification}}` in template appends `## Verification` automatically.
+- Invalid template stops delivery with `env_error` before push; `genba doctor` checks `pr template`.
 
-## PR Body & Human Edits
+## Delivered Body, Human Edits & Size Limits
 
-- Genba writes only between `<!-- genba:start -->` and `<!-- genba:end -->`; missing or broken markers keep the existing description and emit a warning instead of overwriting human text.
-- Hand-edited PR and Andon titles are preserved on republish; size limits trim collapsed sections first and stay under 131000 bytes (Linux argv limit).
-- Doctor and mechanic outputs must stay self-contained without `.cell/` paths or operator commands (`.genba/memory/decisions/20261129-111457-genba-fix-andon-report.md`).
+Default sections: `Summary` (`## Objective` else first paragraph else title), `Changes` (`commit.txt` body), `Decision`, `Verification` (recorded gate commits + audit verdict, never faked), and collapsed `Work order`, `Builder report` (scrubbed of `.cell/`), `Audit output`, `Stations`, `Agent runs`. Inserted text cannot inject headings, fences, `<details>`, or genba markers.
 
-## Blocked-Work Handoff
+- Human edits: Genba writes only between `<!-- genba:start -->` and `<!-- genba:end -->`. Missing/broken markers preserve existing description with warning. Hand-edited titles stay (`genba:title` marker tracks Genba-set titles). Only `open` PR/MR is reused.
+- Size limits: GitHub 65536 chars, GitLab 1 MB, Linux argv `< 131000` bytes, title `<= 255` chars. Shortens collapsed sections first, then Changes/Decision, then `Summary`; markers, `Summary`, and `Verification` survive.
 
-- The draft PR/MR and Andon issue carry the goal, completed stations, failure, diagnosis, incident id, and resume commands. `run --once` has no resume command.
-- `scrubLocalPaths` (`packages/cell/src/domain/pr-body.ts`) removes local paths and `user@host` strings. It is best effort: other path roots and bare host names are not detected.
+## Blocked-Work Handoff (`Escalate`)
+
+- Opens/updates Draft PR/MR + `genba:andon` issue with `Work Order`, `Completed` stations, failure/diagnosis, `Incident` id, and `Resume` command (`run --once` omits `Resume`). Not templated.
+- `scrubLocalPaths` (`pr-body.ts`) strips ANSI codes, replaces repo root with `<repo>`, `/home/<user>`/`/Users/<user>`/`/root` prefixes with `~`, known OS absolute paths with `[local path]`, `user@host` with `[user@host]`, and `.cell/` paths with `genba run file`. Best effort: bare hostnames and custom roots are not scrubbed.
+- Doctor and mechanic reports must stay self-contained without `.cell/` paths or operator commands.
 
 ## Secret Scanning & Redaction
 
-- Before any push or publish, `outgoingFindings` scans all commits in `base..HEAD` plus outgoing titles and bodies (`packages/line/src/secrets.ts`, `packages/cell/src/runtime/station-deliver.ts`).
-- It also scans the raw PR template and Builder report, so text the layout drops is covered. Escalation also scans the raw goal, failure, and diagnosis, because scrubbing can hide a token.
-- Any secret finding aborts push/publish and reports kind and location only, never the value.
-- Sinks (timeline, logs, archived run files, `summary.md`, outcomes, forge CLI errors) pass through `redactSecrets`.
+- Before any push/publish, `outgoingFindings` scans all commits in `base..HEAD` (messages, filenames, added lines including later-deleted lines), PR/issue titles and bodies, raw template, and raw Builder report (`packages/line/src/secrets.ts`). Escalation also scans raw goal, failure, and diagnosis.
+- Covered: private keys, GitHub/GitLab/AWS/Anthropic/OpenAI tokens. Finding aborts push/publish with kind and location only.
+- Sinks (timeline, logs, archived run files, `summary.md`, outcomes, forge CLI errors, incident diagnosis) pass through `redactSecrets`; live `herdr` panes and `genba watch --full` stay raw.

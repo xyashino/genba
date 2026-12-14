@@ -5,9 +5,9 @@ paths:
   - apps/genba/src/__tests__/**
   - packages/cell/src/__tests__/**
 sources:
-  - .genba/lessons/builder.md
   - packages/cell/src/__tests__/support/stub-bin.ts
-verifiedAt: ab2abba
+  - .genba/memory/decisions/20261205-151331-genba-remove-role-lessons.md
+verifiedAt: 0bbef51
 ---
 # CI has no runner CLIs
 

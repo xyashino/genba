@@ -50,9 +50,13 @@ const pageProblemsOf = async (
     .filter(([, value]) => !value)
     .map(([key]) => key);
   const problems = missing.map((key) => `missing "${key}" in ${path}`);
-  for (const source of sources) {
-    if (!(await isRepoFile(fs, root, source))) {
-      problems.push(`source "${source}" in ${path} is not a file in the repo`);
+  if (needsSources) {
+    for (const source of sources) {
+      if (!(await isRepoFile(fs, root, source))) {
+        problems.push(
+          `source "${source}" in ${path} is not a file in the repo`,
+        );
+      }
     }
   }
   return problems;

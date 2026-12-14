@@ -6,7 +6,7 @@ paths:
 sources:
   - turbo.json
   - .genba/memory/decisions/20261130-103019-genba-fix-cached-build-stamp.md
-verifiedAt: ab2abba
+verifiedAt: 0bbef51
 ---
 # Keep the genba build uncached
 

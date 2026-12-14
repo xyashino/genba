@@ -1,0 +1,109 @@
+---
+title: Lines, Roles, and Cell Runtime
+summary: Repo manifest, lines, ROLE.md guards, worktrees, checkpoints, --once, operator verbs, archiving, and genba clean
+paths:
+  - .genba/config.json
+  - .genba/lines/**
+  - .genba/roles/**
+  - packages/line/**
+  - packages/cell/src/runtime/**
+  - packages/cell/src/domain/role.ts
+  - packages/cell/src/domain/guidance.ts
+  - apps/genba/src/builtin/**
+  - apps/genba/src/cli/commands/clean.ts
+  - apps/genba/src/cli/services/cleaner.ts
+sources:
+  - packages/line/src/manifest.ts
+  - packages/line/src/line.ts
+  - packages/cell/src/domain/role.ts
+  - packages/cell/src/domain/guidance.ts
+  - packages/cell/src/runtime/context.ts
+  - packages/cell/src/runtime/guard-validator.ts
+  - packages/cell/src/runtime/station-operator.ts
+  - packages/cell/src/runtime/mechanic-agent.ts
+  - packages/cell/src/runtime/loop.ts
+  - apps/genba/src/cli/commands/clean.ts
+  - apps/genba/src/cli/services/cleaner.ts
+  - .genba/memory/decisions/20261205-143106-genba-add-local-run-flags.md
+  - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
+verifiedAt: 0bbef51
+---
+# Lines, Roles, and Cell Runtime
+
+See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety.md), [Order Lifecycle and Factory](./order-lifecycle.md), and [Memory and Kaizen](./memory-and-kaizen.md).
+
+## Repo Manifest (`.genba/config.json`)
+
+Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/roles/<name>.md` is optional. Runtime reads repo files from repo root (never order worktrees), falling back to built-in roles (`planner`, `builder`, `doctor`, `mechanic`, `kaizen`). A repo role may set `extends: builtin:<name>` to inherit and override frontmatter or append notes. Lines have no built-in fallback.
+
+`genba init [--force]` auto-detects stack, verify checks, runners, and `origin` URL:
+- `memory`: string folder path (legacy) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
+- `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
+- `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
+- `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<order>:<station>`; gates/hooks stay headless).
+- `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
+- `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
+
+## Template Lines & Line Format
+
+| Line | Stations | Use Case |
+| :--- | :--- | :--- |
+| `fast` | `build -> quality-gate -> deliver` | Chores, docs, small fixes |
+| `standard` | `build -> quality-gate -> audit -> deliver` | Most bugs and scoped tasks |
+| `feature` | `plan -> build -> quality-gate -> audit -> deliver` | Multi-file features |
+
+Line YAML (`packages/line/src/line.ts`):
+- `changeover.root`: runs in main checkout before worktree creation, serialized across Cells; never resets uncommitted work.
+- `changeover.worktree`: runs once per worktree before first station; discards changes if worktree started clean. Both rerun on recreated worktree or failure; Mechanic and escalation skip them.
+- Worktrees start from `origin/<base>` when present, else local `<base>`.
+- `stations`: `kind: operator` (`operator: <name>`) or `kind: inspection` (`exec: [...]`, `onFail: { retry, max }`).
+- `deliver`: `{ commit, report, to: new-pr, requireAdr }`. `requireAdr: true` requires one new `<memory>/decisions/` file.
+- Unknown keys rejected; `timeout` uses `s`, `m`, `h` (default `30m`).
+- Read-mode support per runner: `claude` denies edit tools (shell can write); `codex` `workspace-write` with loopback (edits caught by guard + restore); `opencode` / `antigravity` have no read mode; `cursor` / `copilot` untested.
+
+## `ROLE.md` Contract & Live Guards
+
+Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards` (`packages/cell/src/domain/role.ts`):
+- **Rules & skills**: `rules` accepts `"*"`, glob (`coding/**`), or exact `<name>` / `<name>.md` under `<config.rules>`; `skills` accepts `"*"` or exact `<name>` under `<config.skills>/*/SKILL.md`. Missing exact entries cause `env_error`; empty `rules` falls back to repo instruction files (`AGENTS.md`, `CLAUDE.md`, ...).
+- **Guards**: `requireDiff` checks changes since order base (`orderPaths`), so retries after edits still report. `allowPaths` rejects changed files outside globs (`kaizen` locks to `.genba/memory/**`); `forbidPaths` blocks matching globs. Note: `changedPaths` uses git and misses ignored files or `.git/` writes.
+- **Memory check**: any change under `memory.dir` (when `memory.enabled`) triggers `memoryProblemsOf` live on `genba operator done` ([Memory and Kaizen](./memory-and-kaizen.md)).
+- **Runner quirks stay in adapters**: CLI differences live in `packages/cell/src/adapters/runners/*.ts`, never in `ROLE.md`.
+- **Doctor rule**: audit role must report every blocking finding in one round and scan the rest of the diff for similar defects so retries are not wasted.
+
+## Worktrees, Checkpoints & Operator Verbs
+
+- Stacked child orders check `hasRemoteBranch(origin, parentBranch)` and fall back to `manifest.git.baseBranch` if merged parent branch was deleted.
+- Write stations own one checkpoint commit (`station-operator.ts`); retries amend only that recorded commit, never external commits.
+- Force-with-lease push overwrites remote branch only while it still points to SHA Genba last pushed.
+- Prompt paths use forward slashes (`toPosixPath`); manifest folders and rule paths checked with `isEscapingPath`.
+
+| Role | Verbs (`genba operator <verb>`) |
+| :--- | :--- |
+| `builder`, `planner`, `kaizen` | `done [--summary]`, `block <reason>` |
+| `doctor` | `verdict pass\|fail [--feedback]`, `block <reason>` |
+| `mechanic` | `incident <resolution> [--step] [--diagnosis]`, `block <reason>` |
+| all | `context`, `read` |
+
+Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit codes: `0` accepted, `1` refused, `2` usage, `3` unreachable.
+
+## Mechanic, Logs, and Run Archiving
+
+- Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
+- Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
+- `genba watch --full [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed).
+- `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` before reporting or aborting (`loop.ts`). Crashed jobs lose logs.
+- On delivery or escalation, Cell writes `.genba-local/runs/<orderId>/summary.md` (order, report, commit message up to 2000 chars redacted, and `failures.log` notes).
+
+## One-Off Run (`genba run <order.md> --once`)
+
+- Runs one order in-process: no daemon, no TCP port, `:memory:` SQLite, temporary Cell `once-<hex>`.
+- Refuses existing local branch `genba/<slug>`, `depends_on`, non-queued status, or concurrent `--once` on same slug.
+- Flags (only valid with `--once`):
+  - `--no-deliver`: skips push/PR/Andon issue; removes worktree on delivery, keeps on block/interrupt; writes `diff.patch` and `metrics.json` in `.genba-local/runs/<orderId>/`.
+  - `--slug <name>`, `--line <name>`, `--base <ref>`: override slug, line, or starting commit/ref.
+
+## `genba clean`
+
+- Removes run folders of `closed` PRs (`apps/genba/src/cli/commands/clean.ts`).
+- Removes worktree and local `genba/<slug>` for finished PR branches (`merged`/`closed`) or branches merged into base, keeping any with an `open` PR, no own commits in reflog, or uncommitted work (ignored files count unless regenerable: `node_modules`, `.turbo`, `dist`, `.agents`, `.cell`, `.cursor`, `.husky/_`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`).
+- Reads all PR statuses before deleting; removes worktrees/branches before run folders so PR evidence stays intact.
