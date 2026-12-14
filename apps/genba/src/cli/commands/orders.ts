@@ -1,86 +1,20 @@
-import { basename, extname, join, resolve } from 'node:path';
-import { statSync } from 'node:fs';
-import {
-  importOrdersContract,
-  listOrdersContract,
-  orderStepSchema,
-  workOrderSchema,
-} from '@repo/contracts/orders.contract';
-import { getOrderContract, jobSchema } from '@repo/contracts/jobs.contract';
-import { z } from 'zod';
-import { parseOrderMarkdown } from '@repo/line/order';
-import { ORDERS_DIR } from '@repo/line/runtime-paths';
+import { importOrdersContract } from '@repo/contracts/orders.contract';
 import type { ParsedOrder } from '@repo/line/order';
 import type { LoopbackApiPort } from '@repo/cell/ports/loopback-api.port';
+import { EXIT } from '../../domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
-import { CliError, manifestOf, repoRootOf } from '../context.ts';
+import { CliError, onSignalOf } from '../context.ts';
 import { ensureDaemon, requireDaemon } from '../daemon-link.ts';
 import { table } from '../output.ts';
+import { allOrders, orderDetailOf } from '../services/factory-queries.ts';
+import { ordersFolderOf, readOrders } from '../services/orders-reader.ts';
 
 const POLL_MS = 500;
-const PAGE = 100;
+const INTERRUPTED_EXIT = 130;
 const SETTLED = ['delivered', 'merged', 'blocked', 'closed', 'cancelled'];
-
-const orderDetailSchema = getOrderContract.out[200].extend({
-  order: workOrderSchema,
-  steps: z.array(orderStepSchema),
-  jobs: z.array(jobSchema.extend({ summary: z.string().nullable() })),
-});
-
-const detailOf = async (api: LoopbackApiPort, key: string) =>
-  orderDetailSchema.parse(
-    await api.request('GET', `/orders/${encodeURIComponent(key)}`),
-  );
 
 const waitTextOf = ({ slug, status }: { slug: string; status: string }) =>
   `waiting on ${slug} (${status})`;
-
-const filesOf = async (deps: CliDeps, path: string): Promise<string[]> => {
-  const full = resolve(deps.cwd, path);
-  if (!(await deps.fs.exists(full))) {
-    throw new CliError(`no such file or directory: ${path}`);
-  }
-  if (!statSync(full).isDirectory()) return [full];
-  return (await deps.fs.list(full))
-    .map((name) => join(full, name))
-    .filter((file) => extname(file) === '.md' && statSync(file).isFile());
-};
-
-const ordersFolderOf = async (deps: CliDeps): Promise<string> => {
-  const folder = join(await repoRootOf(deps), ORDERS_DIR);
-  if (!(await deps.fs.exists(folder)) || !statSync(folder).isDirectory()) {
-    throw new CliError(`orders folder is missing or not a folder: ${folder}`);
-  }
-  return folder;
-};
-
-export const readOrders = async (
-  deps: CliDeps,
-  paths: readonly string[],
-): Promise<ParsedOrder[]> => {
-  const manifest = await manifestOf(deps, await repoRootOf(deps));
-  const files = (
-    await Promise.all(paths.map((path) => filesOf(deps, path)))
-  ).flat();
-  if (files.length === 0) {
-    throw new CliError(`no order files found in ${paths.join(', ')}`);
-  }
-  return Promise.all(
-    files.map(async (file) => {
-      try {
-        return parseOrderMarkdown(
-          basename(file, extname(file)),
-          await deps.fs.readText(file),
-          manifest.defaults.line,
-        );
-      } catch (error) {
-        throw new CliError(
-          `invalid order ${file}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }),
-  );
-};
 
 const submit = async (api: LoopbackApiPort, orders: ParsedOrder[]) =>
   importOrdersContract.out[200].parse(
@@ -88,20 +22,6 @@ const submit = async (api: LoopbackApiPort, orders: ParsedOrder[]) =>
       orders: orders.filter((order) => order.status === 'queued'),
     }),
   );
-
-export const allOrders = async (api: LoopbackApiPort) => {
-  const items = [];
-  let cursor: string | null = '0';
-  while (cursor !== null) {
-    const page: z.infer<(typeof listOrdersContract.out)[200]> =
-      listOrdersContract.out[200].parse(
-        await api.request('GET', `/orders?limit=${PAGE}&cursor=${cursor}`),
-      );
-    items.push(...page.items);
-    cursor = page.nextCursor;
-  }
-  return items;
-};
 
 export const runImport = async (
   deps: CliDeps,
@@ -117,7 +37,7 @@ export const runImport = async (
   deps.out(
     `imported ${imported}, already known ${skipped}, not queued ${notQueued}`,
   );
-  return 0;
+  return EXIT.ok;
 };
 
 export const runQueue = async (
@@ -128,7 +48,7 @@ export const runQueue = async (
   const orders = await allOrders(api);
   if (json) {
     deps.out(JSON.stringify({ cells: health.cells, orders }, null, 2));
-    return 0;
+    return EXIT.ok;
   }
   deps.out(
     `cells ${health.cells.length}/${health.desired}${health.crashLoop ? ' (crash loop: see .genba-local/logs)' : ''}`,
@@ -149,7 +69,7 @@ export const runQueue = async (
           ]),
         ),
   );
-  return 0;
+  return EXIT.ok;
 };
 
 export const runOrder = async (
@@ -158,10 +78,10 @@ export const runOrder = async (
   { json }: { json: boolean },
 ): Promise<number> => {
   const { api } = await requireDaemon(deps);
-  const detail = await detailOf(api, slug);
+  const detail = await orderDetailOf(api, slug);
   if (json) {
     deps.out(JSON.stringify(detail, null, 2));
-    return 0;
+    return EXIT.ok;
   }
   const { order, waitingOn, steps, jobs } = detail;
   deps.out(
@@ -184,7 +104,7 @@ export const runOrder = async (
         ),
     ].join('\n'),
   );
-  return 0;
+  return EXIT.ok;
 };
 
 export const runCancel = async (
@@ -194,7 +114,7 @@ export const runCancel = async (
   const { api } = await requireDaemon(deps);
   await api.request('POST', `/orders/${encodeURIComponent(slug)}/cancel`);
   deps.out(`cancelled ${slug}`);
-  return 0;
+  return EXIT.ok;
 };
 
 /** Imports one order, makes sure a Cell is up, and follows the order until it settles. */
@@ -209,20 +129,30 @@ export const runRun = async (deps: CliDeps, path: string): Promise<number> => {
   if (health.desired === 0) {
     await api.request('POST', '/cells/scale', { count: 1 });
   }
-  let printed = 0;
-  for (;;) {
-    const detail = await detailOf(api, order.slug);
-    const finished = detail.jobs.filter((job) => job.finishedAt !== null);
-    for (const job of finished.slice(printed)) {
-      deps.out(`${job.stationId} #${job.attempt}: ${job.status}`);
+  const printed = new Set<string>();
+  const stop = new AbortController();
+  const off = onSignalOf(deps, 'SIGINT', () => stop.abort());
+  try {
+    while (!stop.signal.aborted) {
+      const detail = await orderDetailOf(api, order.slug);
+      for (const job of detail.jobs) {
+        if (job.finishedAt !== null && !printed.has(job.id)) {
+          printed.add(job.id);
+          deps.out(`${job.stationId} #${job.attempt}: ${job.status}`);
+        }
+      }
+      if (SETTLED.includes(detail.order.status)) {
+        deps.out(
+          `${order.slug}: ${detail.order.status}${detail.order.prUrl === null ? '' : ` ${detail.order.prUrl}`}`,
+        );
+        return ['delivered', 'merged'].includes(detail.order.status)
+          ? EXIT.ok
+          : EXIT.refused;
+      }
+      await new Promise((done) => setTimeout(done, POLL_MS));
     }
-    printed = finished.length;
-    if (SETTLED.includes(detail.order.status)) {
-      deps.out(
-        `${order.slug}: ${detail.order.status}${detail.order.prUrl === null ? '' : ` ${detail.order.prUrl}`}`,
-      );
-      return ['delivered', 'merged'].includes(detail.order.status) ? 0 : 1;
-    }
-    await new Promise((done) => setTimeout(done, POLL_MS));
+    return INTERRUPTED_EXIT;
+  } finally {
+    off();
   }
 };

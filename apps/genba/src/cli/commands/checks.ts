@@ -6,9 +6,11 @@ import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';
 import { table } from '../output.ts';
-import { allOrders } from './orders.ts';
+import { mapLimit } from '../services/concurrency.ts';
+import { allOrders } from '../services/factory-queries.ts';
+import type { OrderSummary } from '../services/factory-queries.ts';
 
-type Order = Awaited<ReturnType<typeof allOrders>>[number];
+const CHECKS_CONCURRENCY = 4;
 
 type DeliveredPr = { slug: string; prNumber: number; prUrl: string };
 
@@ -20,7 +22,7 @@ export type CheckRow = {
   error: string | null;
 };
 
-const deliveredPrOf = (order: Order): DeliveredPr[] =>
+const deliveredPrOf = (order: OrderSummary): DeliveredPr[] =>
   order.status === 'delivered' &&
   order.prNumber !== null &&
   order.prUrl !== null
@@ -68,7 +70,9 @@ export const runChecks = async (
   const root = await repoRootOf(deps);
   const forge = deps.forgeOf(await manifestOf(deps, root));
   const prs = (await allOrders(api)).flatMap(deliveredPrOf);
-  const rows = await Promise.all(prs.map((pr) => rowOf(forge, root, pr)));
+  const rows = await mapLimit(prs, CHECKS_CONCURRENCY, (pr) =>
+    rowOf(forge, root, pr),
+  );
   deps.out(json ? JSON.stringify(rows, null, 2) : textOf(rows));
   return rows.some(isProblem) ? EXIT.refused : EXIT.ok;
 };

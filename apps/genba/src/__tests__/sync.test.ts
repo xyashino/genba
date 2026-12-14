@@ -82,6 +82,7 @@ const startDaemon = async (
     };
     if (path === '/api/v1/health') {
       return reply(200, {
+        code: 200,
         repoRoot: repo,
         pid: 1,
         desired: 0,

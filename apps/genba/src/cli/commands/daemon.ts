@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { EXIT } from '../../domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
-import { CliError, manifestOf, repoRootOf } from '../context.ts';
+import { CliError, manifestOf, onSignalOf, repoRootOf } from '../context.ts';
 import { ensureDaemon, findDaemon, requireDaemon } from '../daemon-link.ts';
 
 const STOP_TIMEOUT_MS = 10_000;
@@ -36,7 +37,7 @@ export const runStart = async (
   deps.out(
     `genba is running with ${count} cell(s) on port ${deps.port}; follow it with \`genba watch\``,
   );
-  return 0;
+  return EXIT.ok;
 };
 
 export const runScale = async (
@@ -47,14 +48,14 @@ export const runScale = async (
   const { api } = await requireDaemon(deps);
   await api.request('POST', '/cells/scale', { count });
   deps.out(`scaled to ${count} cell(s)`);
-  return 0;
+  return EXIT.ok;
 };
 
 export const runStop = async (deps: CliDeps): Promise<number> => {
   const link = await findDaemon(deps);
   if (link === null) {
     deps.out('no genba daemon is running');
-    return 0;
+    return EXIT.ok;
   }
   await link.api.request('POST', '/shutdown');
   const deadline = Date.now() + STOP_TIMEOUT_MS;
@@ -65,7 +66,7 @@ export const runStop = async (deps: CliDeps): Promise<number> => {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   deps.out('genba stopped');
-  return 0;
+  return EXIT.ok;
 };
 
 export const runWatch = async (
@@ -74,23 +75,27 @@ export const runWatch = async (
 ): Promise<number> => {
   const { api } = await requireDaemon(deps);
   const stop = new AbortController();
-  process.once('SIGINT', () => stop.abort());
-  for await (const data of api.events(stop.signal)) {
-    const event = eventSchema.parse(data);
-    deps.out(
-      json
-        ? JSON.stringify(event)
-        : [
-            event.at.slice(11, 19),
-            event.type,
-            event.order,
-            event.station,
-            event.status,
-            event.detail?.split('\n')[0],
-          ]
-            .filter(Boolean)
-            .join(' '),
-    );
+  const off = onSignalOf(deps, 'SIGINT', () => stop.abort());
+  try {
+    for await (const data of api.events(stop.signal)) {
+      const event = eventSchema.parse(data);
+      deps.out(
+        json
+          ? JSON.stringify(event)
+          : [
+              event.at.slice(11, 19),
+              event.type,
+              event.order,
+              event.station,
+              event.status,
+              event.detail?.split('\n')[0],
+            ]
+              .filter(Boolean)
+              .join(' '),
+      );
+    }
+  } finally {
+    off();
   }
-  return 0;
+  return EXIT.ok;
 };

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
   createForgeRouter,
@@ -15,9 +15,10 @@ import {
   ApiError,
   ApiUnreachableError,
 } from '@repo/cell/ports/loopback-api.port';
-import { runClean } from './commands/clean.ts';
-import { runDoctor } from './commands/doctor.ts';
 import { runChecks } from './commands/checks.ts';
+import { runClean } from './commands/clean.ts';
+import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
+import { runDoctor } from './commands/doctor.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
 import { runInit } from './commands/init.ts';
 import {
@@ -27,7 +28,6 @@ import {
   runQueue,
   runRun,
 } from './commands/orders.ts';
-import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
 import { runSync } from './commands/sync.ts';
 import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
@@ -65,30 +65,253 @@ const USAGE = `usage: genba <command>
                                restart an idle daemon (--force: also a busy one)
   operator <verb>              used by agents inside a station`;
 
-const parse = (argv: readonly string[]) =>
-  parseArgs({
-    args: [...argv],
-    allowPositionals: true,
-    options: {
-      force: { type: 'boolean', default: false },
-      json: { type: 'boolean', default: false },
-      full: { type: 'boolean', default: false },
+type ParseConfig = NonNullable<Parameters<typeof parseArgs>[0]>;
+type OptionSpec = NonNullable<ParseConfig['options']>;
+
+type ParsedFor<TOptions extends OptionSpec> = ReturnType<
+  typeof parseArgs<{ options: TOptions; allowPositionals: true }>
+>;
+
+type CommandEntry = {
+  prefix: readonly string[];
+  run: (deps: CliDeps, rest: readonly string[]) => Promise<number> | null;
+};
+
+const defineCommand = <const TOptions extends OptionSpec>(
+  prefix: readonly string[],
+  options: TOptions,
+  handler: (
+    deps: CliDeps,
+    parsed: ParsedFor<TOptions>,
+  ) => Promise<number> | null,
+): CommandEntry => ({
+  prefix,
+  run: (deps, rest) => {
+    const parsed = parseArgs({
+      args: [...rest],
+      allowPositionals: true,
+      options,
+    }) as ParsedFor<TOptions>;
+    return handler(deps, parsed);
+  },
+});
+
+const COMMANDS: readonly CommandEntry[] = [
+  defineCommand(
+    ['init'],
+    { force: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runInit(deps, { force: Boolean(values.force) })
+        : null,
+  ),
+  defineCommand(
+    ['doctor'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runDoctor(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['test', 'pr'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runTestPr(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(['start'], {}, (deps, { positionals }) =>
+    positionals.length <= 1 ? runStart(deps, positionals[0]) : null,
+  ),
+  defineCommand(['scale'], {}, (deps, { positionals }) => {
+    const [count] = positionals;
+    return positionals.length === 1 && count !== undefined
+      ? runScale(deps, count)
+      : null;
+  }),
+  defineCommand(['stop'], {}, (deps, { positionals }) =>
+    positionals.length === 0 ? runStop(deps) : null,
+  ),
+  defineCommand(['orders', 'import'], {}, (deps, { positionals }) =>
+    runImport(deps, positionals),
+  ),
+  defineCommand(
+    ['run'],
+    {
       once: { type: 'boolean', default: false },
       'no-deliver': { type: 'boolean', default: false },
       slug: { type: 'string' },
       line: { type: 'string' },
       base: { type: 'string' },
-      'dry-run': { type: 'boolean', default: false },
-      cell: { type: 'string' },
-      order: { type: 'string' },
-      all: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
+    },
+    (deps, { values, positionals }) => {
+      const [file] = positionals;
+      if (positionals.length !== 1 || file === undefined) return null;
+      if (values.once) {
+        return runOnce(deps, file, {
+          noDeliver: Boolean(values['no-deliver']),
+          slug: values.slug as string | undefined,
+          line: values.line as string | undefined,
+          base: values.base as string | undefined,
+        });
+      }
+      if (
+        values['no-deliver'] ||
+        values.slug !== undefined ||
+        values.line !== undefined ||
+        values.base !== undefined
+      ) {
+        throw new CliError(
+          '--no-deliver, --slug, --line and --base need --once',
+        );
+      }
+      return runRun(deps, file);
+    },
+  ),
+  defineCommand(
+    ['queue'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runQueue(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['sync'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runSync(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['checks'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runChecks(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(['order', 'cancel'], {}, (deps, { positionals }) => {
+    const [slug] = positionals;
+    return positionals.length === 1 && slug !== undefined
+      ? runCancel(deps, slug)
+      : null;
+  }),
+  defineCommand(
+    ['order'],
+    { json: { type: 'boolean', default: false } },
+    (deps, { values, positionals }) => {
+      const [slug] = positionals;
+      return positionals.length === 1 && slug !== undefined
+        ? runOrder(deps, slug, { json: Boolean(values.json) })
+        : null;
+    },
+  ),
+  defineCommand(
+    ['incident', 'resolve'],
+    {
       step: { type: 'string' },
       diagnosis: { type: 'string' },
+    },
+    (deps, { values, positionals }) => {
+      const [id, resolution] = positionals;
+      return positionals.length === 2 &&
+        id !== undefined &&
+        resolution !== undefined
+        ? runIncidentResolve(deps, id, resolution, {
+            step: values.step as string | undefined,
+            diagnosis: values.diagnosis as string | undefined,
+          })
+        : null;
+    },
+  ),
+  defineCommand(
+    ['incident', 'list'],
+    {
+      all: { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runIncidentList(deps, {
+            all: Boolean(values.all),
+            json: Boolean(values.json),
+          })
+        : null,
+  ),
+  defineCommand(
+    ['incident'],
+    {
+      all: { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runIncidentList(deps, {
+            all: Boolean(values.all),
+            json: Boolean(values.json),
+          })
+        : null,
+  ),
+  defineCommand(
+    ['clean'],
+    {
+      'dry-run': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runClean(deps, {
+            dryRun: Boolean(values['dry-run']),
+            json: Boolean(values.json),
+          })
+        : null,
+  ),
+  defineCommand(
+    ['watch'],
+    {
+      json: { type: 'boolean', default: false },
+      full: { type: 'boolean', default: false },
+      cell: { type: 'string' },
+      order: { type: 'string' },
+    },
+    (deps, { values, positionals }) => {
+      if (positionals.length !== 0) return null;
+      if (values.full) {
+        return values.json
+          ? null
+          : runWatchFull(deps, {
+              cell: values.cell as string | undefined,
+              order: values.order as string | undefined,
+            });
+      }
+      return values.cell === undefined && values.order === undefined
+        ? runWatch(deps, { json: Boolean(values.json) })
+        : null;
+    },
+  ),
+  defineCommand(
+    ['update'],
+    {
       repo: { type: 'string' },
+      force: { type: 'boolean', default: false },
       'no-restart': { type: 'boolean', default: false },
     },
-  });
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runUpdate(deps, {
+            repo:
+              (values.repo as string | undefined) ||
+              process.env[REPO_ENV] ||
+              undefined,
+            force: Boolean(values.force),
+            noRestart: Boolean(values['no-restart']),
+          })
+        : null,
+  ),
+];
 
 const depsOf = (): CliDeps => {
   const processes = createProcessAdapter();
@@ -118,128 +341,80 @@ const depsOf = (): CliDeps => {
       }),
     out: (text) => console.log(text),
     err: (text) => console.error(text),
+    realpath: realpathSync,
+    isTTY: Boolean(process.stdout.isTTY),
+    onSignal: (signal, handler) => {
+      process.on(signal, handler);
+      return () => process.off(signal, handler);
+    },
   };
 };
 
-const route = (
-  deps: CliDeps,
-  { values, positionals }: ReturnType<typeof parse>,
-): Promise<number> | null => {
-  const [command, first, second, third] = positionals;
-  const { json } = values;
-  switch (command) {
-    case 'init':
-      return runInit(deps, { force: values.force });
-    case 'doctor':
-      return runDoctor(deps, { json });
-    case 'test':
-      return first === 'pr' ? runTestPr(deps, { json }) : null;
-    case 'start':
-      return runStart(deps, first);
-    case 'scale':
-      return first === undefined ? null : runScale(deps, first);
-    case 'stop':
-      return runStop(deps);
-    case 'orders':
-      return first === 'import' ? runImport(deps, positionals.slice(2)) : null;
-    case 'run':
-      if (first === undefined) return null;
-      if (values.once) {
-        return runOnce(deps, first, {
-          noDeliver: values['no-deliver'],
-          slug: values.slug,
-          line: values.line,
-          base: values.base,
-        });
-      }
-      if (
-        values['no-deliver'] ||
-        values.slug !== undefined ||
-        values.line !== undefined ||
-        values.base !== undefined
-      ) {
-        throw new CliError(
-          '--no-deliver, --slug, --line and --base need --once',
-        );
-      }
-      return runRun(deps, first);
-    case 'queue':
-      return runQueue(deps, { json });
-    case 'sync':
-      return runSync(deps, { json });
-    case 'checks':
-      return runChecks(deps, { json });
-    case 'order':
-      if (first === 'cancel') {
-        return second === undefined ? null : runCancel(deps, second);
-      }
-      return first === undefined ? null : runOrder(deps, first, { json });
-    case 'incident':
-      if (first === 'resolve') {
-        return second === undefined || third === undefined
-          ? null
-          : runIncidentResolve(deps, second, third, {
-              step: values.step,
-              diagnosis: values.diagnosis,
-            });
-      }
-      return first === undefined || first === 'list'
-        ? runIncidentList(deps, { all: values.all, json })
-        : null;
-    case 'clean':
-      return runClean(deps, { dryRun: values['dry-run'], json });
-    case 'watch': {
-      const { full, cell, order } = values;
-      if (full) return json ? null : runWatchFull(deps, { cell, order });
-      return cell === undefined && order === undefined
-        ? runWatch(deps, { json })
-        : null;
-    }
-    case 'update':
-      return runUpdate(deps, {
-        repo: values.repo || process.env[REPO_ENV] || undefined,
-        force: values.force,
-        noRestart: values['no-restart'],
-      });
-    default:
-      return null;
+const wantsHelp = (argv: readonly string[]): boolean => {
+  for (const arg of argv) {
+    if (arg === '--') return false;
+    if (arg === '--help' || arg === '-h') return true;
   }
+  return false;
+};
+
+const matchCommand = (
+  argv: readonly string[],
+): { entry: CommandEntry; rest: readonly string[] } | null => {
+  for (const entry of COMMANDS) {
+    if (entry.prefix.every((part, index) => argv[index] === part)) {
+      return { entry, rest: argv.slice(entry.prefix.length) };
+    }
+  }
+  return null;
 };
 
 export const runCli = async (
   argv: readonly string[],
   deps: CliDeps = depsOf(),
 ): Promise<number> => {
-  let parsed: ReturnType<typeof parse>;
-  try {
-    parsed = parse(argv);
-  } catch (error) {
-    console.error(
-      `${error instanceof Error ? error.message : error}\n${USAGE}`,
-    );
-    return EXIT.argument;
-  }
-  if (parsed.values.help) {
-    console.log(USAGE);
+  if (wantsHelp(argv)) {
+    deps.out(USAGE);
     return EXIT.ok;
   }
+  const matched = matchCommand(argv);
+  if (matched === null) {
+    deps.err(USAGE);
+    return EXIT.argument;
+  }
   try {
-    const result = route(deps, parsed);
+    const result = matched.entry.run(deps, matched.rest);
     if (result === null) {
-      console.error(USAGE);
+      deps.err(USAGE);
       return EXIT.argument;
     }
     return await result;
   } catch (error) {
+    if (
+      error instanceof TypeError &&
+      'code' in error &&
+      error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION'
+    ) {
+      deps.err(`${error.message}\n${USAGE}`);
+      return EXIT.argument;
+    }
+    if (
+      error instanceof TypeError &&
+      'code' in error &&
+      error.code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE'
+    ) {
+      deps.err(`${error.message}\n${USAGE}`);
+      return EXIT.argument;
+    }
     if (error instanceof ApiUnreachableError) {
-      console.error(error.message);
+      deps.err(error.message);
       return EXIT.unreachable;
     }
     if (error instanceof CliError || error instanceof ApiError) {
-      console.error(error.message);
+      deps.err(error.message);
       return EXIT.refused;
     }
-    console.error(error instanceof Error ? error.message : String(error));
+    deps.err(error instanceof Error ? error.message : String(error));
     return EXIT.refused;
   }
 };

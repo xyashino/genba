@@ -25,7 +25,7 @@ git status -s
 git remote get-url origin
 ```
 
-- On the base branch, or a detached HEAD: ask the user for a branch name, then create it with `git switch -c <branch>`.
+- On the base branch, or a detached HEAD: ask the user for a branch name using `<type>/<slug>` (e.g., `feat/add-login`, `fix/race-condition`, `refactor/cli-router`), then create it with `git switch -c <branch>`.
 - Base branch: the value the user gave. Otherwise the default branch of origin: `git symbolic-ref --short refs/remotes/origin/HEAD` prints `origin/main`. Strip the `origin/` prefix, so the base is `main`: `--base` and `--target-branch` take a branch name. If that fails, ask.
 - Look for an open PR or MR on this branch first. If one exists, report its URL and stop.
   - GitHub: `gh pr list --head <branch> --state open --json number,url` (URL is `url`)
