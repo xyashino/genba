@@ -67,7 +67,7 @@ Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards`
 - **Rules & skills**: `rules` accepts `"*"`, glob (`coding/**`), or exact `<name>` / `<name>.md` under `<config.rules>`; `skills` accepts `"*"` or exact `<name>` under `<config.skills>/*/SKILL.md`. Missing exact entries cause `env_error`; empty `rules` falls back to repo instruction files (`AGENTS.md`, `CLAUDE.md`, ...).
 - **Guards**: `requireDiff` checks changes since order base (`orderPaths`), so retries after edits still report. `allowPaths` rejects changed files outside globs (`kaizen` locks to `.genba/memory/**`); `forbidPaths` blocks matching globs. Note: `changedPaths` uses git and misses ignored files or `.git/` writes.
 - **Memory check**: any change under `memory.dir` (when `memory.enabled`) triggers `memoryProblemsOf` live on `genba operator done` ([Memory and Kaizen](./memory-and-kaizen.md)).
-- **Runner quirks stay in adapters**: CLI differences live in `packages/cell/src/adapters/runners/*.ts`, never in `ROLE.md`.
+- **Runner quirks stay in adapters**: CLI differences live in `packages/runners/src/*.ts`, never in `ROLE.md`.
 - **Doctor rule**: audit role must report every blocking finding in one round and scan the rest of the diff for similar defects so retries are not wasted.
 
 ## Worktrees, Checkpoints & Operator Verbs

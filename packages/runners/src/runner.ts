@@ -1,4 +1,4 @@
-import type { CommandOptions, RunnerReport } from '../../ports/runner.port.ts';
+import type { CommandOptions, RunnerReport } from './runner.port.ts';
 
 export type CommandSpec = CommandOptions & {
   /** the prompt file the agent is told to read, relative to the worktree */

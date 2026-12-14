@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHerdrRunner } from '../adapters/runners/herdr.ts';
+import { createHerdrRunner } from '../herdr.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 

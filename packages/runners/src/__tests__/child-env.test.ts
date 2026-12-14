@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { childEnvOf } from '../adapters/process/child-env.ts';
-import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
+import { childEnvOf } from '../child-env.ts';
+import { createRunnerCatalog } from '../catalog.ts';
 
 const catalog = createRunnerCatalog(async () => true);
 const claudeAuth = catalog.authEnv('claude');

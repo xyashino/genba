@@ -1,4 +1,4 @@
-import type { RunnerCatalogPort } from '../../ports/runner.port.ts';
+import type { RunnerCatalogPort } from './runner.port.ts';
 import { antigravityRunner } from './antigravity.ts';
 import { claudeRunner } from './claude.ts';
 import { codexRunner } from './codex.ts';

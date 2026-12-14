@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createLoopbackEndpoint } from '../adapters/operator-endpoint/loopback.ts';
-import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
-import { createHeadlessRunner } from '../adapters/runners/headless.ts';
+import { createRunnerCatalog } from '@repo/runners/catalog';
+import { createHeadlessRunner } from '@repo/runners/headless';
 import { installStub, tempDir } from './support/stub-bin.ts';
 
 describe('runner job', () => {

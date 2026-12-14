@@ -11,7 +11,7 @@ sources:
   - packages/factory/src/domain/schedule.ts
   - packages/cell/src/runtime/loop.ts
   - packages/cell/src/runtime/worktree.ts
-  - packages/cell/src/adapters/process/child-env.ts
+  - packages/runners/src/child-env.ts
   - packages/forge/src/git.ts
   - .genba/memory/decisions/20261204-000823-genba-isolate-agent-env-and-tokens.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
