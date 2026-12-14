@@ -58,6 +58,7 @@ describe('runner catalog', () => {
       'antigravity',
       [
         'agy',
+        '--new-project',
         '--mode',
         'auto',
         '--dangerously-skip-permissions',
@@ -104,6 +105,7 @@ describe('runner catalog', () => {
       'antigravity',
       [
         'agy',
+        '--new-project',
         '--mode',
         'auto',
         '--dangerously-skip-permissions',
@@ -167,6 +169,7 @@ describe('runner catalog', () => {
   it('runs antigravity read roles with the write command', () => {
     expect(argvOf('antigravity', 'read', 'm1')).toEqual([
       'agy',
+      '--new-project',
       '--mode',
       'auto',
       '--dangerously-skip-permissions',
