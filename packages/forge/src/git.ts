@@ -1,17 +1,44 @@
-import { rm } from 'node:fs/promises';
-import { baseRefOf } from '@repo/line/branch';
-import type { DiffStat, GitPort } from '../../ports/git.port.ts';
+import { resolve } from 'node:path';
+import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { ScannedLine } from '@repo/line/secrets';
-import { addInfoExclude } from './exclude.ts';
+import type { AddedLine, CommitRecord, DiffStat, GitClient } from './types.ts';
 
 const GIT = 'git';
 const REMOTE = 'origin';
 const HUNK_START = /^@@ -\d+(?:,\d+)? \+(\d+)/;
+const INFO_EXCLUDE = 'info/exclude';
+const DIFF_FLAGS = [
+  '--no-commit-id',
+  '-r',
+  '-m',
+  '--root',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--text',
+];
+
+const lines = (text: string): string[] => text.split('\0').filter(Boolean);
+
+const statOf = (numstat: string): DiffStat =>
+  numstat
+    .split('\n')
+    .filter(Boolean)
+    .reduce<DiffStat>(
+      (total, line) => {
+        const [added = '', removed = ''] = line.split('\t');
+        return {
+          filesChanged: total.filesChanged + 1,
+          insertions: total.insertions + (Number(added) || 0),
+          deletions: total.deletions + (Number(removed) || 0),
+        };
+      },
+      { filesChanged: 0, insertions: 0, deletions: 0 },
+    );
 
 // Headers (`+++ b/...`) only sit between `diff --git` and the first hunk; inside a hunk a `+` line is content.
-const addedLinesOf = (patch: string): ScannedLine[] => {
-  const added: ScannedLine[] = [];
+const addedLinesOf = (patch: string): AddedLine[] => {
+  const added: AddedLine[] = [];
   let path = '';
   let inHunk = false;
   let next = 0;
@@ -41,7 +68,31 @@ const addedLinesOf = (patch: string): ScannedLine[] => {
   return added;
 };
 
-export const createGitAdapter = (process: ProcessPort): GitPort => {
+const addInfoExclude = async (
+  process: ProcessPort,
+  fs: FsPort,
+  worktree: string,
+  pattern: string,
+): Promise<void> => {
+  const located = await process.run(
+    GIT,
+    ['rev-parse', '--git-path', INFO_EXCLUDE],
+    worktree,
+  );
+  if (located.exitCode !== 0) {
+    throw new Error(`git rev-parse failed: ${located.stderr.trim()}`);
+  }
+  const file = resolve(worktree, located.stdout.trim());
+  const current = (await fs.exists(file)) ? await fs.readText(file) : '';
+  if (current.split('\n').includes(pattern)) return;
+  const separator = current.length > 0 && !current.endsWith('\n') ? '\n' : '';
+  await fs.appendText(file, `${separator}${pattern}\n`);
+};
+
+export const createGitClient = (
+  process: ProcessPort,
+  fs: FsPort,
+): GitClient => {
   const git = async (args: string[], cwd: string): Promise<string> => {
     const result = await process.run(GIT, args, cwd);
     if (result.exitCode !== 0) {
@@ -71,24 +122,8 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
       ],
       cwd,
     );
-    return baseRefOf(baseBranch, remote.exitCode === 0);
+    return remote.exitCode === 0 ? `${REMOTE}/${baseBranch}` : baseBranch;
   };
-  const lines = (text: string): string[] => text.split('\0').filter(Boolean);
-  const statOf = (numstat: string): DiffStat =>
-    numstat
-      .split('\n')
-      .filter(Boolean)
-      .reduce<DiffStat>(
-        (total, line) => {
-          const [added = '', removed = ''] = line.split('\t');
-          return {
-            filesChanged: total.filesChanged + 1,
-            insertions: total.insertions + (Number(added) || 0),
-            deletions: total.deletions + (Number(removed) || 0),
-          };
-        },
-        { filesChanged: 0, insertions: 0, deletions: 0 },
-      );
   return {
     baseRef: startPointOf,
     mergeBase: async (cwd, ref) =>
@@ -133,29 +168,19 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
     diffSince: (cwd, sha) => git(['diff', sha, 'HEAD', '--'], cwd),
     commitCountSince: async (cwd, sha) =>
       Number((await git(['rev-list', '--count', `${sha}..HEAD`], cwd)).trim()),
-    commitsSince: async (cwd, sha) => {
+    commitsSince: async (cwd, sha): Promise<CommitRecord[]> => {
       const shas = (await git(['rev-list', '--reverse', `${sha}..HEAD`], cwd))
         .split('\n')
         .filter(Boolean);
-      const diffFlags = [
-        '--no-commit-id',
-        '-r',
-        '-m',
-        '--root',
-        '--no-color',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--text',
-      ];
       return Promise.all(
         shas.map(async (commit) => {
           const message = await git(['log', '-1', '--format=%B', commit], cwd);
           const names = await git(
-            ['diff-tree', ...diffFlags, '--name-only', '-z', commit],
+            ['diff-tree', ...DIFF_FLAGS, '--name-only', '-z', commit],
             cwd,
           );
           const patch = await git(
-            ['diff-tree', ...diffFlags, '-p', '--unified=0', commit],
+            ['diff-tree', ...DIFF_FLAGS, '-p', '--unified=0', commit],
             cwd,
           );
           return {
@@ -205,7 +230,7 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
         repoRoot,
       );
       if (result.exitCode === 0) return;
-      await rm(path, { recursive: true, force: true });
+      await fs.removeDir(path);
       await git(['worktree', 'prune'], repoRoot);
     },
     deleteBranch: async (repoRoot, branch) => {
@@ -214,10 +239,9 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
       }
       await git(['branch', '-D', branch], repoRoot);
     },
-    excludeLocally: async (worktree, pattern) => {
-      await addInfoExclude(process, worktree, pattern);
-    },
-    // `--no-verify`: the Line's quality gate runs the repo's checks itself.
+    excludeLocally: (worktree, pattern) =>
+      addInfoExclude(process, fs, worktree, pattern),
+    // `--no-verify`: the caller's own quality gate runs the repo's checks.
     commit: async (cwd, paths, message) => {
       await git(['add', '--', ...paths], cwd);
       await git(['commit', '--no-verify', '-m', message, '--', ...paths], cwd);
@@ -262,10 +286,10 @@ export const createGitAdapter = (process: ProcessPort): GitPort => {
       ).exitCode === 0,
     hasAuthorIdentity: async (cwd) =>
       (await process.run(GIT, ['var', 'GIT_AUTHOR_IDENT'], cwd)).exitCode === 0,
-    // `clean` never takes `-x`: ignored `.cell/` files must survive a discard.
     resetHard: async (cwd, sha) => {
       await git(['reset', '--hard', sha], cwd);
     },
+    // `clean` never takes `-x`: ignored files must survive a discard.
     discardChanges: async (cwd) => {
       await git(['reset', '--hard', 'HEAD'], cwd);
       await git(['clean', '-fd'], cwd);
