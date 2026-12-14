@@ -26,6 +26,37 @@ export const DEFAULT_MECHANIC: AgentInput = {
   timeout: '20m',
   permission: 'read',
 };
+/** Default repo-wide operators written by `genba init` and inherited by lines. */
+export const DEFAULT_OPERATORS: Record<string, AgentInput> = {
+  planner: {
+    profile: 'planner',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '20m',
+    permission: 'read',
+  },
+  builder: {
+    profile: 'builder',
+    runner: 'claude',
+    model: 'haiku',
+    timeout: '60m',
+    permission: 'write',
+  },
+  doctor: {
+    profile: 'doctor',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '20m',
+    permission: 'read',
+  },
+  kaizen: {
+    profile: 'kaizen',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '30m',
+    permission: 'write',
+  },
+};
 
 type AgentInput = z.input<typeof agentSchema>;
 
@@ -43,58 +74,69 @@ const repoDir = (fallback: string) =>
     )
     .default(fallback);
 
-export const repoManifestSchema = z.object({
-  project: nonEmptyTrimmed,
-  /** folder holding the `<name>.md` files that roles list under `rules` */
-  rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
-  /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
-  skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
-  /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
-  memory: repoDir(MEMORY_DIR),
-  // Unknown keys are ignored, so an old custom folder would be dropped silently.
-  wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
-  /** run agents interactively in herdr panes instead of headless */
-  herdr: z.boolean().default(false),
-  /** parent variables passed to agents and checks, on top of the base and runner auth lists */
-  envAllowlist: z.array(envName).default([]),
-  /** `prefault` parses the default, so the agent gets the same transforms as a written one */
-  mechanic: agentSchema.prefault(DEFAULT_MECHANIC),
-  dream: z
-    .object({
-      everyMerged: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .default(DEFAULT_DREAM_EVERY_MERGED),
-      /** how long full logs of consolidated runs stay on this machine */
-      keepRunsDays: z
-        .number()
-        .int()
-        .min(0)
-        .max(3650)
-        .default(DEFAULT_DREAM_KEEP_RUNS_DAYS),
-    })
-    .prefault({}),
-  git: z
-    .object({
-      provider: forgeProviderSchema.default('github'),
-      host: nonEmptyTrimmed.optional(),
-      baseBranch: nonEmptyTrimmed.default('main'),
-    })
-    .default({ provider: 'github', baseBranch: 'main' }),
-  defaults: z
-    .object({
-      line: nonEmptyTrimmed.default('standard'),
-      cells: z.number().int().min(1).max(32).default(1),
-      minRemainingUsagePct: z.number().min(0).max(100).default(10),
-    })
-    .default({
-      line: 'standard',
-      cells: 1,
-      minRemainingUsagePct: 10,
-    }),
-});
+export const repoManifestSchema = z
+  .object({
+    project: nonEmptyTrimmed,
+    /** folder holding the `<name>.md` files that roles list under `rules` */
+    rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
+    /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
+    skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
+    /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
+    memory: repoDir(MEMORY_DIR),
+    // Unknown keys are ignored, so an old custom folder would be dropped silently.
+    wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
+    /** run agents interactively in herdr panes instead of headless */
+    herdr: z.boolean().default(false),
+    /** parent variables passed to agents and checks, on top of the base and runner auth lists */
+    envAllowlist: z.array(envName).default([]),
+    /** repo-wide operators inherited by every line unless overridden per line */
+    operators: z.record(nonEmptyTrimmed, agentSchema).default({}),
+    /** falls back to `operators.mechanic`, then `DEFAULT_MECHANIC` */
+    mechanic: agentSchema.optional(),
+    dream: z
+      .object({
+        everyMerged: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .default(DEFAULT_DREAM_EVERY_MERGED),
+        /** how long full logs of consolidated runs stay on this machine */
+        keepRunsDays: z
+          .number()
+          .int()
+          .min(0)
+          .max(3650)
+          .default(DEFAULT_DREAM_KEEP_RUNS_DAYS),
+      })
+      .prefault({}),
+    git: z
+      .object({
+        provider: forgeProviderSchema.default('github'),
+        host: nonEmptyTrimmed.optional(),
+        baseBranch: nonEmptyTrimmed.default('main'),
+      })
+      .default({ provider: 'github', baseBranch: 'main' }),
+    defaults: z
+      .object({
+        line: nonEmptyTrimmed.default('standard'),
+        cells: z.number().int().min(1).max(32).default(1),
+        minRemainingUsagePct: z.number().min(0).max(100).default(10),
+      })
+      .default({
+        line: 'standard',
+        cells: 1,
+        minRemainingUsagePct: 10,
+      }),
+  })
+  .transform(({ mechanic, ...manifest }) => ({
+    ...manifest,
+    mechanic:
+      mechanic ??
+      (Object.hasOwn(manifest.operators, 'mechanic')
+        ? manifest.operators['mechanic']!
+        : agentSchema.parse(DEFAULT_MECHANIC)),
+  }));
 
 export type RepoManifest = z.infer<typeof repoManifestSchema>;
 

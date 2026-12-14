@@ -99,12 +99,24 @@ const lineChecks = async (
   const lines: LineDefinition[] = [];
   for (const file of files) {
     try {
-      lines.push(parseLine(await read(`${LINES_DIR}/${file}`)));
+      lines.push(
+        parseLine(await read(`${LINES_DIR}/${file}`), manifest.operators),
+      );
     } catch (error) {
       problems.push(`${file}: ${messageOf(error)}`);
     }
   }
-  const agents = [...lines.flatMap(agentsOf), manifest.mechanic];
+  const lineNames = new Set(files.map((file) => file.slice(0, -4)));
+  if (!lineNames.has(manifest.defaults.line)) {
+    problems.push(
+      `default line "${manifest.defaults.line}" is missing (${LINES_DIR}/${manifest.defaults.line}.yml)`,
+    );
+  }
+  const agents = [
+    ...lines.flatMap(agentsOf),
+    ...Object.values(manifest.operators),
+    manifest.mechanic,
+  ];
   const roles = [...new Set(agents.map((agent) => agent.profile))];
   for (const role of roles) {
     try {
@@ -128,12 +140,23 @@ const lineChecks = async (
     ...guidance.values(),
   ]);
   const unverified = lines
-    .filter((line) => checksOfLine(line).length === 0)
+    .filter(
+      (line) => line.name !== DREAM_LINE && checksOfLine(line).length === 0,
+    )
     .map((line) => line.name);
   return [
     problems.length === 0
       ? check('ok', `${files.length} lines, ${roles.length} roles`)
       : check('fail', problems.join('; ')),
+    ...(lineNames.has(DREAM_LINE)
+      ? []
+      : [
+          {
+            level: 'warn' as const,
+            name: 'dream line',
+            detail: `missing ${LINES_DIR}/${DREAM_LINE}.yml (needed for genba dream)`,
+          },
+        ]),
     {
       // A warning: `changeover.worktree` may generate them in each worktree.
       level: missing.length === 0 ? 'ok' : 'warn',

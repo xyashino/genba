@@ -32,8 +32,6 @@ const ID_BYTES = 4;
 const PROGRESS = / (attempt \d+|-> \w+)$/;
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
-type FallbackLine = { name: string; text: string };
-
 export type OnceOptions = {
   noDeliver: boolean;
   slug?: string;
@@ -42,46 +40,20 @@ export type OnceOptions = {
 };
 
 type RunOptions = {
-  fallbackLine?: FallbackLine;
   deliver?: boolean;
   baseRef?: string;
 };
 
 // Read once, so editing a line file cannot change a run midway.
-const readOnce = (deps: CliDeps, root: string, fallback?: FallbackLine) => {
+const readOnce = (deps: CliDeps, root: string) => {
   const read = new Map<string, string>();
-  const fallbackPath =
-    fallback === undefined ? undefined : join(root, linePathOf(fallback.name));
   return (path: string): string | undefined => {
     const full = join(root, path);
     if (!read.has(full)) {
       const text = deps.readTextIfPresent(full);
-      if (text !== undefined) {
-        read.set(full, text);
-      } else if (fallback !== undefined && full === fallbackPath) {
-        read.set(full, fallback.text);
-      }
+      if (text !== undefined) read.set(full, text);
     }
     return read.get(full);
-  };
-};
-
-const withLineFallback = (
-  baseFs: ReturnType<typeof cellDepsOf>['fs'],
-  root: string,
-  fallback?: FallbackLine,
-): ReturnType<typeof cellDepsOf>['fs'] => {
-  if (fallback === undefined) return baseFs;
-  const fallbackPath = join(root, linePathOf(fallback.name));
-  return {
-    ...baseFs,
-    exists: async (path) =>
-      (await baseFs.exists(path)) || path === fallbackPath,
-    readText: async (path) => {
-      if (await baseFs.exists(path)) return baseFs.readText(path);
-      if (path === fallbackPath) return fallback.text;
-      return baseFs.readText(path);
-    },
   };
 };
 
@@ -169,7 +141,7 @@ export const runOrderOnce = async (
     }
     const factory = createEmbeddedFactory({
       cellId,
-      readRepo: readOnce(deps, root, options?.fallbackLine),
+      readRepo: readOnce(deps, root),
       homes: {
         fs: deps.fs,
         workspaces,
@@ -217,10 +189,7 @@ export const runOrderOnce = async (
           if (!PROGRESS.test(line)) deps.err(line);
         },
       });
-      await runCellLoop({
-        ...cellDeps,
-        fs: withLineFallback(cellDeps.fs, root, options?.fallbackLine),
-      });
+      await runCellLoop(cellDeps);
     } finally {
       clearInterval(timer);
       await printing;

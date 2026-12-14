@@ -142,4 +142,68 @@ describe('doctor checks the repo mechanic', () => {
       checks.find((check) => check.name === 'lines and roles'),
     ).toMatchObject({ level: 'ok' });
   });
+
+  it('validates lines that inherit repo-wide operators and checks global operator runners', async () => {
+    const repo = repoWith({
+      operators: {
+        builder: {
+          profile: 'builder',
+          runner: 'claude',
+          timeout: '60m',
+          permission: 'write',
+        },
+        kaizen: {
+          profile: 'kaizen',
+          runner: 'codex',
+          timeout: '30m',
+          permission: 'write',
+        },
+      },
+    });
+    writeFileSync(
+      join(repo, '.genba/lines/standard.yml'),
+      `name: standard
+description: Inherit builder from config
+stations:
+  - id: build
+    kind: operator
+    operator: builder
+  - id: quality-gate
+    kind: inspection
+    timeout: 30m
+    exec:
+      - npm test
+deliver:
+  commit: build.commit
+  report: build.report
+`,
+    );
+
+    const { code, checks } = await doctorOf(depsOf(repo, ['claude']));
+
+    expect(code).toBe(1);
+    expect(
+      checks.find((check) => check.name === 'lines and roles'),
+    ).toMatchObject({ level: 'ok' });
+    expect(checks.find((check) => check.name === 'runner codex')).toMatchObject(
+      { level: 'fail' },
+    );
+    expect(checks.find((check) => check.name === 'dream line')).toMatchObject({
+      level: 'warn',
+    });
+  });
+
+  it('fails when defaults.line is missing from .genba/lines', async () => {
+    const repo = repoWith({ defaults: { line: 'missing-line' } });
+
+    const { code, checks } = await doctorOf(depsOf(repo, ['claude']));
+
+    expect(code).toBe(1);
+    expect(
+      checks.find((check) => check.name === 'lines and roles'),
+    ).toMatchObject({
+      level: 'fail',
+      detail: expect.stringContaining('default line "missing-line" is missing'),
+    });
+  });
 });

@@ -9,19 +9,11 @@ changeover:
     timeout: 10m
     exec:
       - bun install --frozen-lockfile
+
 operators:
-  builder:
-    profile: builder
-    runner: claude
-    model: haiku
-    timeout: 60m
-    permission: write
   doctor:
-    profile: doctor
-    runner: claude
     model: haiku
-    timeout: 20m
-    permission: read
+
 stations:
   - id: build
     kind: operator
@@ -46,6 +38,7 @@ stations:
     onFail:
       retry: build
       max: 2
+
 deliver:
   commit: build.commit
   report: build.report

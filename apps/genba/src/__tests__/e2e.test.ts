@@ -718,7 +718,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       const path = join(repo, '.genba', 'lines', 'fast.yml');
       const original = readFileSync(path, 'utf8');
       const counted = original.replace(
-        /changeover:[\s\S]*?(?=operators:)/,
+        /changeover:[\s\S]*?(?=operators:|stations:)/,
         [
           'changeover:',
           '  root:',

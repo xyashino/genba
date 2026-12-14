@@ -61,8 +61,11 @@ const initRepo = async (installed: string[]) => {
   await runInit(depsOf(repo, installed), { force: false });
   const config = JSON.parse(
     readFileSync(join(repo, '.genba/config.json'), 'utf8'),
-  ) as { mechanic: Record<string, unknown> };
-  return { repo, mechanic: config.mechanic };
+  ) as {
+    mechanic: Record<string, unknown>;
+    operators: Record<string, Record<string, unknown>>;
+  };
+  return { repo, mechanic: config.mechanic, operators: config.operators };
 };
 
 afterEach(() => {
@@ -71,9 +74,9 @@ afterEach(() => {
   }
 });
 
-describe('init mechanic', () => {
-  it('writes the mechanic with its claude model into the repo config', async () => {
-    const { mechanic } = await initRepo(['claude']);
+describe('init mechanic and operators', () => {
+  it('writes mechanic and repo-wide operators with claude models into the repo config', async () => {
+    const { mechanic, operators } = await initRepo(['claude']);
 
     expect(mechanic).toEqual({
       profile: 'mechanic',
@@ -82,15 +85,38 @@ describe('init mechanic', () => {
       timeout: '20m',
       permission: 'read',
     });
+    expect(Object.keys(operators).sort()).toEqual([
+      'builder',
+      'doctor',
+      'kaizen',
+      'planner',
+    ]);
+    expect(operators['kaizen']).toEqual({
+      profile: 'kaizen',
+      runner: 'claude',
+      model: 'sonnet',
+      timeout: '30m',
+      permission: 'write',
+    });
   });
 
-  it('drops the model for another runner and keeps the mechanic out of the lines', async () => {
-    const { repo, mechanic } = await initRepo(['codex']);
+  it('drops models for another runner and keeps mechanic and operators out of the lines', async () => {
+    const { repo, mechanic, operators } = await initRepo(['codex']);
 
     expect(mechanic).toMatchObject({ runner: 'codex', permission: 'read' });
     expect(mechanic).not.toHaveProperty('model');
-    expect(
-      readFileSync(join(repo, '.genba/lines/standard.yml'), 'utf8'),
-    ).not.toContain('mechanic:');
+    for (const operator of Object.values(operators)) {
+      expect(operator).toMatchObject({ runner: 'codex' });
+      expect(operator).not.toHaveProperty('model');
+    }
+    const standard = readFileSync(
+      join(repo, '.genba/lines/standard.yml'),
+      'utf8',
+    );
+    expect(standard).not.toContain('mechanic:');
+    expect(standard).not.toContain('operators:');
+    const dream = readFileSync(join(repo, '.genba/lines/dream.yml'), 'utf8');
+    expect(dream).toContain('operator: kaizen');
+    expect(dream).not.toContain('operators:');
   });
 });
