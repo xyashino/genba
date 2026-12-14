@@ -12,7 +12,7 @@ changeover:
 
 operators:
   doctor:
-    model: haiku
+    model: gemini-4-hydrogen-medium
 
 stations:
   - id: build
