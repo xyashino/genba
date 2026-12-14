@@ -75,6 +75,7 @@ const idle = (cellId: string): Cell => ({
   pid: 1,
   state: 'idle',
   jobId: null,
+  startedAt: '2026-01-01T00:00:00.000Z',
 });
 
 const busy = (cellId: string): Cell => ({
@@ -82,6 +83,7 @@ const busy = (cellId: string): Cell => ({
   pid: 2,
   state: 'running',
   jobId: 'job-9',
+  startedAt: '2026-01-01T00:00:00.000Z',
 });
 
 const ok = (stdout = ''): ProcessResult => ({
@@ -126,6 +128,7 @@ const serveDaemon = async (
   const path = (request.url ?? '').replace(API, '');
   if (request.method === 'GET' && path === '/health') {
     return replyWith(response, 200, {
+      code: 200,
       repoRoot: fake.repoRoot,
       pid: fake.pid,
       desired: fake.desired,

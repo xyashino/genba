@@ -2,11 +2,12 @@ import {
   listIncidentsContract,
   resolveIncidentContract,
 } from '@repo/contracts/incidents.contract';
+import { EXIT } from '../../domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';
 import { table } from '../output.ts';
-import { allOrders } from './orders.ts';
+import { allOrders } from '../services/factory-queries.ts';
 
 export const runIncidentList = async (
   deps: CliDeps,
@@ -18,7 +19,7 @@ export const runIncidentList = async (
   );
   if (json) {
     deps.out(JSON.stringify(items, null, 2));
-    return 0;
+    return EXIT.ok;
   }
   const slugs = new Map(
     (await allOrders(api)).map((order) => [order.id, order.slug]),
@@ -38,7 +39,7 @@ export const runIncidentList = async (
           ]),
         ),
   );
-  return 0;
+  return EXIT.ok;
 };
 
 export const runIncidentResolve = async (
@@ -62,5 +63,5 @@ export const runIncidentResolve = async (
     input.data,
   );
   deps.out(`resolved ${id}: ${resolution}`);
-  return 0;
+  return EXIT.ok;
 };

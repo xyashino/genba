@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
 import { operatorRequestSchema } from '@repo/contracts/operator.contract';
 import type { OperatorRequest } from '@repo/contracts/operator.contract';
 import { EXIT } from '../domain/exit-codes.ts';
@@ -54,11 +55,15 @@ const requestOf = (args: readonly string[]): OperatorRequest | null => {
   return parsed.success ? parsed.data : null;
 };
 
+const contextReplySchema = z.object({ prompt: z.string() });
+const readReplySchema = z.object({ outputs: z.unknown() });
+
 const textOf = (request: OperatorRequest, body: unknown): string => {
-  const reply = body as { prompt?: string; outputs?: unknown };
-  if (request.verb === 'context') return reply.prompt ?? '';
+  if (request.verb === 'context') {
+    return contextReplySchema.parse(body).prompt;
+  }
   return request.verb === 'read'
-    ? JSON.stringify(reply.outputs, null, 2)
+    ? JSON.stringify(readReplySchema.parse(body).outputs, null, 2)
     : 'accepted';
 };
 

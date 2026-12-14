@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseRepoManifest } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
@@ -22,10 +23,30 @@ export type CliDeps = {
   forgeOf: (manifest: RepoManifest) => ForgePort;
   out: (text: string) => void;
   err: (text: string) => void;
+  realpath?: (path: string) => string;
+  isTTY?: boolean;
+  onSignal?: (signal: NodeJS.Signals, handler: () => void) => () => void;
+  installBinary?: (builtPath: string, targetPath: string) => Promise<void>;
 };
 
 /** A problem the user can fix: printed without a stack trace. */
 export class CliError extends Error {}
+
+export const realpathOf = (deps: CliDeps, path: string): string =>
+  (deps.realpath ?? realpathSync)(path);
+
+export const isTtyOf = (deps: CliDeps): boolean =>
+  deps.isTTY ?? Boolean(process.stdout.isTTY);
+
+export const onSignalOf = (
+  deps: CliDeps,
+  signal: NodeJS.Signals,
+  handler: () => void,
+): (() => void) => {
+  if (deps.onSignal !== undefined) return deps.onSignal(signal, handler);
+  process.on(signal, handler);
+  return () => process.off(signal, handler);
+};
 
 /** The main checkout, even when the command runs inside a linked worktree. */
 export const repoRootOf = async (deps: CliDeps): Promise<string> => {

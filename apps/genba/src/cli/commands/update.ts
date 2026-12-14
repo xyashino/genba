@@ -1,5 +1,6 @@
 import { chmod, copyFile, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { EXIT } from '../../domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError } from '../context.ts';
 import { ensureDaemon, findDaemon } from '../daemon-link.ts';
@@ -86,7 +87,15 @@ const assertReadyToUpdate = async (
   }
 };
 
-const replaceBinary = async (target: string, built: string): Promise<void> => {
+const replaceBinary = async (
+  deps: CliDeps,
+  built: string,
+  target: string,
+): Promise<void> => {
+  if (deps.installBinary !== undefined) {
+    await deps.installBinary(built, target);
+    return;
+  }
   const staged = `${target}.new`;
   await copyFile(built, staged);
   if (!WIN) await chmod(staged, 0o755);
@@ -179,7 +188,7 @@ export const runUpdate = async (
   );
   if (head === deps.buildCommit && !force) {
     deps.out(`genba is already up to date (${shortOf(head)})`);
-    return 0;
+    return EXIT.ok;
   }
   await runChecked(
     deps,
@@ -199,8 +208,8 @@ export const runUpdate = async (
   if (!(await deps.fs.exists(built))) {
     throw new CliError(`the build did not produce ${built}`);
   }
-  await replaceBinary(deps.binaryPath, built);
+  await replaceBinary(deps, built, deps.binaryPath);
   deps.out(`genba updated to ${shortOf(head)}: ${deps.binaryPath}`);
   await reloadDaemon(deps, { force, noRestart });
-  return 0;
+  return EXIT.ok;
 };

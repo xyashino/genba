@@ -1,5 +1,5 @@
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { healthContract } from '@repo/contracts/factory.contract';
 import { z } from 'zod';
 import { createLoopbackApi } from '@repo/cell/adapters/http/loopback-api';
 import {
@@ -15,26 +15,13 @@ import {
 } from '@repo/cell/ports/loopback-api.port';
 import type { LoopbackApiPort } from '@repo/cell/ports/loopback-api.port';
 import type { CliDeps } from './context.ts';
-import { CliError, repoRootOf } from './context.ts';
+import { CliError, realpathOf, repoRootOf } from './context.ts';
 
 const BOOT_TIMEOUT_MS = 15_000;
 const POLL_MS = 100;
 const LOG_TAIL_CHARS = 2_000;
 
-export const healthSchema = z.object({
-  repoRoot: z.string(),
-  pid: z.number(),
-  desired: z.number(),
-  crashLoop: z.boolean(),
-  cells: z.array(
-    z.object({
-      cellId: z.string(),
-      pid: z.number(),
-      state: z.enum(['idle', 'running']),
-      jobId: z.string().nullable(),
-    }),
-  ),
-});
+export const healthSchema = healthContract.out[200];
 
 export type Health = z.infer<typeof healthSchema>;
 
@@ -43,12 +30,14 @@ export type DaemonLink = {
   health: Health;
 };
 
+export class PortConflictError extends CliError {}
+
 const portHint = (port: number): string =>
   `another genba daemon holds port ${port}: stop it, or set ${PORT_ENV}`;
 
 /** The running daemon of this repo, or null when none answers. */
 export const findDaemon = async (deps: CliDeps): Promise<DaemonLink | null> => {
-  const root = realpathSync(await repoRootOf(deps));
+  const root = realpathOf(deps, await repoRootOf(deps));
   const tokenPath = join(stateDirOf(root), CLI_TOKEN_FILE);
   const token = (await deps.fs.exists(tokenPath))
     ? (await deps.fs.readText(tokenPath)).trim()
@@ -56,7 +45,9 @@ export const findDaemon = async (deps: CliDeps): Promise<DaemonLink | null> => {
   const api = createLoopbackApi({ url: daemonUrlOf(deps.port), token });
   try {
     const health = healthSchema.parse(await api.request('GET', '/health'));
-    if (health.repoRoot !== root) throw new CliError(portHint(deps.port));
+    if (health.repoRoot !== root) {
+      throw new PortConflictError(portHint(deps.port));
+    }
     return { api, health };
   } catch (error) {
     if (error instanceof ApiUnreachableError) return null;
@@ -78,7 +69,7 @@ export const requireDaemon = async (deps: CliDeps): Promise<DaemonLink> => {
 export const ensureDaemon = async (deps: CliDeps): Promise<DaemonLink> => {
   const running = await findDaemon(deps);
   if (running !== null) return running;
-  const root = realpathSync(await repoRootOf(deps));
+  const root = realpathOf(deps, await repoRootOf(deps));
   const logPath = join(root, DATA_DIR, 'logs', 'daemon.log');
   await deps.git.excludeLocally(root, `${DATA_DIR}/`);
   const [command = '', ...prefix] = deps.selfCommand;
@@ -93,7 +84,11 @@ export const ensureDaemon = async (deps: CliDeps): Promise<DaemonLink> => {
   while (Date.now() < deadline && deps.process.isAlive(pid)) {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     // The token file appears only once the daemon is ready, so earlier 401s are expected.
-    const link = await findDaemon(deps).catch(() => null);
+    const link = await findDaemon(deps).catch((error) => {
+      if (error instanceof PortConflictError) throw error;
+      if (error instanceof CliError) return null;
+      throw error;
+    });
     if (link !== null) return link;
   }
   const log = (await deps.fs.exists(logPath))

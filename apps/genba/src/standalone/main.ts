@@ -1,28 +1,36 @@
 import { randomBytes } from 'node:crypto';
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFileLock } from '@repo/host/fs/lock';
 import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
 import { onceIdOf, workspaceLabelOf } from '@repo/line/cells';
+import type { RepoManifest } from '@repo/line/manifest';
+import { orderSlugOf } from '@repo/line/order';
+import type { ParsedOrder } from '@repo/line/order';
 import {
   DATA_DIR,
   WORKTREES_DIR,
   isAssetName,
   linePathOf,
 } from '@repo/line/runtime-paths';
-import { orderSlugOf } from '@repo/line/order';
-import type { ParsedOrder } from '@repo/line/order';
 import { renderEntry, renderHeader } from '@repo/line/timeline';
 import { createLoopbackApi } from '@repo/cell/adapters/http/loopback-api';
 import { cellDepsOf } from '@repo/cell/deps';
 import { runCellLoop } from '@repo/cell/loop';
-import { readOrders } from '../cli/commands/orders.ts';
-import { timelineReader } from '../cli/commands/watch-full.ts';
-import type { CliDeps } from '../cli/context.ts';
-import { CliError, manifestOf, repoRootOf } from '../cli/context.ts';
 import { EMBEDDED_URL, createEmbeddedFactory } from '@repo/factory/embedded';
+import {
+  CliError,
+  isTtyOf,
+  manifestOf,
+  onSignalOf,
+  realpathOf,
+  repoRootOf,
+} from '../cli/context.ts';
+import type { CliDeps } from '../cli/context.ts';
+import { readOrders } from '../cli/services/orders-reader.ts';
+import { timelineReader } from '../cli/services/timeline-reader.ts';
+import { EXIT } from '../domain/exit-codes.ts';
 import { untilSettled } from './local-api.ts';
 
 const POLL_MS = 500;
@@ -105,13 +113,71 @@ const baseFlagOf = async (
   return ref;
 };
 
+const startTimelineStream = (
+  deps: CliDeps,
+  root: string,
+  orderSlug: string,
+  cellId: string,
+) => {
+  const color = isTtyOf(deps);
+  const read = timelineReader(deps.fs, root, { cell: cellId });
+  const print = async (): Promise<void> => {
+    for (const entry of await read()) deps.out(renderEntry(entry, color));
+  };
+  deps.out(renderHeader({ order: orderSlug }, color));
+  let printing = Promise.resolve();
+  const timer = setInterval(() => {
+    printing = printing.then(print);
+  }, POLL_MS);
+  return async (): Promise<void> => {
+    clearInterval(timer);
+    await printing;
+    await print();
+  };
+};
+
+const reportOnceOutcome = async (
+  deps: CliDeps,
+  manifest: RepoManifest,
+  root: string,
+  order: ParsedOrder,
+  cellId: string,
+  factory: ReturnType<typeof createEmbeddedFactory>,
+  interrupted: boolean,
+): Promise<number> => {
+  const result = factory.order(order.slug)!;
+  const delivered = result.status === 'delivered';
+  if (delivered || interrupted) {
+    await factory.homes.close(cellId);
+  }
+  if (interrupted) {
+    deps.err(`${order.slug}: interrupted, the worktree is kept`);
+    return INTERRUPTED_EXIT;
+  }
+  deps.out(
+    `${order.slug}: ${result.status}${result.prUrl === null ? '' : ` ${result.prUrl}`}`,
+  );
+  if (delivered) return EXIT.ok;
+  for (const job of factory.jobsOf(result.id)) {
+    if (job.status === 'failed') {
+      deps.err(`${job.stationId} #${job.attempt}: ${job.summary ?? ''}`);
+    }
+  }
+  if (manifest.herdr) {
+    deps.err(
+      `workspace ${workspaceLabelOf(manifest.project, root, cellId)} is kept so you can look: close it when done`,
+    );
+  }
+  return EXIT.refused;
+};
+
 /** Runs one parsed order in this process, with its own temporary Cell. */
 export const runOrderOnce = async (
   deps: CliDeps,
   order: ParsedOrder,
   options?: RunOptions,
 ): Promise<number> => {
-  const root = realpathSync(await repoRootOf(deps));
+  const root = realpathOf(deps, await repoRootOf(deps));
   const manifest = await manifestOf(deps, root);
   const dataDir = join(root, DATA_DIR);
   await deps.git.excludeLocally(root, `${DATA_DIR}/`);
@@ -128,6 +194,7 @@ export const runOrderOnce = async (
   });
   const stop = new AbortController();
   let interrupted = false;
+  const offSignals: (() => void)[] = [];
   const interrupt = (): void => {
     interrupted = true;
     stop.abort();
@@ -151,77 +218,53 @@ export const runOrderOnce = async (
         warn: deps.err,
       },
     });
-    const { homes } = factory;
     const apiOf = (token: string) =>
       createLoopbackApi({ url: EMBEDDED_URL, token, fetch: factory.fetch });
     await apiOf(factory.cliToken).request('POST', '/orders/import', {
       orders: [order],
     });
-    await homes.open(cellId, { crashed: false });
-    for (const signal of STOP_SIGNALS) process.on(signal, interrupt);
+    await factory.homes.open(cellId, { crashed: false });
+    for (const signal of STOP_SIGNALS) {
+      offSignals.push(onSignalOf(deps, signal, interrupt));
+    }
 
-    const color = Boolean(process.stdout.isTTY);
-    const read = timelineReader(deps.fs, root, { cell: cellId });
-    const print = async (): Promise<void> => {
-      for (const entry of await read()) deps.out(renderEntry(entry, color));
-    };
-    deps.out(renderHeader({ order: order.slug }, color));
-    let printing = Promise.resolve();
-    const timer = setInterval(() => {
-      printing = printing.then(print);
-    }, POLL_MS);
+    const flushTimeline = startTimelineStream(deps, root, order.slug, cellId);
     try {
-      const cellDeps = cellDepsOf({
-        cellId,
-        repoRoot: root,
-        deliver: options?.deliver,
-        baseRef: options?.baseRef,
-        api: untilSettled(
-          apiOf(factory.cellToken),
-          () => factory.order(order.slug)!.status,
-          () => stop.abort(),
-        ),
-        signal: stop.signal,
-        // No daemon watches this process; Ctrl+C stops the agent itself.
-        trackRunner: async () => undefined,
-        // Only problems: the timeline already shows the progress.
-        log: (line) => {
-          if (!PROGRESS.test(line)) deps.err(line);
-        },
-      });
-      await runCellLoop(cellDeps);
+      await runCellLoop(
+        cellDepsOf({
+          cellId,
+          repoRoot: root,
+          deliver: options?.deliver,
+          baseRef: options?.baseRef,
+          api: untilSettled(
+            apiOf(factory.cellToken),
+            () => factory.order(order.slug)!.status,
+            () => stop.abort(),
+          ),
+          signal: stop.signal,
+          // No daemon watches this process; Ctrl+C stops the agent itself.
+          trackRunner: async () => undefined,
+          // Only problems: the timeline already shows the progress.
+          log: (line) => {
+            if (!PROGRESS.test(line)) deps.err(line);
+          },
+        }),
+      );
     } finally {
-      clearInterval(timer);
-      await printing;
-      await print();
+      await flushTimeline();
     }
 
-    const result = factory.order(order.slug)!;
-    const delivered = result.status === 'delivered';
-    if (delivered || interrupted) {
-      await homes.close(cellId);
-    }
-    if (interrupted) {
-      deps.err(`${order.slug}: interrupted, the worktree is kept`);
-      return INTERRUPTED_EXIT;
-    }
-    deps.out(
-      `${order.slug}: ${result.status}${result.prUrl === null ? '' : ` ${result.prUrl}`}`,
+    return await reportOnceOutcome(
+      deps,
+      manifest,
+      root,
+      order,
+      cellId,
+      factory,
+      interrupted,
     );
-    if (delivered) return 0;
-    for (const job of factory.jobsOf(result.id)) {
-      if (job.status === 'failed') {
-        deps.err(`${job.stationId} #${job.attempt}: ${job.summary ?? ''}`);
-      }
-    }
-    if (manifest.herdr) {
-      deps.err(
-        `workspace ${workspaceLabelOf(manifest.project, root, cellId)} is kept so you can look: close it when done`,
-      );
-    }
-    return 1;
   } finally {
-    for (const signal of STOP_SIGNALS) process.off(signal, interrupt);
+    for (const off of offSignals) off();
     await lock.remove(dataDir);
   }
 };
@@ -232,7 +275,7 @@ export const runOnce = async (
   path: string,
   options: OnceOptions,
 ): Promise<number> => {
-  const root = realpathSync(await repoRootOf(deps));
+  const root = realpathOf(deps, await repoRootOf(deps));
   const slug =
     options.slug === undefined ? undefined : slugFlagOf(options.slug);
   const line =
