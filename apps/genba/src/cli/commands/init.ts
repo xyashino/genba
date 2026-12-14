@@ -3,7 +3,11 @@ import { templateAssets } from '../../builtin/assets.ts';
 import { detectForgeRemote } from '@repo/cell/probes';
 import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { DETECTION_FILES, detectProject } from '../../domain/detect-project.ts';
-import { DEFAULT_MECHANIC, parseRepoManifest } from '@repo/line/manifest';
+import {
+  DEFAULT_MECHANIC,
+  DEFAULT_OPERATORS,
+  parseRepoManifest,
+} from '@repo/line/manifest';
 import {
   DATA_DIR,
   DEFAULT_GUIDANCE_DIRS,
@@ -32,11 +36,24 @@ const installedRunners = async (deps: CliDeps): Promise<string[]> => {
 };
 
 // Model names are claude's, so another CLI uses its own default.
-const mechanicFor = (runner: string): typeof DEFAULT_MECHANIC => {
-  const agent = { ...DEFAULT_MECHANIC, runner };
+const agentFor = (
+  base: typeof DEFAULT_MECHANIC,
+  runner: string,
+): typeof DEFAULT_MECHANIC => {
+  const agent = { ...base, runner };
   if (runner !== 'claude') delete agent.model;
   return agent;
 };
+
+const operatorsFor = (
+  runner: string,
+): Record<string, typeof DEFAULT_MECHANIC> =>
+  Object.fromEntries(
+    Object.entries(DEFAULT_OPERATORS).map(([name, agent]) => [
+      name,
+      agentFor(agent, runner),
+    ]),
+  );
 
 const baseBranchOf = async (deps: CliDeps, root: string): Promise<string> => {
   const remote = await deps.process.run(
@@ -93,7 +110,8 @@ export const runInit = async (
       provider: remote?.provider ?? 'github',
       baseBranch: await baseBranchOf(deps, root),
     },
-    mechanic: mechanicFor(runner ?? 'claude'),
+    mechanic: agentFor(DEFAULT_MECHANIC, runner ?? 'claude'),
+    operators: operatorsFor(runner ?? 'claude'),
   };
   parseRepoManifest(manifest);
   await deps.fs.writeText(configPath, `${JSON.stringify(manifest, null, 2)}\n`);

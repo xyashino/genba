@@ -1,26 +1,6 @@
 name: feature
 description: Plan, build behind quality gate, then independent doctor audit
 
-operators:
-  planner:
-    profile: planner
-    runner: claude
-    model: sonnet
-    timeout: 20m
-    permission: read
-  builder:
-    profile: builder
-    runner: claude
-    model: haiku
-    timeout: 60m
-    permission: write
-  doctor:
-    profile: doctor
-    runner: claude
-    model: sonnet
-    timeout: 20m
-    permission: read
-
 stations:
   - id: plan
     kind: operator

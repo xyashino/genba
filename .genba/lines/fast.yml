@@ -11,14 +11,6 @@ changeover:
     exec:
       - bun install --frozen-lockfile
 
-operators:
-  builder:
-    profile: builder
-    runner: claude
-    model: haiku
-    timeout: 60m
-    permission: write
-
 stations:
   - id: build
     kind: operator

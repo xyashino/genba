@@ -1,14 +1,6 @@
 name: dream
 description: Consolidate merged run summaries into repo memory
 
-operators:
-  kaizen:
-    profile: kaizen
-    runner: claude
-    model: sonnet
-    timeout: 30m
-    permission: write
-
 stations:
   - id: consolidate
     kind: operator

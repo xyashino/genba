@@ -15,7 +15,6 @@ import {
   ApiError,
   ApiUnreachableError,
 } from '@repo/cell/ports/loopback-api.port';
-import { DREAM_LINE_TEMPLATE } from '../builtin/registry.ts';
 import { runClean } from './commands/clean.ts';
 import { runDoctor } from './commands/doctor.ts';
 import { runChecks } from './commands/checks.ts';
@@ -210,10 +209,7 @@ const route = (
       return runDream(
         deps,
         { now: values.now, dryRun: values['dry-run'], json },
-        (cliDeps, order) =>
-          runOrderOnce(cliDeps, order, {
-            fallbackLine: { name: 'dream', text: DREAM_LINE_TEMPLATE },
-          }),
+        (cliDeps, order) => runOrderOnce(cliDeps, order),
       );
     default:
       return null;

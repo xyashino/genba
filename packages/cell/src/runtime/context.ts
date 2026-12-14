@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { BUILTIN_ROLES } from '../builtin/registry.ts';
 import { parseLine } from '@repo/line/line';
-import type { LineDefinition } from '@repo/line/line';
+import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { parseRepoManifest } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
 import { parseRole } from '../domain/role.ts';
@@ -37,20 +37,14 @@ export type CellDeps = {
   runner: RunnerPort;
   catalog: RunnerCatalogPort;
   operator: OperatorEndpointPort;
-  /** one `changeover.root` at a time across Cells */
   rootLock: LockPort;
   forgeOf: (manifest: RepoManifest) => ForgePort;
-  /** adds one entry to this Cell's timeline; never fails the job */
   note: (action: string, detail?: string) => Promise<void>;
-  /** tells the daemon which process group to kill if this Cell dies */
   trackRunner: (
     runner: { pid: number; command: string } | null,
   ) => Promise<void>;
-  /** aborts when the Cell is told to stop */
   signal: AbortSignal;
-  /** false: the Cell never pushes, opens PRs or files Andon issues; the branch stays local */
   deliver?: boolean;
-  /** starting ref of the order worktree, instead of the base branch */
   baseRef?: string;
 };
 
@@ -179,8 +173,9 @@ export const loadLine = async (
   fs: FsPort,
   repoRoot: string,
   name: string,
+  repoOperators?: Record<string, AgentDefinition>,
 ): Promise<LineDefinition> =>
-  parseLine(await readAsset(fs, repoRoot, name, linePathOf));
+  parseLine(await readAsset(fs, repoRoot, name, linePathOf), repoOperators);
 
 export const roleOf = async (
   { fs, repoRoot }: Pick<CellDeps, 'fs' | 'repoRoot'>,

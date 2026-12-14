@@ -93,6 +93,64 @@ describe('Repo manifest parser', () => {
     });
   });
 
+  it('defaults repo-wide operators to empty and parses configured operators', () => {
+    expect(parseRepoManifest({ project: 'demo' }).operators).toEqual({});
+
+    const manifest = parseRepoManifest({
+      project: 'demo',
+      operators: {
+        builder: {
+          profile: 'builder',
+          runner: 'codex',
+          timeout: '45m',
+          permission: 'write',
+        },
+        kaizen: {
+          profile: 'kaizen',
+          runner: 'claude',
+          model: 'opus',
+          timeout: '30m',
+          permission: 'write',
+        },
+      },
+    });
+
+    expect(manifest.operators['builder']).toEqual({
+      profile: 'builder',
+      runner: 'codex',
+      timeoutMs: 2_700_000,
+      permission: 'write',
+    });
+    expect(manifest.operators['kaizen']).toEqual({
+      profile: 'kaizen',
+      runner: 'claude',
+      model: 'opus',
+      timeoutMs: 1_800_000,
+      permission: 'write',
+    });
+  });
+
+  it('uses operators.mechanic when top-level mechanic is omitted', () => {
+    const manifest = parseRepoManifest({
+      project: 'demo',
+      operators: {
+        mechanic: {
+          profile: 'mechanic',
+          runner: 'codex',
+          timeout: '10m',
+          permission: 'read',
+        },
+      },
+    });
+
+    expect(manifest.mechanic).toEqual({
+      profile: 'mechanic',
+      runner: 'codex',
+      timeoutMs: 600_000,
+      permission: 'read',
+    });
+  });
+
   it('passes no extra variables unless the repo lists them', () => {
     expect(parseRepoManifest({ project: 'demo' }).envAllowlist).toEqual([]);
     expect(

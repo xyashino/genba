@@ -47,3 +47,79 @@ describe('Line mechanic', () => {
     ]);
   });
 });
+
+const REPO_OPERATORS = {
+  builder: {
+    profile: 'builder',
+    runner: 'claude',
+    model: 'haiku',
+    timeoutMs: 3_600_000,
+    permission: 'write' as const,
+  },
+  doctor: {
+    profile: 'doctor',
+    runner: 'claude',
+    model: 'sonnet',
+    timeoutMs: 1_200_000,
+    permission: 'read' as const,
+  },
+};
+
+const LINE_WITHOUT_OPERATORS = `name: standard
+description: Inherit operators from config
+stations:
+  - id: build
+    kind: operator
+    operator: builder
+  - id: audit
+    kind: operator
+    operator: doctor
+deliver:
+  commit: build.commit
+  report: build.report
+`;
+
+describe('Line repo-wide operator inheritance', () => {
+  it('inherits omitted operators from the repo manifest', () => {
+    const line = parseLine(LINE_WITHOUT_OPERATORS, REPO_OPERATORS);
+
+    expect(line.operators['builder']).toEqual(REPO_OPERATORS.builder);
+    expect(line.operators['doctor']).toEqual(REPO_OPERATORS.doctor);
+  });
+
+  it('merges partial per-line operator overrides and clears model with null', () => {
+    const line = parseLine(
+      `${LINE_WITHOUT_OPERATORS}operators:
+  doctor:
+    model: haiku
+  builder:
+    runner: codex
+    model: null
+`,
+      REPO_OPERATORS,
+    );
+
+    expect(line.operators['doctor']).toEqual({
+      ...REPO_OPERATORS.doctor,
+      model: 'haiku',
+    });
+    expect(line.operators['builder']).toEqual({
+      profile: 'builder',
+      runner: 'codex',
+      timeoutMs: 3_600_000,
+      permission: 'write',
+    });
+    expect(line.operators['builder']).not.toHaveProperty('model');
+  });
+
+  it('rejects partial operator definitions that have no repo-wide base', () => {
+    expect(() =>
+      parseLine(
+        `${LINE_WITHOUT_OPERATORS}operators:
+  builder:
+    model: sonnet
+`,
+      ),
+    ).toThrow('missing required field');
+  });
+});

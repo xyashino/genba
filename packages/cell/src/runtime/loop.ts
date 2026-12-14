@@ -282,12 +282,18 @@ const runJob = async (
   await note('claim', `attempt ${job.attempt}`);
   let run: StationRun;
   try {
+    const manifest = await loadManifest(deps.fs, deps.repoRoot);
     run = await runStation({
       ...deps,
       note,
       assignment,
-      manifest: await loadManifest(deps.fs, deps.repoRoot),
-      line: await loadLine(deps.fs, deps.repoRoot, order.line),
+      manifest,
+      line: await loadLine(
+        deps.fs,
+        deps.repoRoot,
+        order.line,
+        manifest?.operators,
+      ),
     });
   } catch (error) {
     // A stopping Cell reports nothing: the daemon requeues the job once this process is gone.

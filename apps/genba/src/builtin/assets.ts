@@ -1,6 +1,7 @@
 import { parseDocument, stringify } from 'yaml';
-import type { DetectedProject } from '../domain/detect-project.ts';
+import { DREAM_LINE } from '@repo/line/memory';
 import { linePathOf } from '@repo/line/runtime-paths';
+import type { DetectedProject } from '../domain/detect-project.ts';
 import { BUILTIN_LINES } from './registry.ts';
 
 const TEMPLATE_RUNNER = 'claude';
@@ -18,7 +19,7 @@ export type LineValues = {
 type Template = {
   name: string;
   description: string;
-  operators: Record<string, { runner: string; model?: string }>;
+  operators?: Record<string, { runner?: string; model?: string }>;
   stations: { kind: string; exec?: string[] }[];
 };
 
@@ -29,19 +30,22 @@ const lineTextOf = (
   const { name, description, ...line } = parseDocument(
     template,
   ).toJS() as Template;
-  if (runner !== TEMPLATE_RUNNER) {
+  if (runner !== TEMPLATE_RUNNER && line.operators !== undefined) {
     // Template model names are claude's, so another CLI uses its own default.
-    for (const agent of Object.values(line.operators)) {
-      agent.runner = runner;
+    for (const [key, agent] of Object.entries(line.operators)) {
+      if (agent.runner !== undefined) agent.runner = runner;
       delete agent.model;
+      if (Object.keys(agent).length === 0) delete line.operators[key];
     }
+    if (Object.keys(line.operators).length === 0) delete line.operators;
   }
   for (const station of line.stations) {
     if (station.kind === 'inspection') station.exec = [...project.verify];
   }
+  const needsSetup = name !== DREAM_LINE && project.setup.length > 0;
   const changeover = {
     ...(hasOrigin ? { root: ROOT_HOOK } : {}),
-    ...(project.setup.length > 0
+    ...(needsSetup
       ? { worktree: { timeout: WORKTREE_TIMEOUT, exec: project.setup } }
       : {}),
   };
