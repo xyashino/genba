@@ -45,7 +45,6 @@ describe('Line files', () => {
     const lines = written({ runner: 'claude', hasOrigin: true });
 
     expect(lines.map((line) => line.name).sort()).toEqual([
-      'dream',
       'fast',
       'feature',
       'standard',
@@ -53,13 +52,8 @@ describe('Line files', () => {
     for (const line of lines) {
       expect(line.changeover.root?.exec).toEqual(['git fetch origin']);
       expect(line.mechanic).toBeUndefined();
-      if (line.name === 'dream') {
-        expect(line.changeover.worktree).toBeUndefined();
-        expect(checksOfLine(line)).toEqual([]);
-      } else {
-        expect(line.changeover.worktree?.exec).toEqual(['npm ci']);
-        expect(checksOfLine(line)).toEqual(['npm test']);
-      }
+      expect(line.changeover.worktree?.exec).toEqual(['npm ci']);
+      expect(checksOfLine(line)).toEqual(['npm test']);
     }
   });
 

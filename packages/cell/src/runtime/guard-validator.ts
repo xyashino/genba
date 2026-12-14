@@ -21,12 +21,15 @@ const memoryViolations = async (
   changedPaths: readonly string[],
 ): Promise<string[]> => {
   const { memory } = job.manifest;
-  const changed = changedPaths.filter((path) => path.startsWith(`${memory}/`));
+  if (!memory.enabled) return [];
+  const changed = changedPaths.filter((path) =>
+    path.startsWith(`${memory.dir}/`),
+  );
   if (changed.length === 0) return [];
-  const problems = await memoryProblemsOf(job.fs, workspace.path, memory);
+  const problems = await memoryProblemsOf(job.fs, workspace.path, memory.dir);
   // A station adding only a decision cannot fix other pages, so it answers for its own files.
   const decisionsOnly = changed.every((path) =>
-    path.startsWith(`${decisionsDirOf(memory)}/`),
+    path.startsWith(`${decisionsDirOf(memory.dir)}/`),
   );
   // Otherwise every page is checked: a removed file can break pages nobody edited.
   return decisionsOnly

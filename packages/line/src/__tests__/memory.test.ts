@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   brokenMemoryLinks,
   formatRunSummary,
+  matchingMemoryPages,
   parseRunSummary,
   parseMemoryPage,
   rankMemoryPages,
@@ -93,6 +94,33 @@ describe('wiki page parsing and ranking', () => {
     );
 
     expect(broken).toEqual(['./missing.md#top']);
+  });
+
+  it('matches memory pages whose paths overlap changed files', () => {
+    const pages = [
+      parseMemoryPage(
+        '.genba/memory/knowledge/cell.md',
+        '---\npaths: [packages/cell/**]\n---',
+      ),
+      parseMemoryPage(
+        '.genba/memory/knowledge/factory.md',
+        '---\npaths: [packages/factory/**]\n---',
+      ),
+      parseMemoryPage(
+        '.genba/memory/notes/git.md',
+        '---\npaths: [docs/lines-and-roles.md]\n---',
+      ),
+    ];
+
+    const matched = matchingMemoryPages(pages, [
+      'packages/cell/src/runtime/station-deliver.ts',
+      'docs/lines-and-roles.md',
+    ]);
+
+    expect(matched.map((page) => page.path)).toEqual([
+      '.genba/memory/knowledge/cell.md',
+      '.genba/memory/notes/git.md',
+    ]);
   });
 });
 

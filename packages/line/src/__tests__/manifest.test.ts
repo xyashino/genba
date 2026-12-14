@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { parseRepoManifest } from '../manifest.ts';
-import type { RepoManifest } from '../manifest.ts';
+import { memoryOperatorOf, parseRepoManifest } from '../manifest.ts';
+import type { MemoryConfig, RepoManifest } from '../manifest.ts';
 
 describe('Repo manifest parser', () => {
   it('fills sensible defaults when only project name is supplied', () => {
@@ -170,6 +170,64 @@ describe('Repo manifest parser', () => {
         parseRepoManifest({ project: 'demo', envAllowlist }),
       ).toThrow();
     }
+  });
+
+  it('parses memory feature flags and keeps string memory paths compatible', () => {
+    const defaults = parseRepoManifest({ project: 'demo' });
+    const legacy = parseRepoManifest({
+      project: 'demo',
+      memory: './docs/mem/',
+    });
+    const custom = parseRepoManifest({
+      project: 'demo',
+      memory: { enabled: false, dir: 'docs/mem', autoUpdate: true },
+    });
+
+    expect(defaults.memory).toEqual({
+      enabled: true,
+      dir: '.genba/memory',
+      autoUpdate: false,
+    });
+    expect(legacy.memory).toEqual({
+      enabled: true,
+      dir: 'docs/mem',
+      autoUpdate: false,
+    });
+    expect(custom.memory).toEqual({
+      enabled: false,
+      dir: 'docs/mem',
+      autoUpdate: true,
+    });
+    expectTypeOf(defaults.memory).toEqualTypeOf<MemoryConfig>();
+  });
+
+  it('resolves the memory operator from repo operators or the default kaizen agent', () => {
+    const fallback = memoryOperatorOf(parseRepoManifest({ project: 'demo' }));
+    const custom = memoryOperatorOf(
+      parseRepoManifest({
+        project: 'demo',
+        operators: {
+          kaizen: {
+            profile: 'kaizen',
+            runner: 'codex',
+            timeout: '10m',
+            permission: 'write',
+          },
+        },
+      }),
+    );
+
+    expect(fallback).toMatchObject({
+      profile: 'kaizen',
+      runner: 'claude',
+      permission: 'write',
+    });
+    expect(custom).toMatchObject({
+      profile: 'kaizen',
+      runner: 'codex',
+      timeoutMs: 600_000,
+      permission: 'write',
+    });
   });
 
   it('rejects empty project names and invalid cell counts', () => {

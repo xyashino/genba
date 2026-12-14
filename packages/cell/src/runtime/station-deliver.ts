@@ -38,6 +38,7 @@ import type { JobContext, Workspace } from './context.ts';
 import { deliversOf, readIfPresent, roleOf, stationDirOf } from './context.ts';
 import { CHECKPOINT_FILE, JUDGE_PROFILE } from './station-operator.ts';
 import type { StationRun } from './station-operator.ts';
+import { runMemoryAutoUpdate } from './station-memory.ts';
 import {
   ensureWorktree,
   recordReplaceable,
@@ -86,7 +87,7 @@ const decisionsOf = async (
   const added = await job.git.addedPaths(
     workspace.path,
     workspace.baseSha,
-    decisionsDirOf(job.manifest.memory),
+    decisionsDirOf(job.manifest.memory.dir),
   );
   return Promise.all(
     added.map(async (path) =>
@@ -222,7 +223,7 @@ export const runDeliverStation = async (
     };
   }
   if (job.line.deliver.requireAdr) {
-    const decisionsDir = decisionsDirOf(job.manifest.memory);
+    const decisionsDir = decisionsDirOf(job.manifest.memory.dir);
     const added = await job.git.addedPaths(
       workspace.path,
       workspace.baseSha,
@@ -237,6 +238,7 @@ export const runDeliverStation = async (
       };
     }
   }
+  const memoryWarning = await runMemoryAutoUpdate(job, workspace);
   const template = await templateOf(job);
   const problems = templateProblemsOf(template);
   if (problems.length > 0) {
@@ -308,7 +310,11 @@ export const runDeliverStation = async (
   }
   // The branch is pushed, so a leftover directory must not fail the delivery.
   await removeWorktree(job, workspace).catch(() => undefined);
-  const warning = published?.warnings.join('; ');
+  const warnings = [
+    ...(memoryWarning ? [memoryWarning] : []),
+    ...(published?.warnings ?? []),
+  ];
+  const warning = warnings.join('; ');
   return {
     outcome: {
       kind: 'passed',

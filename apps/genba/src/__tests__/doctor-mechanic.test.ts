@@ -188,9 +188,6 @@ deliver:
     expect(checks.find((check) => check.name === 'runner codex')).toMatchObject(
       { level: 'fail' },
     );
-    expect(checks.find((check) => check.name === 'dream line')).toMatchObject({
-      level: 'warn',
-    });
   });
 
   it('fails when defaults.line is missing from .genba/lines', async () => {

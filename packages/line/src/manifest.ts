@@ -8,8 +8,6 @@ import {
   toPosixPath,
 } from './runtime-paths.ts';
 
-const DEFAULT_DREAM_EVERY_MERGED = 5;
-const DEFAULT_DREAM_KEEP_RUNS_DAYS = 30;
 const nonEmptyTrimmed = z.string().trim().min(1);
 const envName = z
   .string()
@@ -74,6 +72,21 @@ const repoDir = (fallback: string) =>
     )
     .default(fallback);
 
+const memoryConfigSchema = z
+  .union([
+    repoDir(MEMORY_DIR).transform((dir) => ({
+      enabled: true,
+      dir,
+      autoUpdate: false,
+    })),
+    z.object({
+      enabled: z.boolean().default(true),
+      dir: repoDir(MEMORY_DIR),
+      autoUpdate: z.boolean().default(false),
+    }),
+  ])
+  .default({ enabled: true, dir: MEMORY_DIR, autoUpdate: false });
+
 export const repoManifestSchema = z
   .object({
     project: nonEmptyTrimmed,
@@ -81,8 +94,8 @@ export const repoManifestSchema = z
     rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
     /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
     skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
-    /** folder holding repo memory: `knowledge/`, `notes/`, `sessions/` */
-    memory: repoDir(MEMORY_DIR),
+    /** repo memory config: enabled flag, folder (`knowledge/`, `notes/`, `decisions/`), and in-MR autoUpdate */
+    memory: memoryConfigSchema,
     // Unknown keys are ignored, so an old custom folder would be dropped silently.
     wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
     /** run agents interactively in herdr panes instead of headless */
@@ -93,23 +106,6 @@ export const repoManifestSchema = z
     operators: z.record(nonEmptyTrimmed, agentSchema).default({}),
     /** falls back to `operators.mechanic`, then `DEFAULT_MECHANIC` */
     mechanic: agentSchema.optional(),
-    dream: z
-      .object({
-        everyMerged: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .default(DEFAULT_DREAM_EVERY_MERGED),
-        /** how long full logs of consolidated runs stay on this machine */
-        keepRunsDays: z
-          .number()
-          .int()
-          .min(0)
-          .max(3650)
-          .default(DEFAULT_DREAM_KEEP_RUNS_DAYS),
-      })
-      .prefault({}),
     git: z
       .object({
         provider: forgeProviderSchema.default('github'),
@@ -138,7 +134,16 @@ export const repoManifestSchema = z
         : agentSchema.parse(DEFAULT_MECHANIC)),
   }));
 
+export type MemoryConfig = z.infer<typeof memoryConfigSchema>;
+
 export type RepoManifest = z.infer<typeof repoManifestSchema>;
 
 export const parseRepoManifest = (raw: unknown): RepoManifest =>
   repoManifestSchema.parse(raw);
+
+export const memoryOperatorOf = (
+  manifest: RepoManifest,
+): z.infer<typeof agentSchema> =>
+  Object.hasOwn(manifest.operators, 'kaizen')
+    ? manifest.operators['kaizen']!
+    : agentSchema.parse(DEFAULT_OPERATORS['kaizen']);

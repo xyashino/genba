@@ -1,5 +1,4 @@
 import { parseDocument, stringify } from 'yaml';
-import { DREAM_LINE } from '@repo/line/memory';
 import { linePathOf } from '@repo/line/runtime-paths';
 import type { DetectedProject } from '../domain/detect-project.ts';
 import { BUILTIN_LINES } from './registry.ts';
@@ -42,7 +41,7 @@ const lineTextOf = (
   for (const station of line.stations) {
     if (station.kind === 'inspection') station.exec = [...project.verify];
   }
-  const needsSetup = name !== DREAM_LINE && project.setup.length > 0;
+  const needsSetup = project.setup.length > 0;
   const changeover = {
     ...(hasOrigin ? { root: ROOT_HOOK } : {}),
     ...(needsSetup

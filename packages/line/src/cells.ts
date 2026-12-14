@@ -5,7 +5,6 @@ export const CELLS_DIR = `${DATA_DIR}/cells`;
 export const RUNS_DIR = `${DATA_DIR}/runs`;
 export const RUN_SUMMARY_FILE = 'summary.md';
 const RUN_FAILURES_FILE = 'failures.log';
-const DREAM_MARK_FILE = 'dream.json';
 const CELL_ID = /^cell-([1-9]\d*)$/;
 const ONCE_ID = /^once-[0-9a-f]+$/;
 const PLAIN_ARG = /^[A-Za-z0-9_./:=-]+$/;
@@ -44,10 +43,6 @@ export const runSummaryPathOf = (orderId: string): string =>
 
 export const runFailuresPathOf = (orderId: string): string =>
   `${orderRunsDirOf(orderId)}/${RUN_FAILURES_FILE}`;
-
-/** Which dream PR took this run's knowledge. */
-export const dreamMarkPathOf = (orderId: string): string =>
-  `${orderRunsDirOf(orderId)}/${DREAM_MARK_FILE}`;
 
 export const runDirOf = (
   orderId: string,
