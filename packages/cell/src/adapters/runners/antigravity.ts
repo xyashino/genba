@@ -73,6 +73,7 @@ export const antigravityRunner: RunnerAdapter = {
   authEnv: ['GOOGLE_*', 'GEMINI_*', 'ANTIGRAVITY_*'],
   buildCommand: (spec) => [
     BINARY,
+    '--new-project',
     '--mode',
     'auto',
     '--dangerously-skip-permissions',
@@ -82,6 +83,7 @@ export const antigravityRunner: RunnerAdapter = {
   ],
   buildHeadlessCommand: (spec) => [
     BINARY,
+    '--new-project',
     '--mode',
     'auto',
     '--dangerously-skip-permissions',
