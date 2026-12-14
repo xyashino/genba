@@ -417,19 +417,17 @@ export const buildDocs = (
       );
       const lines = [
         ...prose.map(({ importance, text }) => {
-          const label = `(${importance}) ${link('root.md', groupPath(group), group)}`;
           const summary = summaryOf(text);
-          return summary ? `- ${label}: ${summary}` : `- ${label}`;
+          return summary ? `- (${importance}) ${summary}` : '';
         }),
         ...listed.map((rule) => {
-          const to = ownsFile(rule.doc)
-            ? instructionPath(rule.id)
-            : groupPath(group);
           const summary = summaryOf(ruleTexts.get(rule.id));
-          const label = `(${rule.importance}) ${link('root.md', to, rule.id)}`;
+          const label = ownsFile(rule.doc)
+            ? `(${rule.importance}) ${link('root.md', instructionPath(rule.id), rule.id)}`
+            : `(${rule.importance}) ${rule.id}`;
           return summary ? `- ${label}: ${summary}` : `- ${label}`;
         }),
-      ];
+      ].filter(Boolean);
       if (lines.length === 0) return [];
       return [`### ${titleOf(group)}`, '', ...lines, ''];
     });

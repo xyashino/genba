@@ -20,7 +20,6 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
-// Column names follow the wire contracts; timestamps stay ISO text as sent.
 export const orders = sqliteTable(
   'orders',
   {

@@ -48,7 +48,7 @@ describe('Root docs work when', () => {
     });
     expect(problems).toEqual([]);
     expect(read('.ai', 'AGENTS.md')).toBe(
-      `# Information for AI [r](rules/g.md)\n\n## Rules\n\n${AODI_LEGEND}\n\n### G\n\n- (A) [r](rules/g.md): x\n`,
+      `# Information for AI [r](rules/g.md)\n\n## Rules\n\n${AODI_LEGEND}\n\n### G\n\n- (A) r: x\n`,
     );
   });
 
@@ -101,7 +101,7 @@ describe('Rule group files work when', () => {
       { 'git.md': '1. (A) First rule\n2. (I) Second rule\n' },
     );
     expect(read('.ai', 'AGENTS.md')).toContain(
-      '### Git\n\n- (A) [git](rules/git.md): First rule\n- (I) [git](rules/git.md): Second rule\n',
+      '### Git\n\n- (A) First rule\n- (I) Second rule\n',
     );
   });
 
@@ -182,7 +182,7 @@ describe('Rule groups work when', () => {
     expect(read('.ai', 'AGENTS.md')).toContain(
       '## Rules\n\n' +
         AODI_LEGEND +
-        '\n\n### Git\n\n- (A) [first](rules/git.md): Use rich commits.\n- (I) [late](rules/git.md): Second rule\n',
+        '\n\n### Git\n\n- (A) first: Use rich commits.\n- (I) late: Second rule\n',
     );
   });
 
@@ -194,9 +194,7 @@ describe('Rule groups work when', () => {
         },
       },
     });
-    expect(read('.ai', 'AGENTS.md')).toContain(
-      '- (A) [first](rules/git.md): Use list item.',
-    );
+    expect(read('.ai', 'AGENTS.md')).toContain('- (A) first: Use list item.');
   });
 
   it('derives the title from the group key', async () => {
