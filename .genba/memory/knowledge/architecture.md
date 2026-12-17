@@ -23,7 +23,8 @@ sources:
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
   - .genba/memory/decisions/20261217-230430-genba-add-windows-adapters.md
-verifiedAt: 4359dd2
+  - .genba/memory/decisions/20261217-232500-ci-add-windows-packaging.md
+verifiedAt: 00a8210
 ---
 # Architecture and Tooling
 
@@ -201,6 +202,7 @@ apps/genba/src/
 - `shellCommandOf` (`packages/host/src/process/shell.ts`): `sh -c` on POSIX; on `win32`, prefer Git Bash `bash.exe`, fallback `ComSpec` / `cmd.exe /d /s /c`.
 - `createProcessAdapter` (`packages/host/src/process/spawn.ts`): `win32` uses `taskkill /PID <pid> /T [/F]` for `signalGroup`, `isRunning(pid)` for `isGroupAlive`, PowerShell `Win32_Process` for `commandOf`; `chmodSync` skipped on `win32`.
 - `createHeadlessRunner` (`packages/cell/src/adapters/runners/headless.ts`): `.cmd`/`.bat` shims run via `cmd.exe /d /s /c` with `windowsVerbatimArguments: true` and `sweepDescendants` on `win32`; `herdr` guarded on `win32` (`doctor`, `herdr.ts`).
+- CI & packaging: `.github/workflows/pr-ci.yml` runs `verify-windows` (`windows-latest`); `stub-bin.ts` emits `.cmd` shims on `win32` (`SIGTERM`/`SIGINT`, `temp-root`, and `herdr` tests skip on `win32`); `scripts/install.mjs` (`GENBA_INSTALL_DIR`) and `scripts/install-release.ps1` install `genba.exe` to `%LOCALAPPDATA%\genba\bin\`.
 
 ## Build Stamp & `genba update`
 

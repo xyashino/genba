@@ -7,8 +7,8 @@ paths:
 sources:
   - packages/cell/src/__tests__/support/stub-bin.ts
   - .genba/memory/decisions/20261205-151331-genba-remove-role-lessons.md
-verifiedAt: 0bbef51
+verifiedAt: 00a8210
 ---
 # CI has no runner CLIs
 
-A test that passes locally may fail on CI, which has no `claude` or `herdr`. Use `installStub` or `createRunnerCatalog(async () => true)`.
+A test that passes locally may fail on CI, which has no `claude` or `herdr`. Use `installStub` (emits `#!/bin/sh` on POSIX, `.cmd` shim on `win32`) or `createRunnerCatalog(async () => true)`.
