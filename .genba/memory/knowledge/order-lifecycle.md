@@ -19,7 +19,7 @@ sources:
   - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
   - .genba/memory/decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
-verifiedAt: 0bbef51
+verifiedAt: 8d6435f
 ---
 # Order Lifecycle and Factory
 

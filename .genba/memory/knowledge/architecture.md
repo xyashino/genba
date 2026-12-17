@@ -22,7 +22,8 @@ sources:
   - .genba/memory/decisions/20261205-150321-repo-add-forge-package.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
-verifiedAt: 0bbef51
+  - .genba/memory/decisions/20261217-212700-genba-extract-procedure-schema-engine.md
+verifiedAt: 8d6435f
 ---
 # Architecture and Tooling
 
@@ -133,6 +134,7 @@ packages/factory/src/
 ```
 
 - Procedures never touch Hono; return `{ code }` or throw `BaseError`. Only `events.route.ts` streams. Use `StorePort`, not Drizzle directly.
+- Procedure engine (`core/procedure.ts`) is schema-agnostic (`ProcedureSchema`, `createProcedureFactory`); `withZodSchema` (`core/schema/zod.ts`) adapts `@repo/contract-kit` contracts with compile-time output checks.
 - HTTP tests: `packages/factory/test/blackbox/`, via `app.request()`.
 
 ### `packages/cell`
