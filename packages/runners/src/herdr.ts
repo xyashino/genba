@@ -53,9 +53,9 @@ const launcherOf = (spec: RunSpec, exitFile: string, pidFile: string): string =>
     [
       'env',
       '-i',
-      ...Object.entries(childEnvOf(spec.env, spec.inherit)).map(
-        ([key, value]) => shellQuote(`${key}=${value}`),
-      ),
+      ...Object.entries(
+        childEnvOf(spec.env, spec.inherit, process.env, spec.protectedPrefixes),
+      ).map(([key, value]) => shellQuote(`${key}=${value}`)),
       [spec.command, ...spec.args].map(shellQuote).join(' '),
     ].join(' '),
     `echo "$?" > ${shellQuote(exitFile)}`,

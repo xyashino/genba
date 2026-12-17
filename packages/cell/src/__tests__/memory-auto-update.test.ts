@@ -129,6 +129,8 @@ const fakeGit = (overrides: Partial<GitPort> = {}): GitPort => {
 const fakeCatalog = (): RunnerCatalogPort => {
   const fields: Partial<RunnerCatalogPort> = {
     isInstalled: async () => true,
+    runtimes: async () => [],
+    models: async () => ({ supported: false, models: [] }),
     supportsMode: () => true,
     restrictsReadMode: () => true,
     commandLine: () => ({ command: 'claude', args: [] }),

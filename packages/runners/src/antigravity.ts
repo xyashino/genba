@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunnerReport } from './runner.port.ts';
 import { jsonLinesOf } from './json-lines.ts';
-import { promptFor } from './runner.ts';
+import { parseModelLines, promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';
 
 const BINARY = 'agy';
@@ -93,5 +93,7 @@ export const antigravityRunner: RunnerAdapter = {
     '-p',
     promptFor(spec.promptFile),
   ],
+  buildModelsCommand: () => [BINARY, 'models'],
+  parseModels: (stdout) => parseModelLines(stdout),
   parseOutput,
 };

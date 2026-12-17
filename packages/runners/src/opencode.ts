@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RunnerReport } from './runner.port.ts';
 import { jsonLinesOf } from './json-lines.ts';
-import { promptFor } from './runner.ts';
+import { parseModelLines, promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';
 
 const BINARY = 'opencode';
@@ -98,5 +98,7 @@ export const opencodeRunner: RunnerAdapter = {
     'OPENROUTER_*',
   ],
   buildHeadlessCommand: buildArgv,
+  buildModelsCommand: () => [BINARY, 'models'],
+  parseModels: (stdout) => parseModelLines(stdout, true),
   parseOutput,
 };
