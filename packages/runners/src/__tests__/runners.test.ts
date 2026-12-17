@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRunnerCatalog } from '../catalog.ts';
+import { promptFor } from '../runner.ts';
+import type { RunnerAdapter } from '../runner.ts';
 
 const PROMPT_FILE = '.cell/build/prompt.md';
 const PROMPT = `Read ${PROMPT_FILE} and follow the instructions in it.`;
@@ -225,6 +227,49 @@ describe('runner catalog', () => {
 
   it('has no command for an unknown runner', () => {
     expect(catalog.commandLine('unknown', PROMPT_FILE)).toBeUndefined();
+  });
+
+  it.each([
+    ['claude', true, true],
+    ['antigravity', true, true],
+    ['codex', true, false],
+    ['cursor', true, false],
+    ['opencode', true, false],
+    ['copilot', true, false],
+    ['unknown', false, false],
+  ])(
+    'reports headless=%s and interactive=%s mode support for %s',
+    (name, headless, interactive) => {
+      expect(catalog.supportsMode(name, 'headless')).toBe(headless);
+      expect(catalog.supportsMode(name, 'interactive')).toBe(interactive);
+    },
+  );
+
+  it('rejects headless requests for an interactive-only adapter without falling back', () => {
+    const interactiveOnly: RunnerAdapter = {
+      name: 'tui-only',
+      binary: 'tui-cli',
+      restrictsReadMode: false,
+      authEnv: [],
+      buildInteractiveCommand: (spec) => [
+        'tui-cli',
+        promptFor(spec.promptFile),
+      ],
+    };
+    const customCatalog = createRunnerCatalog(
+      async () => true,
+      [interactiveOnly],
+    );
+
+    expect(customCatalog.supportsMode('tui-only', 'headless')).toBe(false);
+    expect(customCatalog.supportsMode('tui-only', 'interactive')).toBe(true);
+    expect(customCatalog.commandLine('tui-only', PROMPT_FILE)).toBeUndefined();
+    expect(
+      customCatalog.commandLine('tui-only', PROMPT_FILE, { headless: true }),
+    ).toBeUndefined();
+    expect(
+      customCatalog.commandLine('tui-only', PROMPT_FILE, { headless: false }),
+    ).toEqual({ command: 'tui-cli', args: [PROMPT] });
   });
 });
 

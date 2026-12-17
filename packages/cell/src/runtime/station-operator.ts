@@ -367,7 +367,12 @@ export const runAgent = async (
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
       { model: agent.model, permission, headless: !job.manifest.herdr },
-    )!;
+    );
+    if (line === undefined) {
+      throw new Error(
+        `Runner "${agent.runner}" does not support ${job.manifest.herdr ? 'interactive or headless' : 'headless'} mode`,
+      );
+    }
     end = await runTracked(
       job,
       {

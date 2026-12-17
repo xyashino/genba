@@ -78,7 +78,7 @@ export const claudeRunner: RunnerAdapter = {
   restrictsReadMode: true,
   authEnv: ['ANTHROPIC_*', 'CLAUDE_*'],
   // The prompt goes first: variadic `--disallowedTools` would swallow a trailing one.
-  buildCommand: (spec) => [
+  buildInteractiveCommand: (spec) => [
     BINARY,
     promptArg(spec),
     ...permissionArgs(spec),

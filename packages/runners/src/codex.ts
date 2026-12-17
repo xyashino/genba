@@ -88,7 +88,6 @@ export const codexRunner: RunnerAdapter = {
   binary: BINARY,
   restrictsReadMode: true,
   authEnv: ['OPENAI_*', 'CODEX_*'],
-  buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
   parseOutput,
 };
