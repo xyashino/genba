@@ -214,7 +214,16 @@ export const memoryCheck = async (
 export const herdrCheck = async (
   deps: CliDeps,
   root: string,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<DoctorCheck> => {
+  if (platform === 'win32') {
+    return {
+      level: 'fail',
+      name: 'herdr',
+      detail:
+        'herdr is not supported on Windows; set herdr: false in .genba/config.json to use headless mode',
+    };
+  }
   const status = await deps.process.run('herdr', ['status', 'server'], root);
   const running =
     status.exitCode === 0 && /^status: running$/m.test(status.stdout);

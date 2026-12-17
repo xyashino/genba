@@ -45,7 +45,9 @@ export const createDb = <S extends BunSqliteSchema>(
   { schema, migrations, fileMode = DEFAULT_FILE_MODE }: CreateDbOptions<S>,
 ): BunSqliteDb<S> => {
   const sqlite = new Database(sqlitePath);
-  if (sqlitePath !== MEMORY_PATH) chmodSync(sqlitePath, fileMode);
+  if (sqlitePath !== MEMORY_PATH && process.platform !== 'win32') {
+    chmodSync(sqlitePath, fileMode);
+  }
   for (const pragma of PRAGMAS) sqlite.exec(pragma);
   const db = drizzle(sqlite, { schema });
   if (!hasInternalMigrator(db))

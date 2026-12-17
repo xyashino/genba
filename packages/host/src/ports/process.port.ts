@@ -25,7 +25,7 @@ export type ProcessPort = {
   terminate(pid: number): void;
   forceKill(pid: number): void;
   /** signals the whole process group led by `pid` */
-  signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void;
+  signalGroup(pid: number, signal: 'SIGTERM' | 'SIGKILL'): Promise<boolean>;
   isGroupAlive(pid: number): boolean;
   /** the command line of a live process, else null; used to detect pid reuse */
   commandOf(pid: number): Promise<string | null>;

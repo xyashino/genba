@@ -197,6 +197,9 @@ apps/genba/src/
 - Use `toPosixPath` and `isEscapingPath` from `@repo/line/runtime-paths` for prompt paths and path guards.
 - Detect compiled binary with `isCompiledEntry` (`packages/host/src/process/self.ts`): virtual root `/$bunfs/` on POSIX, `B:/~BUN/` on Windows.
 - `operatorCommandOf` quotes per platform (`packages/cell/src/runtime/prompt.ts`): double quotes on Windows, single elsewhere.
+- `shellCommandOf` (`packages/host/src/process/shell.ts`): `sh -c` on POSIX; on `win32`, prefer Git Bash `bash.exe`, fallback `ComSpec` / `cmd.exe /d /s /c`.
+- `createProcessAdapter` (`packages/host/src/process/spawn.ts`): `win32` uses `taskkill /PID <pid> /T [/F]` for `signalGroup`, `isRunning(pid)` for `isGroupAlive`, PowerShell `Win32_Process` for `commandOf`; `chmodSync` skipped on `win32`.
+- `createHeadlessRunner` (`packages/cell/src/adapters/runners/headless.ts`): `.cmd`/`.bat` shims run via `cmd.exe /d /s /c` with `windowsVerbatimArguments: true` and `sweepDescendants` on `win32`; `herdr` guarded on `win32` (`doctor`, `herdr.ts`).
 
 ## Build Stamp & `genba update`
 

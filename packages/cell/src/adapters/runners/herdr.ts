@@ -29,6 +29,7 @@ export type HerdrDeps = {
   process: ProcessPort;
   workspaces: WorkspacePort;
   repoRoot: string;
+  platform?: NodeJS.Platform;
 };
 
 type PaneRun = {
@@ -151,14 +152,19 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
   // Closing a tab does not promise the agent ends, so its process group is signalled.
   const stopGroup = async (pid: number): Promise<boolean> => {
     if (!processes.isGroupAlive(pid)) return true;
-    processes.signalGroup(pid, 'SIGTERM');
+    await processes.signalGroup(pid, 'SIGTERM');
     if (await groupGone(pid)) return true;
-    processes.signalGroup(pid, 'SIGKILL');
+    await processes.signalGroup(pid, 'SIGKILL');
     return groupGone(pid);
   };
 
   return {
     start: async (spec: RunSpec): Promise<RunHandle> => {
+      if ((deps.platform ?? process.platform) === 'win32') {
+        throw new Error(
+          'herdr is not supported on Windows; set herdr: false in .genba/config.json to use headless mode',
+        );
+      }
       if (spec.pane === undefined) throw new Error('a herdr run needs a pane');
       started += 1;
       const id = `herdr-${started}`;

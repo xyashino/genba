@@ -8,6 +8,7 @@ import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { runDoctor } from '../cli/commands/doctor.ts';
+import { herdrCheck } from '../cli/services/doctor-probes.ts';
 import type { CliDeps } from '../cli/context.ts';
 
 const ENTRY = fileURLToPath(new URL('../bin.ts', import.meta.url));
@@ -320,5 +321,14 @@ describe('doctor memory checks', () => {
       level: 'ok',
       detail: 'disabled',
     });
+  });
+
+  it('fails herdrCheck on win32 and points to headless mode', async () => {
+    const dir = memoryRepo();
+    const check = await herdrCheck(depsOf(dir, []), dir, 'win32');
+
+    expect(check.level).toBe('fail');
+    expect(check.name).toBe('herdr');
+    expect(check.detail).toMatch(/Windows.*headless/i);
   });
 });

@@ -59,4 +59,25 @@ describe('herdr runner', () => {
     expect(printed).toHaveProperty('PATH');
     expect(printed['FAKE_RUN_VAR']).toBe('set');
   });
+
+  it('rejects herdr on win32 with guidance to use headless mode', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-win-'));
+    const runner = createHerdrRunner({
+      process: fakeHerdr([]),
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      platform: 'win32',
+    });
+
+    await expect(
+      runner.start({
+        command: process.execPath,
+        args: ['-e', PRINT_ENV],
+        cwd: dir,
+        env: {},
+        logPath: join(dir, 'build', 'step.log'),
+        pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+      }),
+    ).rejects.toThrow(/Windows.*headless/i);
+  });
 });
