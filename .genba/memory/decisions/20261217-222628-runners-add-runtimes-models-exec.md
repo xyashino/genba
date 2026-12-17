@@ -6,7 +6,7 @@ date: 2026-12-17
 sources:
   - packages/runners/src/catalog.ts
   - packages/runners/src/exec.ts
-  - packages/runners/src/ports/runner.port.ts
+  - packages/runners/src/runner.port.ts
 ---
 
 - `RunnerCatalogPort` gains `runtimes()` and `models(name)` backed by an injectable `CommandProbe`

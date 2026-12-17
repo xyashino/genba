@@ -10,7 +10,7 @@ sources:
   - docs/README.md
   - .nitpick/entry.md
   - packages/cell/src/runtime/station-operator.ts
-verifiedAt: 1e48489
+verifiedAt: f0217ec
 ---
 
 # Genba Knowledge
