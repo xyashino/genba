@@ -14,6 +14,16 @@ export type DiffStat = {
   deletions: number;
 };
 
+export type GitDirs = {
+  gitDir: string;
+  gitCommonDir: string;
+};
+
+export type WorktreeBranch = {
+  path: string;
+  branch: string | null;
+};
+
 export type GitPort = {
   currentBranch(cwd: string): Promise<string>;
   isClean(cwd: string): Promise<boolean>;
@@ -63,4 +73,10 @@ export type GitPort = {
   ): Promise<void>;
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
   worktreeAttach(repoRoot: string, path: string, branch: string): Promise<void>;
+  gitDirs(cwd: string): Promise<GitDirs>;
+  ignoredPaths(cwd: string): Promise<string[]>;
+  worktreeBranches(cwd: string): Promise<WorktreeBranch[]>;
+  listRefs(cwd: string): Promise<Record<string, string>>;
+  updateRef(cwd: string, ref: string, sha: string | null): Promise<void>;
+  setHead(cwd: string, branch: string): Promise<void>;
 };

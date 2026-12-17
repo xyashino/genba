@@ -121,6 +121,15 @@ const fakeGit = (overrides: Partial<GitPort> = {}): GitPort => {
     commitAll: vi.fn(async () => undefined),
     resetHard: vi.fn(async () => undefined),
     discardChanges: vi.fn(async () => undefined),
+    gitDirs: async () => ({
+      gitDir: `${WORKTREE}/.git`,
+      gitCommonDir: `${WORKTREE}/.git`,
+    }),
+    ignoredPaths: async () => [],
+    worktreeBranches: async () => [],
+    listRefs: async () => ({}),
+    updateRef: async () => undefined,
+    setHead: async () => undefined,
     ...overrides,
   };
   return fields as GitPort;

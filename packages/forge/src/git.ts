@@ -1,7 +1,13 @@
 import { resolve } from 'node:path';
 import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { AddedLine, CommitRecord, DiffStat, GitClient } from './types.ts';
+import type {
+  AddedLine,
+  CommitRecord,
+  DiffStat,
+  GitClient,
+  WorktreeBranch,
+} from './types.ts';
 
 const GIT = 'git';
 const REMOTE = 'origin';
@@ -88,6 +94,25 @@ const addInfoExclude = async (
   const separator = current.length > 0 && !current.endsWith('\n') ? '\n' : '';
   await fs.appendText(file, `${separator}${pattern}\n`);
 };
+
+const parseWorktrees = (output: string, cwd: string): WorktreeBranch[] =>
+  output
+    .trim()
+    .split(/\n\n+/)
+    .filter(Boolean)
+    .map((block) => {
+      let path = '';
+      let branch: string | null = null;
+      for (const line of block.split('\n')) {
+        if (line.startsWith('worktree ')) {
+          path = resolve(cwd, line.slice('worktree '.length).trim());
+        } else if (line.startsWith('branch ')) {
+          branch = line.slice('branch '.length).trim();
+        }
+      }
+      return { path, branch };
+    })
+    .filter((entry) => entry.path !== '');
 
 export const createGitClient = (
   process: ProcessPort,
@@ -297,5 +322,53 @@ export const createGitClient = (
     hasCommit: async (cwd, sha) =>
       (await process.run(GIT, ['cat-file', '-e', `${sha}^{commit}`], cwd))
         .exitCode === 0,
+    gitDirs: async (cwd) => {
+      const [gitDir = '', gitCommonDir = ''] = (
+        await git(['rev-parse', '--git-dir', '--git-common-dir'], cwd)
+      )
+        .trim()
+        .split('\n');
+      return {
+        gitDir: resolve(cwd, gitDir.trim()),
+        gitCommonDir: resolve(cwd, gitCommonDir.trim()),
+      };
+    },
+    ignoredPaths: async (cwd) =>
+      lines(
+        await git(
+          ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
+          cwd,
+        ),
+      ),
+    worktreeBranches: async (cwd) =>
+      parseWorktrees(await git(['worktree', 'list', '--porcelain'], cwd), cwd),
+    listRefs: async (cwd) => {
+      const output = await git(
+        [
+          'for-each-ref',
+          '--format=%(refname)\t%(objectname)',
+          'refs/heads',
+          'refs/tags',
+        ],
+        cwd,
+      );
+      const refs: Record<string, string> = {};
+      for (const line of output.split('\n')) {
+        if (!line) continue;
+        const [ref, sha] = line.split('\t');
+        if (ref && sha) refs[ref] = sha;
+      }
+      return refs;
+    },
+    updateRef: async (cwd, ref, sha) => {
+      if (sha === null) {
+        await git(['update-ref', '-d', ref], cwd);
+        return;
+      }
+      await git(['update-ref', ref, sha], cwd);
+    },
+    setHead: async (cwd, branch) => {
+      await git(['symbolic-ref', 'HEAD', `refs/heads/${branch}`], cwd);
+    },
   };
 };

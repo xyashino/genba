@@ -21,6 +21,16 @@ export type CommitRecord = {
   added: AddedLine[];
 };
 
+export type GitDirs = {
+  gitDir: string;
+  gitCommonDir: string;
+};
+
+export type WorktreeBranch = {
+  path: string;
+  branch: string | null;
+};
+
 export type ForgeRef = { url: string; number: number };
 
 export type ForgeResult = ForgeRef & {
@@ -117,6 +127,12 @@ export type GitClient = {
   /** every commit in `sha..HEAD`, oldest first, with its full diff text */
   commitsSince(cwd: string, sha: string): Promise<CommitRecord[]>;
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
+  gitDirs(cwd: string): Promise<GitDirs>;
+  ignoredPaths(cwd: string): Promise<string[]>;
+  worktreeBranches(cwd: string): Promise<WorktreeBranch[]>;
+  listRefs(cwd: string): Promise<Record<string, string>>;
+  updateRef(cwd: string, ref: string, sha: string | null): Promise<void>;
+  setHead(cwd: string, branch: string): Promise<void>;
 };
 
 export type RemoteForgeClient = {

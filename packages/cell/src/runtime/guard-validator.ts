@@ -5,6 +5,11 @@ import { validateRoleGuards } from '../domain/role.ts';
 import type { RoleDefinition, RoleGuardSnapshot } from '../domain/role.ts';
 import type { JobContext, Workspace } from './context.ts';
 import { readIfPresent } from './context.ts';
+import {
+  diffWorktreeSnapshot,
+  restoreWorktreeFromSnapshot,
+  type WorktreeSnapshot,
+} from './worktree-snapshot.ts';
 
 export type GuardTarget = {
   role: RoleDefinition;
@@ -13,6 +18,7 @@ export type GuardTarget = {
   permission: 'read' | 'write';
   /** HEAD when the station started: changes are measured from here */
   startSha: string;
+  snapshot?: WorktreeSnapshot;
 };
 
 const memoryViolations = async (
@@ -56,9 +62,19 @@ export const guardViolations = async (
   job: JobContext,
   target: GuardTarget,
 ): Promise<string[]> => {
-  const { workspace, startSha, role } = target;
+  const { workspace, startSha, role, snapshot, permission } = target;
   const branch = await job.git.currentBranch(workspace.path);
-  const changedPaths = await job.git.changedPaths(workspace.path, startSha);
+  const gitChanged = await job.git.changedPaths(workspace.path, startSha);
+  const snapshotChanged =
+    snapshot === undefined
+      ? []
+      : await diffWorktreeSnapshot(
+          job.git,
+          workspace.path,
+          snapshot,
+          permission,
+        );
+  const changedPaths = [...new Set([...gitChanged, ...snapshotChanged])].sort();
   const violations = [
     ...validateRoleGuards(
       role,
@@ -84,8 +100,14 @@ export const guardViolations = async (
 
 export const restoreWorktree = async (
   job: JobContext,
-  { workspace, startSha }: GuardTarget,
+  { workspace, startSha, snapshot }: GuardTarget,
 ): Promise<void> => {
+  if ((await job.git.currentBranch(workspace.path)) !== workspace.branch) {
+    await job.git.setHead(workspace.path, workspace.branch);
+  }
   await job.git.resetHard(workspace.path, startSha);
   await job.git.discardChanges(workspace.path);
+  if (snapshot !== undefined) {
+    await restoreWorktreeFromSnapshot(job.git, workspace.path, snapshot);
+  }
 };
