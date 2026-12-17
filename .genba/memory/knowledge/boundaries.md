@@ -6,6 +6,7 @@ paths:
   - packages/cell/**
   - packages/line/**
   - packages/forge/**
+  - packages/runners/**
   - apps/genba/**
 sources:
   - packages/factory/src/domain/schedule.ts
@@ -15,7 +16,7 @@ sources:
   - packages/forge/src/git.ts
   - .genba/memory/decisions/20261204-000823-genba-isolate-agent-env-and-tokens.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
-verifiedAt: 0bbef51
+verifiedAt: 03a532b
 ---
 # Runtime & Domain Boundaries
 

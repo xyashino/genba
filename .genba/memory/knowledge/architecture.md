@@ -22,7 +22,9 @@ sources:
   - .genba/memory/decisions/20261205-150321-repo-add-forge-package.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
-verifiedAt: 0bbef51
+  - .genba/memory/decisions/20261214-221200-runners-extract-runners-package.md
+  - packages/runners/package.json
+verifiedAt: 03a532b
 ---
 # Architecture and Tooling
 
