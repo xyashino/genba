@@ -1,7 +1,9 @@
-import type { ContractIn } from '@repo/contract-kit/types';
+import type { ContractIn, ZodContract } from '@repo/contract-kit/types';
 import type { Context } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { BadRequest } from '../../application/core/error-handling.ts';
 import type { Procedure } from '../../application/core/procedure.ts';
+import type { ZodProcedureSchema } from '../../application/core/schema/zod.ts';
 import type { AppEnv } from './types.ts';
 
 const parseJson = (text: string): unknown => {
@@ -21,8 +23,10 @@ const readJson = async (request: Request): Promise<unknown> => {
   return parseJson(text);
 };
 
-export const honoAdapter = (procedure: Procedure) => {
-  const declared: ContractIn = procedure.contract.in ?? {};
+export const honoAdapter = <TContract extends ZodContract>(
+  procedure: Procedure<ZodProcedureSchema<TContract>>,
+) => {
+  const declared: ContractIn = procedure.schema.contract.in ?? {};
   return async (c: Context<AppEnv>) => {
     const response = await procedure.execute(
       {
@@ -32,6 +36,6 @@ export const honoAdapter = (procedure: Procedure) => {
       },
       c.get('transport'),
     );
-    return c.json(response, response.code);
+    return c.json(response, response.code as ContentfulStatusCode);
   };
 };
