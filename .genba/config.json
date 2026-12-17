@@ -5,7 +5,7 @@
   "memory": {
     "enabled": true,
     "dir": ".genba/memory",
-    "autoUpdate": false
+    "autoUpdate": true
   },
   "herdr": true,
   "git": {
@@ -17,7 +17,7 @@
     "runner": "antigravity",
     "model": "gemini-4-hydrogen-medium",
     "timeout": "20m",
-    "permission": "read"
+    "permission": "write"
   },
   "operators": {
     "planner": {
@@ -25,7 +25,7 @@
       "runner": "antigravity",
       "model": "gemini-4-neon-medium",
       "timeout": "20m",
-      "permission": "read"
+      "permission": "write"
     },
     "builder": {
       "profile": "builder",
@@ -39,7 +39,7 @@
       "runner": "antigravity",
       "model": "gemini-4-hydrogen-medium",
       "timeout": "20m",
-      "permission": "read"
+      "permission": "write"
     },
     "kaizen": {
       "profile": "kaizen",
