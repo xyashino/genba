@@ -74,7 +74,7 @@ glab auth status
 glab mr create --source-branch <branch> --target-branch <base> --title "<title>" --description "<body>" --yes [--draft]
 ```
 
-These flags match Genba's GitLab adapter (`packages/cell/src/adapters/forge/glab.ts`). Nobody has checked them against a live GitLab, so if the command rejects a flag, read `glab mr create --help` and tell the user.
+These flags match Genba's GitLab adapter (`packages/forge/src/glab.ts`). Nobody has checked them against a live GitLab, so if the command rejects a flag, read `glab mr create --help` and tell the user.
 
 - Auth check fails: tell the user to run `gh auth login` or `glab auth login`. Never log in for them and never print tokens.
 - Use `--draft` only when the user asked for a draft.
