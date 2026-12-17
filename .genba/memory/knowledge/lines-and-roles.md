@@ -26,7 +26,7 @@ sources:
   - apps/genba/src/cli/services/cleaner.ts
   - .genba/memory/decisions/20261205-143106-genba-add-local-run-flags.md
   - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
-verifiedAt: 0bbef51
+verifiedAt: 03a532b
 ---
 # Lines, Roles, and Cell Runtime
 

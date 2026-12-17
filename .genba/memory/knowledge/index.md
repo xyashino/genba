@@ -12,14 +12,15 @@ sources:
   - packages/cell/src/runtime/station-operator.ts
 verifiedAt: 1e48489
 ---
+
 # Genba Knowledge
 
 Single compiled engineering reference for `genba`. [docs/README.md](../../../docs/README.md) keeps user intro and glossary; pages here hold full technical detail, pitfalls, and invariants.
 
-| Folder | Question it answers |
-| :--- | :--- |
-| `knowledge/` | How system works now |
-| `notes/` | What single fact or pitfall to remember |
+| Folder       | Question it answers                      |
+| :----------- | :--------------------------------------- |
+| `knowledge/` | How system works now                     |
+| `notes/`     | What single fact or pitfall to remember  |
 | `decisions/` | Why choice was made (one ADR per change) |
 
 Only `knowledge/` pages appear in `## Memory` prompts; search `notes/` and `decisions/` on demand.
