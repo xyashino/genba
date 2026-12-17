@@ -51,6 +51,11 @@ export type UpsertIssueSpec = {
   labels?: IssueLabel[];
 };
 
+export type MarkerConfig = {
+  prefix?: string;
+  issueLabel?: string;
+};
+
 export type ForgeConfig = {
   provider?: ForgeProvider;
   host?: string;
@@ -60,6 +65,7 @@ export type ForgeConfig = {
   beforePublish?: (
     spec: PublishPrSpec | UpsertIssueSpec,
   ) => void | Promise<void>;
+  markers?: MarkerConfig;
 };
 
 export type GitClient = {

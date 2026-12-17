@@ -12,7 +12,7 @@ sources:
   - packages/factory/src/application/orders/cancel-queued-descendants.ts
   - packages/factory/src/application/orders/waiting-on.ts
   - packages/factory/src/application/procedures/incidents/resolve-incident.procedure.ts
-  - packages/cell/src/adapters/forge/gh.ts
+  - packages/forge/src/gh.ts
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
   - .genba/memory/decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md

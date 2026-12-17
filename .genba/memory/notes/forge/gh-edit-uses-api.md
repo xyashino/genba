@@ -2,9 +2,9 @@
 title: Edit GitHub PRs and issues with gh api
 summary: Older gh releases fail on `gh pr edit` and `gh issue edit`
 paths:
-  - packages/cell/src/adapters/forge/gh.ts
+  - packages/forge/src/gh.ts
 sources:
-  - packages/cell/src/adapters/forge/gh.ts
+  - packages/forge/src/gh.ts
   - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
 verifiedAt: 0bbef51
 ---

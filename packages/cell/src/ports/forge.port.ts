@@ -1,3 +1,4 @@
+import { ForgeError } from '@repo/forge/types';
 import type { PrOutcome } from '@repo/contracts/enums';
 import type { Body, Section } from '../domain/description.ts';
 import type { PrCheck } from '../domain/ci.ts';
@@ -37,4 +38,4 @@ export type ForgePort = {
   checkAuth(cwd: string): Promise<boolean>;
 };
 
-export class ForgeError extends Error {}
+export { ForgeError };

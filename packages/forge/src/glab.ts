@@ -5,13 +5,13 @@ import {
   composeBody,
   fitTitle,
   recordedTitleOf,
+  resolveMarkers,
   titleFor,
 } from './body.ts';
 import {
   ARG_BYTES_LIMIT,
   bodyArgs,
   createdRefOf,
-  issueMarkerOf,
   issueUpdateWarnings,
   parseForgeJson,
   runForgeCli,
@@ -95,8 +95,9 @@ const checkOf = ({
 
 export const createGlabClient = (
   process: ProcessPort,
-  { host, redact }: AdapterOptions = {},
+  { host, redact, markers: markerConfig }: AdapterOptions = {},
 ): RemoteForgeClient => {
+  const markers = resolveMarkers(markerConfig);
   const glab = (args: readonly string[], cwd: string): Promise<string> =>
     runForgeCli(process, GLAB, args, cwd, redact);
   const openMrOf = async ({ cwd, branch }: PublishPrSpec) => {
@@ -147,6 +148,7 @@ export const createGlabClient = (
           body,
           title: wanted,
           limit: BODY_LIMIT,
+          markers,
         });
         const stdout = await glab(
           [
@@ -166,7 +168,7 @@ export const createGlabClient = (
       const next = titleFor({
         existing: open.title,
         wanted,
-        recorded: recordedTitleOf(open.description),
+        recorded: recordedTitleOf(open.description, markers),
         wipTitle,
         bare: bareTitle,
       });
@@ -175,6 +177,7 @@ export const createGlabClient = (
         body,
         title: next.record,
         limit: BODY_LIMIT,
+        markers,
       });
       const draftArgs =
         open.draft === draft ? [] : [draft ? '--draft' : '--ready'];
@@ -205,20 +208,21 @@ export const createGlabClient = (
       body,
       labels = [],
     }: UpsertIssueSpec) => {
-      const marker = issueMarkerOf(key);
+      const marker = markers.issueMarkerOf(key);
       const existing = await issueOf(cwd, marker);
       const managed = `${body}\n\n${marker}`.trim();
       if (existing !== undefined) {
         const next = titleFor({
           existing: existing.title,
           wanted: fitTitle(title),
-          recorded: recordedTitleOf(existing.description),
+          recorded: recordedTitleOf(existing.description, markers),
         });
         const composed = composeBody({
           existing: existing.description ?? '',
           body: managed,
           title: next.record,
           limit: BODY_LIMIT,
+          markers,
         });
         const warnings = await issueUpdateWarnings(composed.warnings, () =>
           glab(
@@ -250,6 +254,7 @@ export const createGlabClient = (
         body: managed,
         title: next,
         limit: BODY_LIMIT,
+        markers,
       });
       const created = await glab(
         [

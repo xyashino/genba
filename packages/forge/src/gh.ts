@@ -1,11 +1,16 @@
 import { z } from 'zod';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import { composeBody, fitTitle, recordedTitleOf, titleFor } from './body.ts';
+import {
+  composeBody,
+  fitTitle,
+  recordedTitleOf,
+  resolveMarkers,
+  titleFor,
+} from './body.ts';
 import {
   ARG_BYTES_LIMIT,
   bodyArgs,
   createdRefOf,
-  issueMarkerOf,
   issueUpdateWarnings,
   parseForgeJson,
   runForgeCli,
@@ -90,8 +95,9 @@ const checkOf = (item: RollupItem): PrCheck => ({
 
 export const createGhClient = (
   process: ProcessPort,
-  { host, redact }: AdapterOptions = {},
+  { host, redact, markers: markerConfig }: AdapterOptions = {},
 ): RemoteForgeClient => {
+  const markers = resolveMarkers(markerConfig);
   const gh = (args: readonly string[], cwd: string): Promise<string> =>
     runForgeCli(process, GH, args, cwd, redact);
   // `gh pr edit` and `gh issue edit` of older releases query Projects (classic) and fail.
@@ -133,6 +139,7 @@ export const createGhClient = (
           body,
           title: next,
           limit: BODY_LIMIT,
+          markers,
         });
         const stdout = await gh(
           [
@@ -150,7 +157,7 @@ export const createGhClient = (
       const next = titleFor({
         existing: open.title,
         wanted: fitTitle(title),
-        recorded: recordedTitleOf(open.body),
+        recorded: recordedTitleOf(open.body, markers),
         wipTitle,
       });
       const composed = composeBody({
@@ -158,6 +165,7 @@ export const createGhClient = (
         body,
         title: next.record,
         limit: BODY_LIMIT,
+        markers,
       });
       const id = String(open.number);
       await patch(cwd, `pulls/${id}`, {
@@ -188,7 +196,7 @@ export const createGhClient = (
         ],
         cwd,
       );
-      const marker = issueMarkerOf(key);
+      const marker = markers.issueMarkerOf(key);
       const existing = parseForgeJson(
         issuesSchema,
         stdout,
@@ -199,13 +207,14 @@ export const createGhClient = (
         const next = titleFor({
           existing: existing.title,
           wanted: fitTitle(title),
-          recorded: recordedTitleOf(existing.body),
+          recorded: recordedTitleOf(existing.body, markers),
         });
         const composed = composeBody({
           existing: existing.body ?? '',
           body: managed,
           title: next.record,
           limit: BODY_LIMIT,
+          markers,
         });
         const warnings = await issueUpdateWarnings(composed.warnings, () =>
           patch(cwd, `issues/${existing.number}`, {
@@ -232,6 +241,7 @@ export const createGhClient = (
         body: managed,
         title: next,
         limit: BODY_LIMIT,
+        markers,
       });
       const created = await gh(
         [
