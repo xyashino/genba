@@ -92,4 +92,24 @@ describe('child environment', () => {
       childEnvOf({}, ['MY_TEST_*'], { ...parent, MY_TEST_HOST: 'db' }),
     ).toHaveProperty('MY_TEST_HOST', 'db');
   });
+
+  it('keeps terminal color and program variables when present without forcing them', () => {
+    const withColor = childEnvOf({}, claudeAuth, {
+      ...parent,
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      TERM_PROGRAM: 'herdr',
+      TERM_PROGRAM_VERSION: '1.0.0',
+    });
+    const withoutColor = childEnvOf({}, claudeAuth, parent);
+
+    expect(withColor).toMatchObject({
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      TERM_PROGRAM: 'herdr',
+      TERM_PROGRAM_VERSION: '1.0.0',
+    });
+    expect(withoutColor).not.toHaveProperty('COLORTERM');
+    expect(withoutColor).not.toHaveProperty('TERM_PROGRAM');
+  });
 });

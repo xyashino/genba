@@ -1,6 +1,5 @@
 const PROTECTED_PREFIX = 'GENBA_';
 const IS_WINDOWS = process.platform === 'win32';
-// Patterns: an exact name, or a prefix ending in `*`.
 const BASE_ENV = [
   'PATH',
   'HOME',
@@ -8,6 +7,9 @@ const BASE_ENV = [
   'LOGNAME',
   'SHELL',
   'TERM',
+  'COLORTERM',
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
   'LANG',
   'LC_*',
   'TZ',
@@ -49,7 +51,6 @@ const matches = (name: string, pattern: string): boolean =>
     ? normalized(name).startsWith(normalized(pattern.slice(0, -1)))
     : normalized(name) === normalized(pattern);
 
-/** Forge and cloud tokens are not on any list, so they never reach a child. */
 export const childEnvOf = (
   extra: Readonly<Record<string, string>>,
   inherit: readonly string[] = [],

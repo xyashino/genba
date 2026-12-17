@@ -48,17 +48,33 @@ const sleep = (ms: number): Promise<void> =>
 const shellQuote = (text: string): string =>
   `'${text.replaceAll("'", `'\\''`)}'`;
 
+const paneEnvOf = (spec: RunSpec): Record<string, string> => {
+  const env = childEnvOf(spec.env, spec.inherit);
+  // A non-TTY daemon can inherit TERM=dumb or empty terminal vars; let the herdr PTY supply its own.
+  if (spec.env.TERM === undefined && (env.TERM === '' || env.TERM === 'dumb')) {
+    delete env.TERM;
+  }
+  if (spec.env.COLORTERM === undefined && env.COLORTERM === '') {
+    delete env.COLORTERM;
+  }
+  return env;
+};
+
 // The pane starts with the herdr server's environment, so the agent gets `env -i` with only its own.
 const launcherOf = (spec: RunSpec, exitFile: string, pidFile: string): string =>
   [
     '#!/bin/bash',
     `cd ${shellQuote(spec.cwd)} || exit 127`,
     `echo "$$" > ${shellQuote(pidFile)}`,
+    'PANE_ENV=()',
+    '[ -n "${TERM:-}" ] && [ "${TERM:-}" != "dumb" ] && PANE_ENV+=("TERM=$TERM")',
+    '[ -n "${COLORTERM:-}" ] && PANE_ENV+=("COLORTERM=$COLORTERM")',
     [
       'env',
       '-i',
-      ...Object.entries(childEnvOf(spec.env, spec.inherit)).map(
-        ([key, value]) => shellQuote(`${key}=${value}`),
+      '"${PANE_ENV[@]}"',
+      ...Object.entries(paneEnvOf(spec)).map(([key, value]) =>
+        shellQuote(`${key}=${value}`),
       ),
       [spec.command, ...spec.args].map(shellQuote).join(' '),
     ].join(' '),
