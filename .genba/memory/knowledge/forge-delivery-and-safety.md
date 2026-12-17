@@ -24,7 +24,7 @@ sources:
   - .genba/memory/decisions/20261129-224849-genba-add-pr-templates.md
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: 0bbef51
+verifiedAt: 326b5b7
 ---
 # Forge Delivery and Safety
 

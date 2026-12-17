@@ -19,6 +19,7 @@ sources:
   - packages/cell/src/domain/guidance.ts
   - packages/cell/src/runtime/context.ts
   - packages/cell/src/runtime/guard-validator.ts
+  - packages/cell/src/runtime/worktree-snapshot.ts
   - packages/cell/src/runtime/station-operator.ts
   - packages/cell/src/runtime/mechanic-agent.ts
   - packages/cell/src/runtime/loop.ts
@@ -26,8 +27,10 @@ sources:
   - apps/genba/src/cli/services/cleaner.ts
   - .genba/memory/decisions/20261205-143106-genba-add-local-run-flags.md
   - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
-verifiedAt: 03a532b
+  - .genba/memory/decisions/20261217-232500-genba-add-ignored-and-git-guard-snapshots.md
+verifiedAt: 1374abf
 ---
+
 # Lines, Roles, and Cell Runtime
 
 See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety.md), [Order Lifecycle and Factory](./order-lifecycle.md), and [Memory and Kaizen](./memory-and-kaizen.md).
@@ -37,6 +40,7 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/roles/<name>.md` is optional. Runtime reads repo files from repo root (never order worktrees), falling back to built-in roles (`planner`, `builder`, `doctor`, `mechanic`, `kaizen`). A repo role may set `extends: builtin:<name>` to inherit and override frontmatter or append notes. Lines have no built-in fallback.
 
 `genba init [--force]` auto-detects stack, verify checks, runners, and `origin` URL:
+
 - `memory`: string folder path (legacy) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
 - `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
 - `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
@@ -46,13 +50,14 @@ Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/rol
 
 ## Template Lines & Line Format
 
-| Line | Stations | Use Case |
-| :--- | :--- | :--- |
-| `fast` | `build -> quality-gate -> deliver` | Chores, docs, small fixes |
-| `standard` | `build -> quality-gate -> audit -> deliver` | Most bugs and scoped tasks |
-| `feature` | `plan -> build -> quality-gate -> audit -> deliver` | Multi-file features |
+| Line       | Stations                                            | Use Case                   |
+| :--------- | :-------------------------------------------------- | :------------------------- |
+| `fast`     | `build -> quality-gate -> deliver`                  | Chores, docs, small fixes  |
+| `standard` | `build -> quality-gate -> audit -> deliver`         | Most bugs and scoped tasks |
+| `feature`  | `plan -> build -> quality-gate -> audit -> deliver` | Multi-file features        |
 
 Line YAML (`packages/line/src/line.ts`):
+
 - `changeover.root`: runs in main checkout before worktree creation, serialized across Cells; never resets uncommitted work.
 - `changeover.worktree`: runs once per worktree before first station; discards changes if worktree started clean. Both rerun on recreated worktree or failure; Mechanic and escalation skip them.
 - Worktrees start from `origin/<base>` when present, else local `<base>`.
@@ -64,6 +69,7 @@ Line YAML (`packages/line/src/line.ts`):
 ## `ROLE.md` Contract & Live Guards
 
 Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards` (`packages/cell/src/domain/role.ts`):
+
 - **Rules & skills**: `rules` accepts `"*"`, glob (`coding/**`), or exact `<name>` / `<name>.md` under `<config.rules>`; `skills` accepts `"*"` or exact `<name>` under `<config.skills>/*/SKILL.md`. Missing exact entries cause `env_error`; empty `rules` falls back to repo instruction files (`AGENTS.md`, `CLAUDE.md`, ...).
 - **Guards**: `requireDiff` checks changes since order base (`orderPaths`), so retries after edits still report. `allowPaths` rejects changed files outside globs (`kaizen` locks to `.genba/memory/**`); `forbidPaths` blocks matching globs. `guardViolations` also diffs a station-start snapshot of ignored files (excluding `.cell/`) and `.git/` state (`.git`, `config`, `hooks`, `info/exclude`, and `refs/heads/*` + `refs/tags/*` excluding other active linked worktree branches), and `restoreWorktree` restores/cleans them on read stations.
 - **Memory check**: any change under `memory.dir` (when `memory.enabled`) triggers `memoryProblemsOf` live on `genba operator done` ([Memory and Kaizen](./memory-and-kaizen.md)).
@@ -77,12 +83,12 @@ Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards`
 - Force-with-lease push overwrites remote branch only while it still points to SHA Genba last pushed.
 - Prompt paths use forward slashes (`toPosixPath`); manifest folders and rule paths checked with `isEscapingPath`.
 
-| Role | Verbs (`genba operator <verb>`) |
-| :--- | :--- |
-| `builder`, `planner`, `kaizen` | `done [--summary]`, `block <reason>` |
-| `doctor` | `verdict pass\|fail [--feedback]`, `block <reason>` |
-| `mechanic` | `incident <resolution> [--step] [--diagnosis]`, `block <reason>` |
-| all | `context`, `read` |
+| Role                           | Verbs (`genba operator <verb>`)                                  |
+| :----------------------------- | :--------------------------------------------------------------- |
+| `builder`, `planner`, `kaizen` | `done [--summary]`, `block <reason>`                             |
+| `doctor`                       | `verdict pass\|fail [--feedback]`, `block <reason>`              |
+| `mechanic`                     | `incident <resolution> [--step] [--diagnosis]`, `block <reason>` |
+| all                            | `context`, `read`                                                |
 
 Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit codes: `0` accepted, `1` refused, `2` usage, `3` unreachable.
 
