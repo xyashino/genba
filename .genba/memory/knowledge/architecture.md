@@ -25,7 +25,8 @@ sources:
   - .genba/memory/decisions/20261217-212700-genba-extract-procedure-schema-engine.md
   - .genba/memory/decisions/20261217-213755-genba-add-typed-hono-adapter.md
   - .genba/memory/decisions/20261217-214549-genba-extract-bootstrap-transport.md
-verifiedAt: 22f83d4
+  - .genba/memory/decisions/20261217-215400-genba-clean-factory-layer-boundaries.md
+verifiedAt: 1e48489
 ---
 # Architecture and Tooling
 
@@ -116,13 +117,12 @@ Hard walls (ESLint + `package.json`):
 
 ```text
 packages/factory/src/
-├── domain/                 # Pure scheduling & retry/escalation rules (schedule.ts)
+├── domain/                 # Pure scheduling, retry/escalation & waiting-on rules (schedule.ts, waiting-on.ts)
 ├── db/                     # Drizzle schema, client, embedded SQLite migrations
 ├── application/
-│   ├── core/               # context, errors, procedure, lines loader, pagination
+│   ├── core/               # context, errors, procedure, lines loader, pagination, schema/zod
 │   ├── ports/              # store.port, auth.port, event-bus.port
-│   ├── cells/              # supervisor.ts (kill-before-requeue), cell-homes.ts
-│   ├── orders/             # apply-decision, requeue-job, settle-job, cancel-queued-descendants, waiting-on
+│   ├── services/           # cells/ (supervisor, cell-homes), orders/ (apply-decision, requeue-job, settle-job, cancel-queued-descendants)
 │   └── procedures/         # cells/, factory/, incidents/, jobs/, orders/
 ├── adapters/
 │   ├── auth/               # token-auth.adapter.ts
@@ -137,7 +137,7 @@ packages/factory/src/
 ```
 
 - Procedures never touch Hono; return `{ code }` or throw `BaseError`. Only `events.route.ts` streams. Use `StorePort`, not Drizzle directly.
-- Procedure engine (`core/procedure.ts`) is schema-agnostic (`ProcedureSchema`, `createProcedureFactory`); `withZodSchema` (`core/schema/zod.ts`) adapts `@repo/contract-kit` contracts with compile-time output checks.
+- Procedure engine (`core/procedure.ts`) is schema-agnostic (`ProcedureSchema`, `createProcedureFactory`; ESLint forbids `zod`, `zod/*`, `./schema/**`); `withZodSchema` (`core/schema/zod.ts`) adapts `@repo/contract-kit` contracts with compile-time output checks.
 - `honoAdapter` (`adapters/hono/adapter.ts`) is generic over `AnyZodProcedure` (`ContractHonoInput`, `ProcedureJsonResponse`), and `createApp()` chains `.route(...)` mounts to export typed `FactoryApp` for `hc<FactoryApp>`.
 - HTTP tests: `packages/factory/test/blackbox/`, via `app.request()`.
 

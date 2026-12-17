@@ -10,7 +10,7 @@ sources:
   - packages/cell/package.json
   - .genba/memory/decisions/20261127-151300-docs-add-genba-starter-docs.md
   - .genba/memory/decisions/20261130-015654-genba-add-stats-command.md
-verifiedAt: 8d6435f
+verifiedAt: 1e48489
 ---
 # Migration Plan
 
