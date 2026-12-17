@@ -438,7 +438,9 @@ describe('genba update', () => {
       'bun run build',
     ]);
     expect(readBinary(binaryPath)).toBe(NEW_BINARY);
-    expect(statSync(binaryPath).mode & 0o777).toBe(0o755);
+    if (process.platform !== 'win32') {
+      expect(statSync(binaryPath).mode & 0o777).toBe(0o755);
+    }
     expect(existsSync(`${binaryPath}.new`)).toBe(false);
   });
 

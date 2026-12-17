@@ -112,7 +112,9 @@ describe('fs adapter', () => {
     await fs.appendText(path, 'two\n');
 
     expect(await fs.readText(path)).toBe('one\ntwo\n');
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('lists sorted names and treats missing paths as empty', async () => {

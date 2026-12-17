@@ -146,13 +146,20 @@ describe('headless runner', () => {
     ].join('\n');
     const runner = createHeadlessRunner();
     const handle = await runner.start(spec(script, join(dir, 'step.log')));
-    await vi.waitFor(() => expect(existsSync(childPidFile)).toBe(true));
-    const childPid = Number(readFileSync(childPidFile, 'utf8'));
+    await vi.waitFor(() => {
+      expect(existsSync(childPidFile)).toBe(true);
+      expect(Number(readFileSync(childPidFile, 'utf8').trim())).toBeGreaterThan(
+        0,
+      );
+    });
+    const childPid = Number(readFileSync(childPidFile, 'utf8').trim());
 
     const gone = await runner.abort(handle);
 
     expect(gone).toBe(true);
-    await vi.waitFor(() => expect(() => process.kill(childPid, 0)).toThrow());
+    await vi.waitFor(() => expect(() => process.kill(childPid, 0)).toThrow(), {
+      timeout: 5_000,
+    });
   });
 });
 

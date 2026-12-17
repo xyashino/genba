@@ -109,9 +109,13 @@ describe('genba database', () => {
 
     openGenbaDb(path);
 
-    const mode = new Database(path).query('PRAGMA journal_mode').get();
+    const raw = new Database(path);
+    const mode = raw.query('PRAGMA journal_mode').get();
+    raw.close();
     expect(mode).toEqual({ journal_mode: 'wal' });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    }
   });
 
   it('round-trips orders, steps, and incidents with forge links', () => {

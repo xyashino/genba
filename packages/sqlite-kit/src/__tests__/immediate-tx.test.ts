@@ -8,6 +8,7 @@ import { immediateTx } from '../immediate-tx.ts';
 import { items, migrations, schema } from './fixture.ts';
 
 const scratch: string[] = [];
+const opened: { $client: { close(throwOnError?: boolean): void } }[] = [];
 
 const freshDbPath = (): string => {
   const dir = mkdtempSync(join(tmpdir(), 'bun-sqlite-kit-'));
@@ -16,7 +17,15 @@ const freshDbPath = (): string => {
 };
 
 afterEach(() => {
-  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true });
+  for (const db of opened.splice(0)) db.$client.close(true);
+  for (const dir of scratch.splice(0)) {
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50,
+    });
+  }
 });
 
 describe('immediateTx', () => {
@@ -48,6 +57,7 @@ describe('immediateTx', () => {
   it('takes the write lock when it starts', () => {
     const path = freshDbPath();
     const db = createDb(path, { schema, migrations });
+    opened.push(db);
     const other = new Database(path);
     other.exec('PRAGMA busy_timeout = 0');
 

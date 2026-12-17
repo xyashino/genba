@@ -16,7 +16,9 @@ const PRAGMAS = [
 
 export type BunSqliteSchema = Record<string, unknown>;
 
-export type BunSqliteDb<S extends BunSqliteSchema> = BunSQLiteDatabase<S>;
+export type BunSqliteDb<S extends BunSqliteSchema> = BunSQLiteDatabase<S> & {
+  $client: Database;
+};
 
 export type BunSqliteTx<S extends BunSqliteSchema> = Parameters<
   Parameters<BunSqliteDb<S>['transaction']>[0]

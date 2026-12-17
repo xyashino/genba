@@ -9,6 +9,8 @@ import { schema } from './schema.ts';
 export type GenbaDb = BunSqliteDb<typeof schema> & { $client: Database };
 
 export const openGenbaDb = (sqlitePath: string): GenbaDb => {
-  mkdirSync(dirname(sqlitePath), { recursive: true });
+  if (sqlitePath !== ':memory:') {
+    mkdirSync(dirname(sqlitePath), { recursive: true });
+  }
   return createDb(sqlitePath, { schema, migrations }) as GenbaDb;
 };
