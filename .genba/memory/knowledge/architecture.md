@@ -22,7 +22,8 @@ sources:
   - .genba/memory/decisions/20261205-150321-repo-add-forge-package.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
-verifiedAt: 0bbef51
+  - .genba/memory/decisions/20261217-230430-genba-add-windows-adapters.md
+verifiedAt: 4359dd2
 ---
 # Architecture and Tooling
 
@@ -56,7 +57,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | **0: Kits & OS** | `packages/contract-kit` | Shared Zod contract and HTTP reply helpers |
 | **0: Kits & OS** | `packages/sqlite-kit` | `bun:sqlite` + Drizzle client and embedded migrations |
 | **0: Kits & OS** | `packages/prompt` | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`) |
-| **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces` |
+| **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/shell`, `process/self`, `clock`, `herdr-workspaces` |
 | **0: Kits & OS** | `packages/forge` | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath |
 | **1: Shared Domain** | `packages/contracts` | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`) |
 | **1: Shared Domain** | `packages/line` | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO) |
