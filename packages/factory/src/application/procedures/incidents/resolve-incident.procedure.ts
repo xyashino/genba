@@ -11,8 +11,8 @@ import {
 } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
 import { withZodSchema } from '../../core/schema/zod.ts';
-import { applyDecision } from '../../orders/apply-decision.ts';
-import { cancelQueuedDescendants } from '../../orders/cancel-queued-descendants.ts';
+import { applyDecision } from '../../services/orders/apply-decision.ts';
+import { cancelQueuedDescendants } from '../../services/orders/cancel-queued-descendants.ts';
 
 export type Resolution = {
   resolution: IncidentResolution;

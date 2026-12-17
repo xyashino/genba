@@ -6,7 +6,7 @@ import {
 } from '../../core/error-handling.ts';
 import { cellProcedure } from '../../core/procedure.ts';
 import { withZodSchema } from '../../core/schema/zod.ts';
-import { settleJob } from '../../orders/settle-job.ts';
+import { settleJob } from '../../services/orders/settle-job.ts';
 
 export const completeJobProcedure = cellProcedure({
   schema: withZodSchema(completeJobContract),

@@ -10,9 +10,9 @@ import {
 import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import type { CellHomes } from './cell-homes.ts';
-import type { FactoryContext } from '../core/context.ts';
-import { InvalidState } from '../core/error-handling.ts';
-import { nowOf } from '../core/context.ts';
+import type { FactoryContext } from '../../core/context.ts';
+import { InvalidState } from '../../core/error-handling.ts';
+import { nowOf } from '../../core/context.ts';
 import { requeueJob } from '../orders/requeue-job.ts';
 
 // A stopping Cell first aborts its runner, which may itself take a SIGTERM and a SIGKILL window.

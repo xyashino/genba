@@ -16,12 +16,12 @@ import {
   portOf,
 } from '@repo/line/runtime-paths';
 import { stateDirOf } from '@repo/line/state-dir';
-import { createCellHomes } from './application/cells/cell-homes.ts';
+import { createCellHomes } from './application/services/cells/cell-homes.ts';
 import { createTokenAuth } from './adapters/auth/token-auth.adapter.ts';
 import { createApp } from './app.ts';
 import { createFactoryCore, createTransport } from './bootstrap/transport.ts';
 import { MAX_BODY_BYTES, RECONCILE_MS, TOKEN_BYTES } from './config.ts';
-import { createSupervisor } from './application/cells/supervisor.ts';
+import { createSupervisor } from './application/services/cells/supervisor.ts';
 
 const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
 
