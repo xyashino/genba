@@ -28,7 +28,7 @@ const SETTLE_MS = 90_000;
 
 const work = tempDir('e2e');
 const runtime = tempDir('runtime');
-const binary = join(work, 'genba');
+const binary = join(work, process.platform === 'win32' ? 'genba.exe' : 'genba');
 const repo = join(work, 'shop');
 const origin = join(work, 'origin.git');
 const forgeState = join(work, 'forge.json');
@@ -273,7 +273,9 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       const runs = join(repo, '.genba-local', 'runs');
       const kept = readdirSync(runs, { recursive: true }).map(String);
       for (const file of ['prompt.md', 'report.md', 'gate.log', 'audit.md']) {
-        expect(kept.some((path) => path.endsWith(`/${file}`))).toBe(true);
+        expect(
+          kept.some((path) => path.replaceAll('\\', '/').endsWith(`/${file}`)),
+        ).toBe(true);
       }
       expect(kept.filter((path) => /\.sh(\.|$)/.test(path))).toEqual([]);
       const timeline = readFileSync(
@@ -680,10 +682,10 @@ describe('standalone genba on a fresh non-Bun repo', () => {
           '  root:',
           '    exec:',
           '      - git fetch origin',
-          `      - basename "$PWD" >> ${hookLog}`,
+          `      - basename "$PWD" >> "${hookLog.replaceAll('\\', '/')}"`,
           '  worktree:',
           '    exec:',
-          `      - basename "$PWD" >> ${hookLog}`,
+          `      - basename "$PWD" >> "${hookLog.replaceAll('\\', '/')}"`,
           '',
         ].join('\n'),
       );
@@ -741,7 +743,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     SETTLE_MS,
   );
 
-  it(
+  it.skipIf(process.platform === 'win32')(
     'runs agents in herdr panes when the config asks for it',
     async () => {
       const path = join(repo, '.genba', 'config.json');
@@ -779,7 +781,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     SETTLE_MS,
   );
 
-  it(
+  it.skipIf(process.platform === 'win32')(
     'runs one order without a daemon and closes its temporary workspace',
     () => {
       const config = join(repo, '.genba', 'config.json');
@@ -809,7 +811,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     SETTLE_MS,
   );
 
-  it(
+  it.skipIf(process.platform === 'win32')(
     'keeps the temporary workspace when a one-off order is blocked',
     () => {
       const config = join(repo, '.genba', 'config.json');

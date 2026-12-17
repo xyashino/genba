@@ -28,6 +28,14 @@ In this repo, `genba doctor` warns when the binary lags behind the checked out s
 
 > Agents run with your user rights and without permission prompts. Use genba only on repos and orders you trust.
 
+## Windows
+
+Native Windows (`x64`) runs headless mode (`herdr` pane mode is POSIX-only).
+
+- Install from source: `bun install && bun run build`, then `node scripts/install.mjs` installs `genba.exe` to `%LOCALAPPDATA%\genba\bin\genba.exe` (`GENBA_INSTALL_DIR` overrides).
+- Install release binary: `powershell -ExecutionPolicy Bypass -File scripts/install-release.ps1` (verifies `SHA256SUMS`).
+- Requires Git for Windows (Git Bash on `PATH`) for POSIX `lines/*.yml` `changeover` and `exec` hooks.
+
 ## Docs
 
 - [docs/README.md](docs/README.md) — Overview, core value, glossary

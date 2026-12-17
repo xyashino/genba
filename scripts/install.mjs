@@ -25,6 +25,11 @@ const defaultBinDir = () =>
     : join(homedir(), '.local', 'bin');
 
 const binDirOf = (prefix) => {
+  if (process.env.GENBA_INSTALL_DIR) {
+    return process.env.DESTDIR
+      ? join(process.env.DESTDIR, process.env.GENBA_INSTALL_DIR)
+      : process.env.GENBA_INSTALL_DIR;
+  }
   const base = prefix ?? process.env.PREFIX;
   const dir = base ? join(base, 'bin') : defaultBinDir();
   return process.env.DESTDIR ? join(process.env.DESTDIR, dir) : dir;

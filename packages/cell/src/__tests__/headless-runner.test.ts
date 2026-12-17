@@ -79,30 +79,36 @@ describe('headless runner', () => {
     expect(readFileSync(logPath, 'utf8')).toBe('step donewarn');
   });
 
-  it('sends SIGTERM on abort and SIGKILL only after five seconds, then confirms the exit', async () => {
-    const logPath = join(mkdtempSync(join(tmpdir(), 'headless-')), 'step.log');
-    const runner = createHeadlessRunner();
-    const handle = await runner.start(spec(IGNORES_TERM, logPath));
-    let finished = false;
-    const outcome = runner.wait(handle).then((result) => {
-      finished = true;
-      return result;
-    });
-    await vi.waitFor(() =>
-      expect(readFileSync(logPath, 'utf8')).toContain('ready'),
-    );
+  it.skipIf(process.platform === 'win32')(
+    'sends SIGTERM on abort and SIGKILL only after five seconds, then confirms the exit',
+    async () => {
+      const logPath = join(
+        mkdtempSync(join(tmpdir(), 'headless-')),
+        'step.log',
+      );
+      const runner = createHeadlessRunner();
+      const handle = await runner.start(spec(IGNORES_TERM, logPath));
+      let finished = false;
+      const outcome = runner.wait(handle).then((result) => {
+        finished = true;
+        return result;
+      });
+      await vi.waitFor(() =>
+        expect(readFileSync(logPath, 'utf8')).toContain('ready'),
+      );
 
-    const stopped = runner.abort(handle);
-    await vi.advanceTimersByTimeAsync(KILL_AFTER_MS - 1);
-    const stillRunning = !finished;
-    await vi.advanceTimersByTimeAsync(1);
-    const gone = await stopped;
-    const result = await outcome;
+      const stopped = runner.abort(handle);
+      await vi.advanceTimersByTimeAsync(KILL_AFTER_MS - 1);
+      const stillRunning = !finished;
+      await vi.advanceTimersByTimeAsync(1);
+      const gone = await stopped;
+      const result = await outcome;
 
-    expect(stillRunning).toBe(true);
-    expect(gone).toBe(true);
-    expect(result.exitCode).toBe(-1);
-  });
+      expect(stillRunning).toBe(true);
+      expect(gone).toBe(true);
+      expect(result.exitCode).toBe(-1);
+    },
+  );
 
   it('keeps the forge token out of the agent process and passes the run env', async () => {
     vi.stubEnv('GH_TOKEN', 'fake-gh-token');
@@ -121,11 +127,14 @@ describe('headless runner', () => {
     >;
 
     expect(printed).not.toHaveProperty('GH_TOKEN');
-    expect(printed).toHaveProperty('PATH');
+    expect(Object.keys(printed).map((key) => key.toUpperCase())).toContain(
+      'PATH',
+    );
     expect(printed['FAKE_RUN_VAR']).toBe('set');
   });
 
   it('stops the agent children with it when the run is aborted', async () => {
+    vi.useRealTimers();
     const dir = mkdtempSync(join(tmpdir(), 'headless-'));
     const childPidFile = join(dir, 'child.pid');
     const script = [

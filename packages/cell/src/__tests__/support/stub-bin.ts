@@ -9,6 +9,13 @@ export const tempDir = (prefix: string): string =>
 export const installStub = (script: string, binary: string): string => {
   const dir = tempDir('bin');
   const source = fileURLToPath(new URL(script, import.meta.url));
+  if (process.platform === 'win32') {
+    writeFileSync(
+      join(dir, `${binary}.cmd`),
+      `@echo off\r\n"${process.execPath}" "${source}" ${binary} %*\r\n`,
+    );
+    return dir;
+  }
   const path = join(dir, binary);
   writeFileSync(
     path,

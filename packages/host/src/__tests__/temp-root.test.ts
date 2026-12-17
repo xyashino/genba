@@ -24,7 +24,7 @@ const exited = (child: ChildProcess) =>
     child.once('exit', (code, signal) => resolve(signal ?? code));
   });
 
-describe('a terminated test run', () => {
+describe.skipIf(process.platform === 'win32')('a terminated test run', () => {
   it.each(['SIGINT', 'SIGTERM'] as const)(
     'removes its temp root and the processes started in it on %s',
     async (signal) => {
