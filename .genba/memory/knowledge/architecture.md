@@ -24,7 +24,8 @@ sources:
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
   - .genba/memory/decisions/20261217-212700-genba-extract-procedure-schema-engine.md
   - .genba/memory/decisions/20261217-213755-genba-add-typed-hono-adapter.md
-verifiedAt: caf0ac7
+  - .genba/memory/decisions/20261217-214549-genba-extract-bootstrap-transport.md
+verifiedAt: 22f83d4
 ---
 # Architecture and Tooling
 
@@ -128,6 +129,7 @@ packages/factory/src/
 │   ├── memory/             # event-bus.adapter.ts (in-process SSE bus)
 │   ├── sqlite/             # store.ts
 │   └── hono/               # routes, middlewares, error-handlers
+├── bootstrap/              # transport.ts: createFactoryCore() + createTransport() composition root
 ├── config.ts               # Limits and timings
 ├── app.ts                  # createApp() + FactoryApp: chained Hono router + middleware
 ├── start.ts                # startFactory(): loopback Bun.serve + supervisor

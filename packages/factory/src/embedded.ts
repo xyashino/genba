@@ -1,13 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { createSystemClock } from '@repo/host/process/system-clock';
-import { createEventBus } from './adapters/memory/event-bus.adapter.ts';
-import { createSqliteStore } from './adapters/sqlite/store.ts';
 import { createApp } from './app.ts';
-import { createTransport } from './adapters/hono/transport.ts';
+import { createFactoryCore, createTransport } from './bootstrap/transport.ts';
 import { createCellHomes } from './application/cells/cell-homes.ts';
 import type { CellHomeDeps } from './application/cells/cell-homes.ts';
 import type { Supervisor } from './application/cells/supervisor.ts';
-import { createLineLoader } from './application/core/lines.ts';
 import { ID_BYTES } from './config.ts';
 
 const EMBEDDED_PORT = 0;
@@ -38,18 +34,16 @@ export const createEmbeddedFactory = ({
   readRepo,
   homes,
 }: EmbeddedFactoryOptions) => {
-  const store = createSqliteStore(':memory:');
-  const events = createEventBus();
+  const { store, events, context } = createFactoryCore({
+    dbPath: ':memory:',
+    readRepo,
+  });
   const token = randomBytes(ID_BYTES).toString('hex');
   const cliToken = randomBytes(ID_BYTES).toString('hex');
   const app = createApp(
     createTransport({
-      store,
+      ...context,
       events,
-      clock: createSystemClock(),
-      newId: (prefix) => `${prefix}-${randomBytes(ID_BYTES).toString('hex')}`,
-      publish: events.publish,
-      lineOf: createLineLoader(readRepo),
       supervisor: noFleet,
       repoRoot: '',
       shutdown: () => undefined,
