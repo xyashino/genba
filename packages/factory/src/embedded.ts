@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.ts';
 import { createFactoryCore, createTransport } from './bootstrap/transport.ts';
-import { createCellHomes } from './application/cells/cell-homes.ts';
-import type { CellHomeDeps } from './application/cells/cell-homes.ts';
-import type { Supervisor } from './application/cells/supervisor.ts';
+import { createCellHomes } from './application/services/cells/cell-homes.ts';
+import type { CellHomeDeps } from './application/services/cells/cell-homes.ts';
+import type { Supervisor } from './application/services/cells/supervisor.ts';
 import { ID_BYTES } from './config.ts';
 
 const EMBEDDED_PORT = 0;

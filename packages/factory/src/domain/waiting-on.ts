@@ -1,10 +1,16 @@
+import type { OrderStatus } from '@repo/contracts/enums';
 import type { WaitingOn } from '@repo/contracts/orders.contract';
-import { isParentReady } from '../../domain/schedule.ts';
-import type { StoredOrder } from '../ports/store.port.ts';
+import { isParentReady } from './schedule.ts';
+
+export type OrderGate = {
+  slug: string;
+  status: OrderStatus;
+  parentSlug: string | null;
+};
 
 export const waitingOnOf = (
-  order: StoredOrder,
-  parentOf: (slug: string) => StoredOrder | undefined,
+  order: OrderGate,
+  parentOf: (slug: string) => OrderGate | undefined,
 ): WaitingOn => {
   if (order.status !== 'queued' || order.parentSlug === null) return null;
   const parent = parentOf(order.parentSlug);

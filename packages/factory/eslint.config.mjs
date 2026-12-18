@@ -48,6 +48,19 @@ export default [
     rules: restricted([GENBA, HTTP, ADAPTERS]),
   },
   {
+    files: ['src/application/core/procedure.ts'],
+    rules: restricted([
+      GENBA,
+      HTTP,
+      ADAPTERS,
+      {
+        group: ['zod', 'zod/*', './schema/**'],
+        message:
+          'The procedure engine stays schema-agnostic; keep Zod in core/schema/.',
+      },
+    ]),
+  },
+  {
     files: ['src/db/**/*.ts'],
     rules: restricted([
       GENBA,

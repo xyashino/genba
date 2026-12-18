@@ -1,4 +1,4 @@
-import type { Supervisor } from '../cells/supervisor.ts';
+import type { Supervisor } from '../services/cells/supervisor.ts';
 import type { AuthPort, Principal } from '../ports/auth.port.ts';
 import type { EventBus } from '../ports/event-bus.port.ts';
 import type { FactoryContext } from './context.ts';
