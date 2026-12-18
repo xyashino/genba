@@ -8,6 +8,7 @@ import type {
   ForgeClient,
   ForgeConfig,
   ForgeProvider,
+  MarkerConfig,
   RemoteForgeClient,
 } from './types.ts';
 import { ForgeError } from './types.ts';
@@ -21,7 +22,11 @@ export type ForgeDeps = {
 const remoteClientOf = (
   provider: ForgeProvider,
   process: ProcessPort,
-  options: { host?: string; redact?: (text: string) => string },
+  options: {
+    host?: string;
+    redact?: (text: string) => string;
+    markers?: MarkerConfig;
+  },
 ): RemoteForgeClient => {
   switch (provider) {
     case 'github':
@@ -49,6 +54,7 @@ export const createForge = ({
     return remoteClientOf(provider, process, {
       host: config.host ?? remote?.host,
       redact: config.redact,
+      markers: config.markers,
     });
   };
   return {

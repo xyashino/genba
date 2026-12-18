@@ -8,7 +8,13 @@ import type {
   PublishPrSpec,
   UpsertIssueSpec,
 } from '../types.ts';
-import { failed, ok, scriptedProcess } from './support/fakes.ts';
+import {
+  argValue,
+  failed,
+  ok,
+  rawField,
+  scriptedProcess,
+} from './support/fakes.ts';
 import type { Call } from './support/fakes.ts';
 
 const OPERATIONS: (keyof ForgeClient)[] = [
@@ -258,5 +264,168 @@ describe('forge client', () => {
     await client.publishPr(spec());
 
     expect(binariesUsed(calls).sort()).toEqual(['gh', 'git']);
+  });
+
+  it('writes default forge markers when markers option is omitted', async () => {
+    const { client, calls } = clientWith('git@github.com:acme/repo.git');
+
+    await client.publishPr(spec());
+    await client.upsertIssue(issue());
+
+    const prCreate = calls.find(
+      (c) => c.args[1] === 'create' && c.args[0] === 'pr',
+    )!;
+    const prBody = argValue(prCreate.args, '--body');
+    expect(prBody).toContain('<!-- forge:start -->');
+    expect(prBody).toContain('<!-- forge:title: feat(a)%3A%20add%20a -->');
+    expect(prBody).toContain('<!-- forge:end -->');
+
+    const issueCreate = calls.find(
+      (c) => c.args[1] === 'create' && c.args[0] === 'issue',
+    )!;
+    const issueBody = argValue(issueCreate.args, '--body');
+    expect(issueBody).toContain('<!-- forge:start -->');
+    expect(issueBody).toContain('<!-- forge:issue:order-1 -->');
+    expect(issueBody).toContain('<!-- forge:end -->');
+  });
+
+  it('updates genba:* PR and issue markers in place while keeping human text and hand-edited title', async () => {
+    const existingPrBody = [
+      'Human intro',
+      '',
+      '<!-- genba:start -->',
+      '<!-- genba:title: Old%20title -->',
+      'Old managed PR text',
+      '<!-- genba:end -->',
+      '',
+      'Human outro',
+    ].join('\n');
+    const existingIssueBody = [
+      'Triage notes',
+      '',
+      '<!-- genba:start -->',
+      '<!-- genba:title: Old%20issue -->',
+      'Old reason',
+      '',
+      '<!-- genba:andon:order-1 -->',
+      '<!-- genba:end -->',
+    ].join('\n');
+
+    const { port, calls } = scriptedProcess((call) => {
+      const cmd = call.args.slice(0, 2).join(' ');
+      if (call.command === 'git')
+        return gitReplies('git@github.com:acme/repo.git')(call);
+      if (cmd === 'pr list') {
+        return ok(
+          JSON.stringify([
+            {
+              number: 7,
+              url: PR_URL,
+              isDraft: false,
+              title: 'Human edited title',
+              body: existingPrBody,
+            },
+          ]),
+        );
+      }
+      if (cmd === 'issue list') {
+        return ok(
+          JSON.stringify([
+            {
+              number: 12,
+              url: 'https://github.com/acme/repo/issues/12',
+              title: 'Human issue title',
+              body: existingIssueBody,
+            },
+          ]),
+        );
+      }
+      if (call.args[0] === 'api') return ok('{}');
+      throw new Error(`unexpected: ${call.command} ${call.args.join(' ')}`);
+    });
+
+    const client = createForge({
+      process: port,
+      fs: createNodeFs(),
+      config: { markers: { prefix: 'genba', issueLabel: 'andon' } },
+    });
+
+    const prResult = await client.publishPr(spec({ body: 'Updated PR text' }));
+    const issueResult = await client.upsertIssue(
+      issue({ body: 'Updated reason' }),
+    );
+
+    expect(prResult.warnings).toEqual([]);
+    expect(issueResult.warnings).toEqual([]);
+
+    const prPatch = calls.find(
+      (c) => c.args[0] === 'api' && c.args[1]?.includes('pulls/7'),
+    )!;
+    expect(rawField(prPatch.args, 'title')).toBe('Human edited title');
+    const updatedPrBody = rawField(prPatch.args, 'body')!;
+    expect(updatedPrBody).toContain('Human intro');
+    expect(updatedPrBody).toContain('Human outro');
+    expect(updatedPrBody).toContain('<!-- genba:start -->');
+    expect(updatedPrBody).toContain('Updated PR text');
+    expect(updatedPrBody).toContain('<!-- genba:end -->');
+
+    const issuePatch = calls.find(
+      (c) => c.args[0] === 'api' && c.args[1]?.includes('issues/12'),
+    )!;
+    expect(rawField(issuePatch.args, 'title')).toBe('Human issue title');
+    const updatedIssueBody = rawField(issuePatch.args, 'body')!;
+    expect(updatedIssueBody).toContain('Triage notes');
+    expect(updatedIssueBody).toContain('<!-- genba:andon:order-1 -->');
+    expect(updatedIssueBody).toContain('Updated reason');
+  });
+
+  it('leaves body unchanged and returns prefix warning when genba:* markers are broken', async () => {
+    const { port, calls } = scriptedProcess((call) => {
+      const cmd = call.args.slice(0, 2).join(' ');
+      if (call.command === 'git')
+        return gitReplies('https://gitlab.com/acme/repo.git')(call);
+      if (cmd === 'mr list') {
+        return ok(
+          JSON.stringify([
+            {
+              iid: 3,
+              web_url: MR_URL,
+              draft: false,
+              title: 'feat(a): add a',
+              description: 'Human deleted the end marker <!-- genba:start -->',
+            },
+          ]),
+        );
+      }
+      if (cmd === 'mr update') return ok();
+      throw new Error(`unexpected: ${call.command} ${call.args.join(' ')}`);
+    });
+
+    const client = createForge({
+      process: port,
+      fs: createNodeFs(),
+      config: { markers: { prefix: 'genba', issueLabel: 'andon' } },
+    });
+
+    const result = await client.publishPr(spec());
+
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain('genba markers are missing or broken');
+    const mrUpdate = calls.find((c) => c.args[1] === 'update')!;
+    expect(mrUpdate.args).not.toContain('--description');
+  });
+
+  it('defaults issueLabel to issue when only markers.prefix is set', async () => {
+    const { client, calls } = clientWith('git@github.com:acme/repo.git', {
+      markers: { prefix: 'genba' },
+    });
+
+    await client.upsertIssue(issue());
+
+    const issueCreate = calls.find(
+      (c) => c.args[1] === 'create' && c.args[0] === 'issue',
+    )!;
+    const issueBody = argValue(issueCreate.args, '--body');
+    expect(issueBody).toContain('<!-- genba:issue:order-1 -->');
   });
 });

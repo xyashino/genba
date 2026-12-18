@@ -57,9 +57,9 @@ One Factory per repo, state in `<repo>/.genba-local/`; CLI token lives in `$XDG_
 
 ## Git & Forge Ownership
 
-- `packages/forge` (`@repo/forge`) owns git (`@repo/forge/git`) and unified gh/glab client.
-- `packages/cell` imports `@repo/forge` for git only; its `adapters/forge/` gh/glab code stays until markers unify.
-- Markers differ intentionally: Cell writes `genba:start`, `genba:title`, `genba:andon:<slug>`; Forge writes `forge:start`, `forge:title`, `forge:issue:<key>`. Moving Cell adapters now would break open Genba PRs and Andon issues.
+- `packages/forge` (`@repo/forge`) owns git (`@repo/forge/git`) and unified gh/glab client (`createForge` with configurable `markers: { prefix, issueLabel }`, defaulting to `forge` and `issue`).
+- `packages/cell` builds git and gh/glab PR/andon wiring (`adapters/forge/forge.ts`) on `@repo/forge` with `markers: { prefix: 'genba', issueLabel: 'andon' }`, keeping Genba-specific `Body.fit`, `secret-guard`, and `genba:andon` label/warning mapping in `packages/cell`.
+- `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` never depend on `@repo/forge`.
 
 ## Topology & Seam Contracts
 

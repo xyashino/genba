@@ -1,90 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { INCIDENT_RESOLUTIONS } from '@repo/contracts/enums';
 import { blocksBody } from '../domain/description.ts';
-import type { PrCheck } from '../domain/ci.ts';
 import { deliverySections, escalationSections } from '../domain/pr-body.ts';
 import type { DeliveryFacts, EscalationFacts } from '../domain/pr-body.ts';
-import { detectForgeRemote } from '../adapters/forge/detect.ts';
-import { createGhForge } from '../adapters/forge/gh.ts';
-import { createGlabForge } from '../adapters/forge/glab.ts';
-import { createForgeRouter } from '../adapters/forge/router.ts';
+import { createForgeRouter } from '../adapters/forge/forge.ts';
 import { ForgeError } from '../ports/forge.port.ts';
 import { createFakeForge } from './support/forge-fixture.ts';
-import type { FakeItem } from './support/forge-state.ts';
 
 const FORGES = [
-  { binary: 'gh', create: createGhForge, mr: 'pull', prCommand: 'pr' },
-  {
-    binary: 'glab',
-    create: createGlabForge,
-    mr: '-/merge_requests',
-    prCommand: 'mr',
-  },
+  { binary: 'gh', provider: 'github' },
+  { binary: 'glab', provider: 'gitlab' },
 ] as const;
 
 // Built at runtime so the repo's own scans never see a whole token in source.
 const FAKE_GITHUB_TOKEN = 'ghp_' + 'a'.repeat(36);
 const GENBA_START = '<!-- genba:start -->';
 const GENBA_END = '<!-- genba:end -->';
-const CHECKS: Record<
-  'gh' | 'glab',
-  { fixture: Partial<FakeItem>; outcomes: PrCheck[] }
-> = {
-  gh: {
-    fixture: {
-      rollup: [
-        {
-          __typename: 'CheckRun',
-          name: 'build',
-          status: 'COMPLETED',
-          conclusion: 'SUCCESS',
-        },
-        {
-          __typename: 'CheckRun',
-          name: 'lint',
-          status: 'COMPLETED',
-          conclusion: 'FAILURE',
-        },
-        {
-          __typename: 'CheckRun',
-          name: 'e2e',
-          status: 'IN_PROGRESS',
-          conclusion: '',
-        },
-        { __typename: 'StatusContext', context: 'ci/legacy', state: 'SUCCESS' },
-      ],
-    },
-    outcomes: [
-      { name: 'build', outcome: 'passing' },
-      { name: 'lint', outcome: 'failing' },
-      { name: 'e2e', outcome: 'pending' },
-      { name: 'ci/legacy', outcome: 'passing' },
-    ],
-  },
-  glab: {
-    fixture: {
-      pipeline: { id: 7, status: 'failed' },
-      jobs: [
-        { name: 'build', status: 'success' },
-        { name: 'lint', status: 'failed' },
-        { name: 'docs', status: 'skipped' },
-        { name: 'e2e', status: 'running' },
-        { name: 'unit', status: 'failed', retried: true },
-        { name: 'unit', status: 'success' },
-      ],
-    },
-    outcomes: [
-      { name: 'build', outcome: 'passing' },
-      { name: 'lint', outcome: 'failing' },
-      { name: 'e2e', outcome: 'pending' },
-      { name: 'unit', outcome: 'passing' },
-    ],
-  },
-};
 
 const setup = (forge: (typeof FORGES)[number]) => {
   const fake = createFakeForge(forge.binary);
-  const port = forge.create(fake.process);
+  const port = createForgeRouter({
+    process: fake.process,
+    git: { remoteUrl: async () => null },
+    config: { provider: forge.provider },
+  });
   const pr = {
     cwd: fake.cwd,
     branch: 'genba/add-login',
@@ -147,224 +86,6 @@ const headingsOf = (body: string): string[] =>
   body.split('\n').filter((line) => /^## /.test(line));
 
 describe.each(FORGES)('$binary forge', (forge) => {
-  it('opens a ready PR and returns its URL and number', async () => {
-    const { fake, port, pr } = setup(forge);
-
-    const ref = await port.publishPr(pr);
-
-    expect(ref).toEqual({
-      url: expect.stringContaining(`/${forge.mr}/1`),
-      number: 1,
-      warnings: [],
-    });
-    expect(fake.read().prs).toMatchObject([
-      {
-        draft: false,
-        baseBranch: 'main',
-        title: pr.title,
-        body: expect.stringContaining('Adds login. $HOME `ticks` "quotes"'),
-      },
-    ]);
-  });
-
-  it('opens a draft PR for unfinished work', async () => {
-    const { fake, port, pr } = setup(forge);
-
-    await port.publishPr({ ...pr, draft: true });
-
-    expect(fake.read().prs).toMatchObject([{ draft: true }]);
-  });
-
-  it('updates the open PR, retargets it, and marks it ready', async () => {
-    const { fake, port, pr } = setup(forge);
-    const draft = await port.publishPr({ ...pr, draft: true });
-
-    const ready = await port.publishPr({
-      ...pr,
-      baseBranch: 'genba/parent',
-      title: 'feat(auth): finish login',
-    });
-
-    expect(ready).toEqual(draft);
-    expect(fake.read().prs).toMatchObject([
-      {
-        draft: false,
-        baseBranch: 'genba/parent',
-        title: 'feat(auth): finish login',
-      },
-    ]);
-  });
-
-  it('turns a ready PR back into a draft on escalation', async () => {
-    const { fake, port, pr } = setup(forge);
-    await port.publishPr(pr);
-
-    await port.publishPr({ ...pr, draft: true });
-
-    expect(fake.read().prs).toMatchObject([{ draft: true }]);
-  });
-
-  it('opens a new PR when the old one for the branch is merged', async () => {
-    const { fake, port, pr } = setup(forge);
-    await port.publishPr(pr);
-    fake.update((state) => {
-      state.prs[0]!.state = 'merged';
-    });
-
-    const ref = await port.publishPr(pr);
-
-    expect(ref.number).toBe(2);
-  });
-
-  it.each(['open', 'merged', 'closed'] as const)(
-    'reports a %s PR',
-    async (status) => {
-      const { fake, port, pr } = setup(forge);
-      const { number } = await port.publishPr(pr);
-      fake.update((state) => {
-        state.prs[0]!.state = status;
-      });
-
-      const result = await port.getPrStatus(fake.cwd, number);
-
-      expect(result).toBe(status);
-    },
-  );
-
-  it('finishes a half-done update when publishing again', async () => {
-    const { fake, port, pr } = setup(forge);
-    const draft = await port.publishPr({ ...pr, draft: true });
-    const markReady = forge.binary === 'gh' ? 'pr ready' : 'mr update';
-    fake.update((state) => {
-      state.failing.push(markReady);
-    });
-    await expect(port.publishPr(pr)).rejects.toThrow(ForgeError);
-    fake.update((state) => {
-      state.failing = [];
-    });
-
-    const ready = await port.publishPr(pr);
-
-    expect(ready).toEqual(draft);
-    expect(fake.read().prs).toMatchObject([{ draft: false }]);
-  });
-
-  it('opens one andon issue per order and updates it on repeat', async () => {
-    const { fake, port, andon } = setup(forge);
-    const first = await port.upsertAndonIssue(andon);
-
-    const again = await port.upsertAndonIssue({
-      ...andon,
-      body: [{ heading: 'Failure', text: 'still red' }],
-    });
-
-    expect(again).toEqual(first);
-    expect(fake.read().issues).toMatchObject([{ label: 'genba:andon' }]);
-    expect(fake.read().issues[0]?.body).toContain('still red');
-  });
-
-  it('reuses the andon issue when the forge dropped its label', async () => {
-    const { fake, port, andon } = setup(forge);
-    const first = await port.upsertAndonIssue(andon);
-    fake.update((state) => {
-      delete state.issues[0]!.label;
-    });
-
-    const again = await port.upsertAndonIssue(andon);
-
-    expect(again).toEqual(first);
-    expect(fake.read().issues).toHaveLength(1);
-  });
-
-  it('keeps orders with similar slugs in separate issues', async () => {
-    const { fake, port, andon } = setup(forge);
-    await port.upsertAndonIssue({ ...andon, orderSlug: 'add-login-form' });
-
-    await port.upsertAndonIssue(andon);
-
-    expect(fake.read().issues).toHaveLength(2);
-    expect(fake.read().labels).toEqual(['genba:andon']);
-  });
-
-  it('finds an andon issue beyond the first hundred', async () => {
-    const { fake, port, andon } = setup(forge);
-    const first = await port.upsertAndonIssue(andon);
-    fake.update((state) => {
-      const filler = Array.from({ length: 100 }, (_, index) => ({
-        ...state.issues[0]!,
-        number: index + 100,
-        body: 'other order',
-      }));
-      state.issues.unshift(...filler);
-    });
-
-    const again = await port.upsertAndonIssue(andon);
-
-    expect(again).toEqual(first);
-  });
-
-  it('raises a forge error without leaking the PR body', async () => {
-    const { fake, port, pr } = setup(forge);
-    fake.update((state) => {
-      state.failing.push(`${forge.prCommand} create`);
-    });
-
-    const attempt = port.publishPr(pr);
-
-    await expect(attempt).rejects.toThrow(ForgeError);
-    await expect(attempt).rejects.toThrow(
-      `${forge.binary} ${forge.prCommand} create failed: ${forge.binary}: HTTP 502`,
-    );
-  });
-
-  it('reports whether the CLI is signed in', async () => {
-    const { fake, port } = setup(forge);
-    const signedIn = await port.checkAuth(fake.cwd);
-    fake.update((state) => {
-      state.authenticated = false;
-    });
-
-    const signedOut = await port.checkAuth(fake.cwd);
-
-    expect([signedIn, signedOut]).toEqual([true, false]);
-  });
-
-  describe('checks', () => {
-    it('reports no checks when the PR has none', async () => {
-      const { fake, port, pr } = setup(forge);
-      const { number } = await port.publishPr(pr);
-
-      const checks = await port.getPrChecks(fake.cwd, number);
-
-      expect(checks).toEqual([]);
-    });
-
-    it('reports each check with its outcome', async () => {
-      const { fake, port, pr } = setup(forge);
-      const { number } = await port.publishPr(pr);
-      const { fixture, outcomes } = CHECKS[forge.binary];
-      fake.update((state) => {
-        Object.assign(state.prs[0]!, fixture);
-      });
-
-      const checks = await port.getPrChecks(fake.cwd, number);
-
-      expect(checks).toEqual(outcomes);
-    });
-
-    it('raises a forge error when the lookup fails', async () => {
-      const { fake, port, pr } = setup(forge);
-      const { number } = await port.publishPr(pr);
-      fake.update((state) => {
-        state.failing.push(`${forge.prCommand} view`);
-      });
-
-      await expect(port.getPrChecks(fake.cwd, number)).rejects.toThrow(
-        ForgeError,
-      );
-    });
-  });
-
   describe('layout', () => {
     it('shows summary, changes and verification before the collapsed blocks', async () => {
       const { fake, port, pr } = setup(forge);
@@ -1076,70 +797,6 @@ describe.each(FORGES)('$binary custom template', (forge) => {
 
     expect(fake.read().prs).toEqual([]);
   });
-});
-
-describe('gitlab draft prefix', () => {
-  it('marks a draft merge request ready without the Draft prefix', async () => {
-    const fake = createFakeForge('glab');
-    const port = createGlabForge(fake.process);
-    const pr = {
-      cwd: fake.cwd,
-      branch: 'genba/add-login',
-      baseBranch: 'main',
-      title: 'feat(auth): add login',
-      body: blocksBody([{ heading: 'Summary', text: 'Adds login.' }]),
-      draft: true,
-    };
-    await port.publishPr(pr);
-
-    await port.publishPr({ ...pr, draft: false });
-
-    expect(fake.read().prs).toMatchObject([
-      { draft: false, title: 'feat(auth): add login' },
-    ]);
-  });
-
-  it('keeps a draft merge request a draft when its title was edited', async () => {
-    const fake = createFakeForge('glab');
-    const port = createGlabForge(fake.process);
-    const pr = {
-      cwd: fake.cwd,
-      branch: 'genba/add-login',
-      baseBranch: 'main',
-      title: 'feat(auth): add login',
-      body: blocksBody([{ heading: 'Summary', text: 'Adds login.' }]),
-      draft: true,
-    };
-    await port.publishPr(pr);
-    fake.update((state) => {
-      state.prs[0]!.title = 'my own title';
-    });
-
-    await port.publishPr({ ...pr, title: 'feat(auth): finish login' });
-
-    expect(fake.read().prs).toMatchObject([
-      { draft: true, title: 'my own title' },
-    ]);
-  });
-});
-
-describe('forge remote detection', () => {
-  it.each([
-    ['git@github.com:acme/app.git', 'github.com', 'github'],
-    ['https://github.com/acme/app', 'github.com', 'github'],
-    ['ssh://git@gitlab.com:22/acme/app.git', 'gitlab.com', 'gitlab'],
-    ['https://token@gitlab.acme.io/a/b.git', 'gitlab.acme.io', 'gitlab'],
-    ['git@code.acme.io:acme/app.git', 'code.acme.io', null],
-  ])('reads %s', (url, host, provider) => {
-    expect(detectForgeRemote(url)).toEqual({ host, provider });
-  });
-
-  it.each(['/srv/git/app.git', '../app', 'file:///srv/app.git', 'C:\\app'])(
-    'finds no forge in the local remote %s',
-    (url) => {
-      expect(detectForgeRemote(url)).toBeNull();
-    },
-  );
 });
 
 describe('forge router', () => {

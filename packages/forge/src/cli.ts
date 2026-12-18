@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import { ForgeError } from './types.ts';
-import type { ForgeRef } from './types.ts';
+import type { ForgeRef, MarkerConfig } from './types.ts';
 
 // One process argument may not exceed 128 KiB on Linux; a longer body never reaches the CLI.
 export const ARG_BYTES_LIMIT = 131_000;
@@ -9,6 +9,7 @@ export const ARG_BYTES_LIMIT = 131_000;
 export type AdapterOptions = {
   host?: string;
   redact?: (text: string) => string;
+  markers?: MarkerConfig;
 };
 
 const keepText = (text: string): string => text;
@@ -57,10 +58,6 @@ export const createdRefOf = (
   }
   return { url: match[0], number: Number(match[1]) };
 };
-
-// Hidden in the issue body so a later upsert of the same key finds its issue.
-export const issueMarkerOf = (key: string): string =>
-  `<!-- forge:issue:${key} -->`;
 
 // A token may create issues but not edit them: the found issue must stay linked.
 export const issueUpdateWarnings = async (

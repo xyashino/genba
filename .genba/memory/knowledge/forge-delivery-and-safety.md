@@ -15,8 +15,9 @@ sources:
   - packages/cell/src/domain/pr-template.ts
   - packages/cell/src/domain/description.ts
   - packages/line/src/secrets.ts
-  - packages/cell/src/adapters/forge/gh.ts
-  - packages/cell/src/adapters/forge/glab.ts
+  - packages/cell/src/adapters/forge/forge.ts
+  - packages/forge/src/gh.ts
+  - packages/forge/src/glab.ts
   - .genba/memory/decisions/20261128-184108-genba-make-delivery-pr-body-safe.md
   - .genba/memory/decisions/20261129-104500-repo-fix-factory-stalls.md
   - .genba/memory/decisions/20261129-111457-genba-fix-andon-report.md

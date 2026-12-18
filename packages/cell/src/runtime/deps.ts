@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { createGitClient } from '@repo/forge/git';
-import { createForgeRouter } from '../adapters/forge/router.ts';
+import { createForgeRouter } from '../adapters/forge/forge.ts';
 import { createFileLock } from '@repo/host/fs/lock';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createLoopbackEndpoint } from '../adapters/operator-endpoint/loopback.ts';
