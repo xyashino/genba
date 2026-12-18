@@ -5,10 +5,8 @@ import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createFileLock } from '@repo/host/fs/lock';
 import { createPidFile } from '@repo/host/fs/pid-file';
 import { createProcessAdapter } from '@repo/host/process/spawn';
-import { createSystemClock } from '@repo/host/process/system-clock';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { ensurePrivateDir } from '@repo/host/fs/private-dir';
-import { createSqliteStore } from './adapters/sqlite/store.ts';
 import {
   CLI_TOKEN_FILE,
   DATA_DIR,
@@ -18,20 +16,12 @@ import {
   portOf,
 } from '@repo/line/runtime-paths';
 import { stateDirOf } from '@repo/line/state-dir';
-import type { FactoryContext } from './application/core/context.ts';
-import { createCellHomes } from './application/cells/cell-homes.ts';
-import { createLineLoader } from './application/core/lines.ts';
-import { createEventBus } from './adapters/memory/event-bus.adapter.ts';
+import { createCellHomes } from './application/services/cells/cell-homes.ts';
 import { createTokenAuth } from './adapters/auth/token-auth.adapter.ts';
 import { createApp } from './app.ts';
-import { createTransport } from './adapters/hono/transport.ts';
-import {
-  ID_BYTES,
-  MAX_BODY_BYTES,
-  RECONCILE_MS,
-  TOKEN_BYTES,
-} from './config.ts';
-import { createSupervisor } from './application/cells/supervisor.ts';
+import { createFactoryCore, createTransport } from './bootstrap/transport.ts';
+import { MAX_BODY_BYTES, RECONCILE_MS, TOKEN_BYTES } from './config.ts';
+import { createSupervisor } from './application/services/cells/supervisor.ts';
 
 const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
 
@@ -57,17 +47,13 @@ export const startFactory = async ({
     console.error('a genba daemon already serves this repo');
     return 1;
   }
-  const events = createEventBus();
-  const context: FactoryContext = {
-    store: createSqliteStore(join(dataDir, DB_FILE)),
-    clock: createSystemClock(),
-    newId: (prefix) => `${prefix}-${randomBytes(ID_BYTES).toString('hex')}`,
-    publish: events.publish,
-    lineOf: createLineLoader((path) => {
+  const { events, context } = createFactoryCore({
+    dbPath: join(dataDir, DB_FILE),
+    readRepo: (path) => {
       const full = join(root, path);
       return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
-    }),
-  };
+    },
+  });
   const cliToken = newToken();
   const supervisor = createSupervisor({
     homes: createCellHomes({

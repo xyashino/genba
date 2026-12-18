@@ -6,17 +6,19 @@ paths:
   - packages/cell/**
   - packages/line/**
   - packages/forge/**
+  - packages/runners/**
   - apps/genba/**
 sources:
   - packages/factory/src/domain/schedule.ts
   - packages/cell/src/runtime/loop.ts
   - packages/cell/src/runtime/worktree.ts
-  - packages/cell/src/adapters/process/child-env.ts
+  - packages/runners/src/child-env.ts
   - packages/forge/src/git.ts
   - .genba/memory/decisions/20261204-000823-genba-isolate-agent-env-and-tokens.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
-verifiedAt: 0bbef51
+verifiedAt: f0217ec
 ---
+
 # Runtime & Domain Boundaries
 
 See [Index](./index.md) and [Architecture and Tooling](./architecture.md).
@@ -41,15 +43,15 @@ Hub (0..1, optional, multi-repo)            Line (static YAML blueprint, zero st
 
 ## Ownership Matrix
 
-| Entity / Runtime | Cardinality | Owns (Source of Truth) | Never Owns | Talks To | Auth / Trust |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Repo Manifest & Lines** (`.genba/`) | Static config per repo | `config.json`, `lines/*.yml`, `roles/*.md` | Runtime state, DB, secrets, worktrees | Read-only input to Factory, Cell, CLI | Committed in git (no secrets) |
-| **Hub** (`apps/hub`, optional) | `1` Hub : `N` Factories | Registry, read projections, SSE fan-out, command outbox | Scheduling, retries, Mechanic logic, SQLite, worktrees, git/forge, runners | Inbound HTTPS from Factories & Web UI | `hub_join` -> `hub_session`; `web_session` |
-| **Factory** (`packages/factory`) | `1` Factory : `1` repo (`127.0.0.1:7072`) | Local SQLite DB, DAG & station/retry/escalation scheduler, Cell supervision, Hono HTTP/SSE API, embedded `:memory:` mode (`--once`) | Running AI CLIs, mutating worktrees, `git`, `gh`/`glab`, `ROLE.md` execution | Loopback HTTP/SSE; optional outbound HTTPS to Hub | CLI bearer in `$XDG_RUNTIME_DIR/genba/<repo hash>/` (`0600` in `0700`); per-Cell ephemeral bearer; rejects `Origin` & foreign `Host` |
-| **Cell** (`packages/cell`) | `0..N` per Factory (`1` active Job) | `herdr` slot (`cell-<n>`), Order worktree & hooks during Job, station execution, `ROLE.md` rendering & live guards, `git` + `ForgePort` | SQLite writes, queue order, retry/escalation decisions, Hub credentials | Factory loopback; child AI runner (loopback); `git` / GitHub / GitLab | Slot name `cell-<n>` + in-memory bearer |
-| **Operator Client** (`genba operator`) | Zero-state CLI inside station | Verb parsing, single POST to Cell loopback | State transitions, DB/Factory/Hub/Forge calls | Cell loopback (`$GENBA_OPERATOR_URL`) | Per-job `$GENBA_CYCLE_TOKEN` |
-| **Genba CLI** (`apps/genba`) | Human entrypoint | Arg validation, `init`, `doctor` probes, Factory auto-start, `--once` wiring, table/JSON output | Direct SQLite writes, scheduling, mutating execution | Factory loopback; read-only host probes | CLI bearer from user-private state folder |
-| **Web UI** (`apps/web`, optional) | Supervisor dashboard | Fleet, orders, Andon incidents, BFF session/CSRF | Direct DB access, process spawning, execution decisions | Hub or local Factory loopback | `web_session` / loopback |
+| Entity / Runtime                       | Cardinality                               | Owns (Source of Truth)                                                                                                                  | Never Owns                                                                   | Talks To                                                              | Auth / Trust                                                                                                                         |
+| :------------------------------------- | :---------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| **Repo Manifest & Lines** (`.genba/`)  | Static config per repo                    | `config.json`, `lines/*.yml`, `roles/*.md`                                                                                              | Runtime state, DB, secrets, worktrees                                        | Read-only input to Factory, Cell, CLI                                 | Committed in git (no secrets)                                                                                                        |
+| **Hub** (`apps/hub`, optional)         | `1` Hub : `N` Factories                   | Registry, read projections, SSE fan-out, command outbox                                                                                 | Scheduling, retries, Mechanic logic, SQLite, worktrees, git/forge, runners   | Inbound HTTPS from Factories & Web UI                                 | `hub_join` -> `hub_session`; `web_session`                                                                                           |
+| **Factory** (`packages/factory`)       | `1` Factory : `1` repo (`127.0.0.1:7072`) | Local SQLite DB, DAG & station/retry/escalation scheduler, Cell supervision, Hono HTTP/SSE API, embedded `:memory:` mode (`--once`)     | Running AI CLIs, mutating worktrees, `git`, `gh`/`glab`, `ROLE.md` execution | Loopback HTTP/SSE; optional outbound HTTPS to Hub                     | CLI bearer in `$XDG_RUNTIME_DIR/genba/<repo hash>/` (`0600` in `0700`); per-Cell ephemeral bearer; rejects `Origin` & foreign `Host` |
+| **Cell** (`packages/cell`)             | `0..N` per Factory (`1` active Job)       | `herdr` slot (`cell-<n>`), Order worktree & hooks during Job, station execution, `ROLE.md` rendering & live guards, `git` + `ForgePort` | SQLite writes, queue order, retry/escalation decisions, Hub credentials      | Factory loopback; child AI runner (loopback); `git` / GitHub / GitLab | Slot name `cell-<n>` + in-memory bearer                                                                                              |
+| **Operator Client** (`genba operator`) | Zero-state CLI inside station             | Verb parsing, single POST to Cell loopback                                                                                              | State transitions, DB/Factory/Hub/Forge calls                                | Cell loopback (`$GENBA_OPERATOR_URL`)                                 | Per-job `$GENBA_CYCLE_TOKEN`                                                                                                         |
+| **Genba CLI** (`apps/genba`)           | Human entrypoint                          | Arg validation, `init`, `doctor` probes, Factory auto-start, `--once` wiring, table/JSON output                                         | Direct SQLite writes, scheduling, mutating execution                         | Factory loopback; read-only host probes                               | CLI bearer from user-private state folder                                                                                            |
+| **Web UI** (`apps/web`, optional)      | Supervisor dashboard                      | Fleet, orders, Andon incidents, BFF session/CSRF                                                                                        | Direct DB access, process spawning, execution decisions                      | Hub or local Factory loopback                                         | `web_session` / loopback                                                                                                             |
 
 One Factory per repo, state in `<repo>/.genba-local/`; CLI token lives in `$XDG_RUNTIME_DIR/genba/<repo hash>/` (else `~/.local/state/genba/<repo hash>/`), never in repo tree. CLI and daemon must share `XDG_RUNTIME_DIR` to find token; second concurrent repo needs another `GENBA_PORT`.
 

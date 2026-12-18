@@ -9,8 +9,8 @@ paths:
   - apps/genba/src/cli/commands/checks.ts
 sources:
   - packages/factory/src/domain/schedule.ts
-  - packages/factory/src/application/orders/cancel-queued-descendants.ts
-  - packages/factory/src/application/orders/waiting-on.ts
+  - packages/factory/src/application/services/orders/cancel-queued-descendants.ts
+  - packages/factory/src/domain/waiting-on.ts
   - packages/factory/src/application/procedures/incidents/resolve-incident.procedure.ts
   - packages/forge/src/gh.ts
   - apps/genba/src/cli/commands/sync.ts
@@ -19,7 +19,7 @@ sources:
   - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
   - .genba/memory/decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
-verifiedAt: 0bbef51
+verifiedAt: 1e48489
 ---
 # Order Lifecycle and Factory
 

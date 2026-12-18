@@ -1,12 +1,14 @@
 import { shutdownContract } from '@repo/contracts/factory.contract';
 import { SHUTDOWN_REPLY_MS } from '../../../config.ts';
 import { cliProcedure } from '../../core/procedure.ts';
+import { withZodSchema } from '../../core/schema/zod.ts';
 
-export const shutdownProcedure = cliProcedure(shutdownContract)(async (
-  _input,
-  ctx,
-) => {
-  await ctx.supervisor.stopAll();
-  setTimeout(ctx.shutdown, SHUTDOWN_REPLY_MS);
-  return { code: 200 as const };
+export const shutdownProcedure = cliProcedure({
+  schema: withZodSchema(shutdownContract),
+})({
+  handler: async (_input, ctx) => {
+    await ctx.supervisor.stopAll();
+    setTimeout(ctx.shutdown, SHUTDOWN_REPLY_MS);
+    return { code: 200 as const };
+  },
 });

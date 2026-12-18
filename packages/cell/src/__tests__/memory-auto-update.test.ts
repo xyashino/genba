@@ -13,7 +13,7 @@ import type {
   OperatorEndpointPort,
   OperatorHandler,
 } from '../ports/operator.port.ts';
-import type { RunnerCatalogPort, RunnerPort } from '../ports/runner.port.ts';
+import type { RunnerCatalogPort, RunnerPort } from '@repo/runners/runner.port';
 
 const REPO = '/repo';
 const WORKTREE = '/repo/.worktrees/add-login';
@@ -129,6 +129,9 @@ const fakeGit = (overrides: Partial<GitPort> = {}): GitPort => {
 const fakeCatalog = (): RunnerCatalogPort => {
   const fields: Partial<RunnerCatalogPort> = {
     isInstalled: async () => true,
+    runtimes: async () => [],
+    models: async () => ({ supported: false, models: [] }),
+    supportsMode: () => true,
     restrictsReadMode: () => true,
     commandLine: () => ({ command: 'claude', args: [] }),
     authEnv: () => [],

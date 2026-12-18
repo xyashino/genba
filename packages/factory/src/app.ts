@@ -32,13 +32,15 @@ export const createApp = (
     transportMiddleware(createTransport),
     requireToken,
   );
-  app.route('/api/v1', factoryRoute);
-  app.route('/api/v1/orders', ordersRoute);
-  app.route('/api/v1/incidents', incidentsRoute);
-  app.route('/api/v1/cells', cellsRoute);
-  app.route('/api/v1/jobs', jobsRoute);
-  app.route('/api/v1/events', eventsRoute);
   app.onError(errorHandler);
   app.notFound(notFoundHandler);
-  return app;
+  return app
+    .route('/api/v1', factoryRoute)
+    .route('/api/v1/orders', ordersRoute)
+    .route('/api/v1/incidents', incidentsRoute)
+    .route('/api/v1/cells', cellsRoute)
+    .route('/api/v1/jobs', jobsRoute)
+    .route('/api/v1/events', eventsRoute);
 };
+
+export type FactoryApp = ReturnType<typeof createApp>;

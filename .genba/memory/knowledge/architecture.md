@@ -22,8 +22,17 @@ sources:
   - .genba/memory/decisions/20261205-150321-repo-add-forge-package.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
-verifiedAt: 0bbef51
+  - .genba/memory/decisions/20261217-212700-genba-extract-procedure-schema-engine.md
+  - .genba/memory/decisions/20261217-213755-genba-add-typed-hono-adapter.md
+  - .genba/memory/decisions/20261217-214549-genba-extract-bootstrap-transport.md
+  - .genba/memory/decisions/20261217-215400-genba-clean-factory-layer-boundaries.md
+  - .genba/memory/decisions/20261214-221200-runners-extract-runners-package.md
+  - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
+  - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
+  - packages/runners/package.json
+verifiedAt: f0217ec
 ---
+
 # Architecture and Tooling
 
 See [Index](./index.md), [Runtime & Domain Boundaries](./boundaries.md), and [Migration Plan](./migration.md).
@@ -33,6 +42,7 @@ See [Index](./index.md), [Runtime & Domain Boundaries](./boundaries.md), and [Mi
 Rule: **`apps/` = deployable entrypoints** (never import another app's `src/`); **`packages/` = isolated runtime and domain libraries** enforced by `package.json` dependencies.
 
 Why Hono Factory lives in `packages/factory`:
+
 1. **Single binary distribution**: `apps/genba` compiles (`bun build --compile`) into one `genba` binary covering CLI, Factory (`__daemon`), Cell (`__cell`), and `operator`.
 2. **Zero-port `--once` mode**: `genba run --once` imports `@repo/factory/embedded` and calls Hono `app.request()` against `:memory:` SQLite — no extra binary, no TCP port, same HTTP contracts.
 3. **Hard runtime isolation**: `packages/factory` and `packages/cell` never import each other.
@@ -43,26 +53,27 @@ Why Hono Factory lives in `packages/factory`:
 
 Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan](./migration.md) phases 5-6).
 
-| App          | Artifact                       | Responsibility |
-| :----------- | :----------------------------- | :--- |
-| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI, `genba operator` client, built-in line templates, `--once` composition |
+| App          | Artifact                       | Responsibility                                                                                                            |
+| :----------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI, `genba operator` client, built-in line templates, `--once` composition     |
 | `apps/hub`   | Optional `genba-hub` server    | Standalone multi-factory Hono server: registry, read projections, SSE fan-out, command outbox (never embedded in `genba`) |
-| `apps/web`   | Optional supervisor Web UI     | Single frontend targeting `apps/hub` or local Factory loopback |
+| `apps/web`   | Optional supervisor Web UI     | Single frontend targeting `apps/hub` or local Factory loopback                                                            |
 
 ### `packages/` (Layered Modules)
 
-| Layer | Package | Responsibility |
-| :--- | :--- | :--- |
-| **0: Kits & OS** | `packages/contract-kit` | Shared Zod contract and HTTP reply helpers |
-| **0: Kits & OS** | `packages/sqlite-kit` | `bun:sqlite` + Drizzle client and embedded migrations |
-| **0: Kits & OS** | `packages/prompt` | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`) |
-| **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces` |
-| **0: Kits & OS** | `packages/forge` | Unified git + gh/glab client (`createForge` with `markers: { prefix, issueLabel }`; subpaths `client`, `body`, `cli`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host` |
-| **1: Shared Domain** | `packages/contracts` | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`) |
-| **1: Shared Domain** | `packages/line` | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO) |
-| **2: Runtimes** | `packages/factory` | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes |
-| **2: Runtimes** | `packages/cell` | Worker runtime: Cell loop, worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`, `memory`), `ROLE.md` guards, adapters, git and gh/glab PR/andon via `@repo/forge`, read-only `@repo/cell/probes` |
-| **Tooling** | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs |
+| Layer                | Package                                                                    | Responsibility                                                                                                                                                                                                                                                                         |
+| :------------------- | :------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **0: Kits & OS**     | `packages/contract-kit`                                                    | Shared Zod contract and HTTP reply helpers                                                                                                                                                                                                                                             |
+| **0: Kits & OS**     | `packages/sqlite-kit`                                                      | `bun:sqlite` + Drizzle client and embedded migrations                                                                                                                                                                                                                                  |
+| **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                                              |
+| **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                                                          |
+| **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge` with `markers: { prefix, issueLabel }`; subpaths `client`, `body`, `cli`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`                                                                                                 |
+| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`), `RunnerPort`, `exec`, and `childEnvOf`; needs only `@repo/host` and `zod`                                                                                                                        |
+| **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                                                                            |
+| **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                                                                            |
+| **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                                                                          |
+| **2: Runtimes**      | `packages/cell`                                                            | Worker runtime: Cell loop, worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`, `memory`), `ROLE.md` guards, adapters, git and gh/glab PR/andon via `@repo/forge`, runners via `@repo/runners`, read-only `@repo/cell/probes` |
+| **Tooling**          | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs                                                                                                                                                                             |
 
 ## Package Dependency Graph & Forbidden Edges
 
@@ -90,14 +101,17 @@ flowchart LR
   CEL --> CTR
   CEL --> PRM["packages/prompt"]
   CEL --> FRG["packages/forge"]
+  CEL --> RUN["packages/runners"]
 
   FRG --> HST
+  RUN --> HST
 
   LIN --> CTR
   LIN --> CK
 ```
 
 Hard walls (ESLint + `package.json`):
+
 - `packages/factory` never imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners (`packages/factory/eslint.config.mjs`); `domain/` stays pure; `application/` and `db/` never import Hono or adapters.
 - `packages/cell` never imports `packages/factory`, `packages/sqlite-kit`, or `apps/genba` (`packages/cell/eslint.config.mjs`); `domain/` stays pure with zero node/bun IO.
 - `packages/line` never imports `packages/host`, `packages/sqlite-kit`, `packages/factory`, or `packages/cell` (pure domain, zero IO).
@@ -106,6 +120,7 @@ Hard walls (ESLint + `package.json`):
 - `apps/web` never imports runtime packages (only `packages/contracts`).
 - `apps/genba`, `packages/factory`, and `packages/cell` never depend on `packages/nitpick`.
 - `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` must not depend on `@repo/forge`. `packages/cell` uses `@repo/forge` for git and gh/glab PR/andon wiring with `markers: { prefix: 'genba', issueLabel: 'andon' }` ([boundaries](./boundaries.md#git--forge-ownership)).
+- `packages/runners` depends only on `@repo/host` and `zod` — never on `@repo/forge`, `@repo/line`, `@repo/prompt`, `@repo/factory`, or `@repo/sqlite-kit`. `packages/factory` and `packages/line` stay free of `@repo/runners` and `@repo/cell`.
 
 ## Inside Each Module
 
@@ -113,26 +128,28 @@ Hard walls (ESLint + `package.json`):
 
 ```text
 packages/factory/src/
-├── domain/                 # Pure scheduling & retry/escalation rules (schedule.ts)
+├── domain/                 # Pure scheduling, retry/escalation & waiting-on rules (schedule.ts, waiting-on.ts)
 ├── db/                     # Drizzle schema, client, embedded SQLite migrations
 ├── application/
-│   ├── core/               # context, errors, procedure, lines loader, pagination
+│   ├── core/               # context, errors, procedure, lines loader, pagination, schema/zod
 │   ├── ports/              # store.port, auth.port, event-bus.port
-│   ├── cells/              # supervisor.ts (kill-before-requeue), cell-homes.ts
-│   ├── orders/             # apply-decision, requeue-job, settle-job, cancel-queued-descendants, waiting-on
+│   ├── services/           # cells/ (supervisor, cell-homes), orders/ (apply-decision, requeue-job, settle-job, cancel-queued-descendants)
 │   └── procedures/         # cells/, factory/, incidents/, jobs/, orders/
 ├── adapters/
 │   ├── auth/               # token-auth.adapter.ts
 │   ├── memory/             # event-bus.adapter.ts (in-process SSE bus)
 │   ├── sqlite/             # store.ts
 │   └── hono/               # routes, middlewares, error-handlers
+├── bootstrap/              # transport.ts: createFactoryCore() + createTransport() composition root
 ├── config.ts               # Limits and timings
-├── app.ts                  # createApp(): Hono router + middleware
+├── app.ts                  # createApp() + FactoryApp: chained Hono router + middleware
 ├── start.ts                # startFactory(): loopback Bun.serve + supervisor
 └── embedded.ts             # createEmbeddedFactory(): :memory: SQLite + app.request()
 ```
 
 - Procedures never touch Hono; return `{ code }` or throw `BaseError`. Only `events.route.ts` streams. Use `StorePort`, not Drizzle directly.
+- Procedure engine (`core/procedure.ts`) is schema-agnostic (`ProcedureSchema`, `createProcedureFactory`; ESLint forbids `zod`, `zod/*`, `./schema/**`); `withZodSchema` (`core/schema/zod.ts`) adapts `@repo/contract-kit` contracts with compile-time output checks.
+- `honoAdapter` (`adapters/hono/adapter.ts`) is generic over `AnyZodProcedure` (`ContractHonoInput`, `ProcedureJsonResponse`), and `createApp()` chains `.route(...)` mounts to export typed `FactoryApp` for `hc<FactoryApp>`.
 - HTTP tests: `packages/factory/test/blackbox/`, via `app.request()`.
 
 ### `packages/cell`
@@ -141,10 +158,9 @@ packages/factory/src/
 packages/cell/src/
 ├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota
 ├── builtin/                # Built-in ROLE.md templates (builder, doctor, kaizen, mechanic, planner)
-├── ports/                  # git, forge, runner, operator, loopback-api
+├── ports/                  # git, forge, operator, loopback-api
 ├── adapters/
 │   ├── forge/              # gh / glab router + auth/PR probes
-│   ├── runners/            # claude, codex, copilot, cursor, opencode, antigravity, herdr, headless
 │   ├── operator-endpoint/  # per-job loopback server for `genba operator`
 │   └── http/               # loopback-api client talking to Factory
 ├── runtime/

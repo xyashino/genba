@@ -22,7 +22,7 @@ import type {
   RunnerCatalogPort,
   RunnerPort,
   RunSpec,
-} from '../ports/runner.port.ts';
+} from '@repo/runners/runner.port';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import { redactSecrets } from '@repo/line/secrets';
 

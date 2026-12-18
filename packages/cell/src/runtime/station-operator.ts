@@ -13,7 +13,7 @@ import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
 import { decisionsDirOf, toPosixPath } from '@repo/line/runtime-paths';
 import { rankMemoryPages } from '@repo/line/memory';
 import type { OperatorResponse } from '../ports/operator.port.ts';
-import type { RunnerReport } from '../ports/runner.port.ts';
+import type { RunnerReport } from '@repo/runners/runner.port';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
   readIfPresent,
@@ -367,7 +367,12 @@ export const runAgent = async (
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
       { model: agent.model, permission, headless: !job.manifest.herdr },
-    )!;
+    );
+    if (line === undefined) {
+      throw new Error(
+        `Runner "${agent.runner}" does not support ${job.manifest.herdr ? 'interactive or headless' : 'headless'} mode`,
+      );
+    }
     end = await runTracked(
       job,
       {

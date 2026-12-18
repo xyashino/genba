@@ -1,12 +1,26 @@
 import type {
   ContractIn,
   ContractInput,
-  ProcedureResponse,
   RawInput,
   ZodContract,
 } from '@repo/contract-kit/types';
 import { z } from 'zod';
 import { BadRequest, InternalServer } from '../error-handling.ts';
+import type { ProcedureOutput, ProcedureSchema } from '../procedure.ts';
+
+export type InferContractOut<TOut extends Record<number, z.ZodType>> = Extract<
+  { [K in keyof TOut]: z.output<TOut[K]> }[keyof TOut],
+  ProcedureOutput
+>;
+
+export interface ZodProcedureSchema<
+  TContract extends ZodContract,
+> extends ProcedureSchema<
+  ContractInput<TContract>,
+  InferContractOut<TContract['out']>
+> {
+  readonly contract: TContract;
+}
 
 const parseSection = (
   contract: ZodContract,
@@ -22,10 +36,10 @@ const parseSection = (
   );
 };
 
-const checkOutput = <R extends ProcedureResponse>(
+const checkOutput = <TOut extends ProcedureOutput>(
   contract: ZodContract,
-  output: R,
-): R => {
+  output: TOut,
+): TOut => {
   const schema = contract.out[output.code];
   if (schema === undefined) {
     throw new InternalServer(`undeclared response code ${output.code}`);
@@ -39,16 +53,17 @@ const checkOutput = <R extends ProcedureResponse>(
   return output;
 };
 
-export const withZodSchema =
-  <C extends ZodContract>(contract: C) =>
-  <Ctx, R extends ProcedureResponse>(
-    handler: (input: ContractInput<C>, ctx: Ctx) => R | Promise<R>,
-  ) =>
-  async (raw: RawInput, ctx: Ctx): Promise<R> => {
-    const input = {
-      params: parseSection(contract, 'params', raw.params),
-      query: parseSection(contract, 'query', raw.query),
-      body: parseSection(contract, 'body', raw.body),
-    } as ContractInput<C>;
-    return checkOutput(contract, await handler(input, ctx));
-  };
+export const withZodSchema = <TContract extends ZodContract>(
+  contract: TContract,
+): ZodProcedureSchema<TContract> => ({
+  contract,
+  parseInput: (raw) => {
+    const input = (raw ?? {}) as Partial<RawInput>;
+    return {
+      params: parseSection(contract, 'params', input.params),
+      query: parseSection(contract, 'query', input.query),
+      body: parseSection(contract, 'body', input.body),
+    } as ContractInput<TContract>;
+  },
+  parseOutput: (output) => checkOutput(contract, output),
+});
