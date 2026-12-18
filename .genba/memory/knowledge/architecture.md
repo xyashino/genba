@@ -30,7 +30,7 @@ sources:
   - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
   - packages/runners/package.json
-verifiedAt: f0217ec
+verifiedAt: ed0d5d8
 ---
 
 # Architecture and Tooling
@@ -187,7 +187,7 @@ apps/genba/src/
 ├── builtin/                # Embedded line templates: lines/*.yml (`with { type: 'text' }`)
 ├── domain/                 # detect-project.ts, exit-codes.ts
 ├── operator/               # `genba operator <verb>` zero-state client + exit mapping
-├── standalone/             # `genba run --once` wiring (@repo/factory/embedded + @repo/cell)
+├── standalone/             # `genba run --once` and `genba rebase` wiring (@repo/factory/embedded + @repo/cell)
 ├── cli/
 │   ├── commands/           # checks, clean, daemon, doctor, incidents, init, orders, sync, test, update, watch-full
 │   ├── services/           # cleaner, concurrency, doctor-probes, factory-queries, orders-reader, timeline-reader

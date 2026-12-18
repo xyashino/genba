@@ -1,12 +1,13 @@
 ---
 title: Order Lifecycle and Factory
-summary: Parent gating, cascade cancel, incident rerun feedback, retries, PR outcome sync, and CI checks
+summary: Parent gating, cascade cancel, incident rerun feedback, retries, PR outcome sync, CI checks, and rebase
 paths:
   - packages/factory/**
   - packages/contracts/**
   - packages/cell/src/domain/ci.ts
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
+  - apps/genba/src/standalone/rebase.ts
 sources:
   - packages/factory/src/domain/schedule.ts
   - packages/factory/src/application/services/orders/cancel-queued-descendants.ts
@@ -15,11 +16,13 @@ sources:
   - packages/forge/src/gh.ts
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
+  - apps/genba/src/standalone/rebase.ts
   - .genba/memory/decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md
   - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
   - .genba/memory/decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
-verifiedAt: 1e48489
+  - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
+verifiedAt: ed0d5d8
 ---
 # Order Lifecycle and Factory
 
@@ -39,10 +42,14 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - Resolutions: `retry_step`, `restart_from_step`, `restart_from_scratch`, `escalate`, `cancel`.
 - First rerun station gets written diagnosis, else incident diagnosis, else incident summary (`resolve-incident.procedure.ts`). Summary fallback is not persisted as diagnosis; written diagnosis passes through `redactSecrets`.
 
-## After Delivery (`genba sync`, `genba checks`)
+## After Delivery (`genba sync`, `genba checks`, `genba rebase`)
 
 - `genba sync` queries forge for `delivered` PRs and posts results to `POST /orders/sync-prs` (`delivered` -> `merged` or `closed`); Factory never calls the forge.
 - Pitfall: `merged` checks PR state only, not base branch (`packages/cell/src/adapters/forge/gh.ts`). A stacked child PR merged into its parent branch after the parent reached `main` reports `merged` even though its code is not on `main`.
 - Failed forge lookup aborts `sync` before posting; endpoint skips orders no longer `delivered`.
 - `genba checks` reports CI per delivered PR (`passing`, `failing`, `pending`, `none`, `unknown`), leaves order status unchanged, and exits non-zero on `failing` or `unknown`.
 - `sync` and `checks` require a running daemon (do not auto-start one); `genba queue` makes zero forge calls.
+- `genba rebase [slug|pr] [--line <name>] [--dry-run] [--json]` rebases open PRs (`apps/genba/src/standalone/rebase.ts`):
+  - Numeric `<pr>` queries `forge.getPrInfo` directly with no daemon; `<slug>` or no-arg queries delivered orders from the running daemon (no-arg rebases conflicting PRs only; explicit target also rebases behind branches).
+  - Clean fast-path fetches origin into `.worktrees/rebase-pr-<n>`, runs `changeover.worktree`, `quality-gate`, and `outgoingFindings` secret scan, then force-pushes with lease (`replacesSha = origin/<headBranch>`) at zero LLM cost; failure aborts without pushing.
+  - Conflict path leaves worktree conflicted, probes `herdr status server` (`herdrCheck`) for `herdr` vs headless fallback, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`.
