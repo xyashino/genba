@@ -1,10 +1,18 @@
-import type { ContractIn, ZodContract } from '@repo/contract-kit/types';
-import type { Context } from 'hono';
+import type { Context, Handler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { BadRequest } from '../../application/core/error-handling.ts';
-import type { Procedure } from '../../application/core/procedure.ts';
-import type { ZodProcedureSchema } from '../../application/core/schema/zod.ts';
-import type { AppEnv } from './types.ts';
+import type {
+  InferProcedureOutput,
+  ProcedureOutput,
+} from '../../application/core/procedure.ts';
+import type {
+  AnyZodProcedure,
+  AppEnv,
+  ContractHonoInput,
+  ContractOf,
+  ProcedureJsonResponse,
+  SchemaOf,
+} from './types.ts';
 
 const parseJson = (text: string): unknown => {
   try {
@@ -23,12 +31,26 @@ const readJson = async (request: Request): Promise<unknown> => {
   return parseJson(text);
 };
 
-export const honoAdapter = <TContract extends ZodContract>(
-  procedure: Procedure<ZodProcedureSchema<TContract>>,
+function respond<T>(c: Context<AppEnv>, result: T): ProcedureJsonResponse<T>;
+function respond(c: Context<AppEnv>, result: ProcedureOutput) {
+  return c.json(result, result.code as ContentfulStatusCode);
+}
+
+export const honoAdapter = <TProcedure extends AnyZodProcedure>(
+  procedure: TProcedure,
 ) => {
-  const declared: ContractIn = procedure.schema.contract.in ?? {};
-  return async (c: Context<AppEnv>) => {
-    const response = await procedure.execute(
+  type I = ContractHonoInput<ContractOf<TProcedure>>;
+  type TOut = InferProcedureOutput<SchemaOf<TProcedure>>;
+
+  const declared = procedure.schema.contract.in ?? {};
+
+  const handler: Handler<
+    AppEnv,
+    string,
+    I,
+    Promise<ProcedureJsonResponse<TOut>>
+  > = async (c) => {
+    const result = await procedure.execute(
       {
         params: declared.params ? c.req.param() : {},
         query: declared.query ? c.req.query() : {},
@@ -36,6 +58,8 @@ export const honoAdapter = <TContract extends ZodContract>(
       },
       c.get('transport'),
     );
-    return c.json(response, response.code as ContentfulStatusCode);
+    return respond<TOut>(c, result);
   };
+
+  return handler;
 };

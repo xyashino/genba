@@ -23,7 +23,8 @@ sources:
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261214-202000-genba-add-cli-services-and-router.md
   - .genba/memory/decisions/20261217-212700-genba-extract-procedure-schema-engine.md
-verifiedAt: 8d6435f
+  - .genba/memory/decisions/20261217-213755-genba-add-typed-hono-adapter.md
+verifiedAt: caf0ac7
 ---
 # Architecture and Tooling
 
@@ -128,13 +129,14 @@ packages/factory/src/
 │   ├── sqlite/             # store.ts
 │   └── hono/               # routes, middlewares, error-handlers
 ├── config.ts               # Limits and timings
-├── app.ts                  # createApp(): Hono router + middleware
+├── app.ts                  # createApp() + FactoryApp: chained Hono router + middleware
 ├── start.ts                # startFactory(): loopback Bun.serve + supervisor
 └── embedded.ts             # createEmbeddedFactory(): :memory: SQLite + app.request()
 ```
 
 - Procedures never touch Hono; return `{ code }` or throw `BaseError`. Only `events.route.ts` streams. Use `StorePort`, not Drizzle directly.
 - Procedure engine (`core/procedure.ts`) is schema-agnostic (`ProcedureSchema`, `createProcedureFactory`); `withZodSchema` (`core/schema/zod.ts`) adapts `@repo/contract-kit` contracts with compile-time output checks.
+- `honoAdapter` (`adapters/hono/adapter.ts`) is generic over `AnyZodProcedure` (`ContractHonoInput`, `ProcedureJsonResponse`), and `createApp()` chains `.route(...)` mounts to export typed `FactoryApp` for `hc<FactoryApp>`.
 - HTTP tests: `packages/factory/test/blackbox/`, via `app.request()`.
 
 ### `packages/cell`
