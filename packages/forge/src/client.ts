@@ -69,6 +69,8 @@ export const createForge = ({
     },
     getPrStatus: async (cwd, prNumber) =>
       (await remoteAt(cwd)).getPrStatus(cwd, prNumber),
+    getPrInfo: async (cwd, prNumber) =>
+      (await remoteAt(cwd)).getPrInfo(cwd, prNumber),
     getPrChecks: async (cwd, prNumber) =>
       (await remoteAt(cwd)).getPrChecks(cwd, prNumber),
     checkAuth: async (cwd) => (await remoteAt(cwd)).checkAuth(cwd),

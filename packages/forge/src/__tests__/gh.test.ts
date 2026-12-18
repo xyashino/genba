@@ -351,6 +351,47 @@ describe('gh client', () => {
       );
     });
 
+    it.each([
+      ['MERGEABLE', 'OPEN', 'mergeable', 'open'],
+      ['CONFLICTING', 'OPEN', 'conflicting', 'open'],
+      ['UNKNOWN', 'CLOSED', 'unknown', 'closed'],
+    ] as const)(
+      'maps pr info with %s mergeable and %s state',
+      async (ghMergeable, ghState, mergeable, state) => {
+        const { port, calls } = scriptedProcess(
+          repliesFor({
+            'pr view': json({
+              state: ghState,
+              headRefName: 'feat/x',
+              baseRefName: 'main',
+              headRefOid: 'abc1234',
+              mergeable: ghMergeable,
+              url: PR_URL,
+            }),
+          }),
+        );
+
+        const info = await createGhClient(port).getPrInfo('/work/a', 7);
+
+        expect(info).toEqual({
+          number: 7,
+          url: PR_URL,
+          state,
+          headBranch: 'feat/x',
+          baseBranch: 'main',
+          headSha: 'abc1234',
+          mergeable,
+        });
+        expect(calls[0]!.args).toEqual([
+          'pr',
+          'view',
+          '7',
+          '--json',
+          'state,headRefName,baseRefName,headRefOid,mergeable,url',
+        ]);
+      },
+    );
+
     it('maps check runs and status contexts to passing, failing or pending', async () => {
       const rollup = [
         {

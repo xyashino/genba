@@ -27,6 +27,7 @@ export const guardedForge = (forge: ForgePort): ForgePort => ({
     return forge.upsertAndonIssue(spec);
   },
   getPrStatus: (cwd, prNumber) => forge.getPrStatus(cwd, prNumber),
+  getPrInfo: (cwd, prNumber) => forge.getPrInfo(cwd, prNumber),
   getPrChecks: (cwd, prNumber) => forge.getPrChecks(cwd, prNumber),
   checkAuth: (cwd) => forge.checkAuth(cwd),
 });

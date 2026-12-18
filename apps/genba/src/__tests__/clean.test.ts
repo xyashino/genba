@@ -152,6 +152,9 @@ const depsOf = (
       upsertAndonIssue: vi.fn(),
       checkAuth: async () => true,
       getPrStatus: async (_cwd, prNumber) => prStates[prNumber] ?? 'open',
+      getPrInfo: async () => {
+        throw new Error('not used by clean');
+      },
       getPrChecks: async () => [],
     }),
     out: (line) => outputs.push(line),
