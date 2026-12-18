@@ -22,7 +22,7 @@ import type { CliDeps } from '../context.ts';
 import { CliError, repoRootOf } from '../context.ts';
 
 // Only CLIs whose read mode restricts something can run the planner, doctor, and mechanic.
-const RUNNER_PREFERENCE = ['claude', 'codex', 'cursor', 'copilot'];
+const RUNNER_PREFERENCE = ['claude', 'codex', 'copilot'];
 const REMOTE_HEAD = 'refs/remotes/origin/HEAD';
 
 const installedRunners = async (deps: CliDeps): Promise<string[]> => {
