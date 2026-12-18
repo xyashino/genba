@@ -4,7 +4,7 @@ const ANSI_RE = new RegExp(
   `${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`,
   'g',
 );
-const MODEL_LINE_RE = /^([A-Za-z0-9][^\\s]*)(?:(?:\\s{2,}|\\t)(.+))?$/;
+const MODEL_LINE_RE = /^([A-Za-z0-9][^\s]*)(?:(?:\s{2,}|\t)(.+))?$/;
 
 export type CommandSpec = CommandOptions & {
   /** the prompt file the agent is told to read, relative to the worktree */
