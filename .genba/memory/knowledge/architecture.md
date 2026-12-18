@@ -27,8 +27,10 @@ sources:
   - .genba/memory/decisions/20261217-214549-genba-extract-bootstrap-transport.md
   - .genba/memory/decisions/20261217-215400-genba-clean-factory-layer-boundaries.md
   - .genba/memory/decisions/20261214-221200-runners-extract-runners-package.md
+  - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
+  - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
   - packages/runners/package.json
-verifiedAt: 1e48489
+verifiedAt: f0217ec
 ---
 
 # Architecture and Tooling
@@ -66,7 +68,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                            |
 | **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath                                                                              |
-| **0: Kits & OS**     | `packages/runners`                                                         | CLI runner ports (`RunnerPort`, `RunnerCatalogPort`), `childEnvOf` allowlist, headless/herdr runners, and 6 AI CLI adapters (`claude`, `codex`, `cursor`, `antigravity`, `opencode`, `copilot`); needs only `@repo/host` and `zod`       |
+| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`), `RunnerPort`, `exec`, and `childEnvOf`; needs only `@repo/host` and `zod`                                                                          |
 | **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                              |
 | **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                              |
 | **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                            |

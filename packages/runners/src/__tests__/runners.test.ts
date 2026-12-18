@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRunnerCatalog } from '../catalog.ts';
+import type { CommandProbe } from '../catalog.ts';
 import { promptFor } from '../runner.ts';
 import type { RunnerAdapter } from '../runner.ts';
 
@@ -256,10 +257,9 @@ describe('runner catalog', () => {
         promptFor(spec.promptFile),
       ],
     };
-    const customCatalog = createRunnerCatalog(
-      async () => true,
-      [interactiveOnly],
-    );
+    const customCatalog = createRunnerCatalog(async () => true, undefined, [
+      interactiveOnly,
+    ]);
 
     expect(customCatalog.supportsMode('tui-only', 'headless')).toBe(false);
     expect(customCatalog.supportsMode('tui-only', 'interactive')).toBe(true);
@@ -423,4 +423,173 @@ describe('runner output', () => {
   it('reads nothing for an unknown runner', () => {
     expect(catalog.parseOutput('unknown', 'plain text\n')).toBeUndefined();
   });
+});
+
+describe('runner runtimes and models', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('reports runtime capabilities for all six runners', async () => {
+    const probed = createRunnerCatalog(
+      async (binary) => binary === 'agy' || binary === 'opencode',
+    );
+
+    const runtimes = await probed.runtimes();
+
+    expect(runtimes).toEqual([
+      {
+        name: 'claude',
+        binary: 'claude',
+        installed: false,
+        restrictsReadMode: true,
+        modes: ['headless', 'interactive'],
+        supportsModels: false,
+      },
+      {
+        name: 'codex',
+        binary: 'codex',
+        installed: false,
+        restrictsReadMode: true,
+        modes: ['headless'],
+        supportsModels: false,
+      },
+      {
+        name: 'cursor',
+        binary: 'cursor-agent',
+        installed: false,
+        restrictsReadMode: true,
+        modes: ['headless'],
+        supportsModels: false,
+      },
+      {
+        name: 'antigravity',
+        binary: 'agy',
+        installed: true,
+        restrictsReadMode: false,
+        modes: ['headless', 'interactive'],
+        supportsModels: true,
+      },
+      {
+        name: 'opencode',
+        binary: 'opencode',
+        installed: true,
+        restrictsReadMode: false,
+        modes: ['headless'],
+        supportsModels: true,
+      },
+      {
+        name: 'copilot',
+        binary: 'copilot',
+        installed: false,
+        restrictsReadMode: true,
+        modes: ['headless'],
+        supportsModels: false,
+      },
+    ]);
+  });
+
+  it('lists opencode models using allowlisted authEnv only', async () => {
+    vi.stubEnv('OPENCODE_API_KEY', 'oc-secret');
+    vi.stubEnv('GH_TOKEN', 'gh-secret');
+    vi.stubEnv('GENBA_OPERATOR_TOKEN', 'genba-secret');
+    const commandProbe = vi.fn<CommandProbe>(async () => ({
+      exitCode: 0,
+      stdout: 'anthropic/claude-sonnet-4-5\nopenai/gpt-5\n',
+      stderr: '',
+    }));
+    const probed = createRunnerCatalog(
+      async (binary) => binary === 'opencode',
+      commandProbe,
+    );
+
+    const result = await probed.models('opencode');
+
+    expect(result).toEqual({
+      supported: true,
+      models: [
+        { id: 'anthropic/claude-sonnet-4-5', provider: 'anthropic' },
+        { id: 'openai/gpt-5', provider: 'openai' },
+      ],
+    });
+    expect(commandProbe).toHaveBeenCalledTimes(1);
+    const [cmd, args, env] = commandProbe.mock.calls[0]!;
+    expect(cmd).toBe('opencode');
+    expect(args).toEqual(['models']);
+    expect(env.OPENCODE_API_KEY).toBe('oc-secret');
+    expect(env.GH_TOKEN).toBeUndefined();
+    expect(env.GENBA_OPERATOR_TOKEN).toBeUndefined();
+  });
+
+  it('lists antigravity models stripping spinner lines and parsing display names', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gem-secret');
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'aws-secret');
+    const commandProbe = vi.fn<CommandProbe>(async () => ({
+      exitCode: 0,
+      stdout: [
+        '\r⠋ Fetching available models...\r⠙ Fetching available models...\rgemini-4-neon-high            Gemini 4 Neon (High)',
+        'gemini-4-hydrogen-medium      Gemini 4 Hydrogen (Medium)',
+        'claude-opus-5-5-high\tClaude Opus 5.5 (High)',
+      ].join('\n'),
+      stderr: '',
+    }));
+    const probed = createRunnerCatalog(
+      async (binary) => binary === 'agy',
+      commandProbe,
+    );
+
+    const result = await probed.models('antigravity');
+
+    expect(result).toEqual({
+      supported: true,
+      models: [
+        { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+        { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)' },
+        { id: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High)' },
+      ],
+    });
+    const [cmd, args, env] = commandProbe.mock.calls[0]!;
+    expect(cmd).toBe('agy');
+    expect(args).toEqual(['models']);
+    expect(env.GEMINI_API_KEY).toBe('gem-secret');
+    expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+  });
+
+  it('returns empty models without spawning when supported runner is not installed', async () => {
+    const commandProbe = vi.fn<CommandProbe>();
+    const probed = createRunnerCatalog(async () => false, commandProbe);
+
+    const result = await probed.models('opencode');
+
+    expect(result).toEqual({ supported: true, models: [] });
+    expect(commandProbe).not.toHaveBeenCalled();
+  });
+
+  it('returns empty models when models command exits non-zero', async () => {
+    const commandProbe = vi.fn<CommandProbe>(async () => ({
+      exitCode: 1,
+      stdout: 'not authenticated\n',
+      stderr: 'error',
+    }));
+    const probed = createRunnerCatalog(async () => true, commandProbe);
+
+    const result = await probed.models('antigravity');
+
+    expect(result).toEqual({ supported: true, models: [] });
+  });
+
+  it.each(['claude', 'codex', 'cursor', 'copilot', 'unknown'])(
+    'returns unsupported for %s without probing or spawning',
+    async (name) => {
+      const binaryProbe = vi.fn(async () => true);
+      const commandProbe = vi.fn<CommandProbe>();
+      const probed = createRunnerCatalog(binaryProbe, commandProbe);
+
+      const result = await probed.models(name);
+
+      expect(result).toEqual({ supported: false, models: [] });
+      expect(binaryProbe).not.toHaveBeenCalled();
+      expect(commandProbe).not.toHaveBeenCalled();
+    },
+  );
 });

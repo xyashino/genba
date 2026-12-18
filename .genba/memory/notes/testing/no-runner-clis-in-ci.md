@@ -7,9 +7,12 @@ paths:
   - packages/runners/src/__tests__/**
 sources:
   - packages/cell/src/__tests__/support/stub-bin.ts
+  - packages/runners/src/catalog.ts
   - .genba/memory/decisions/20261205-151331-genba-remove-role-lessons.md
-verifiedAt: 03a532b
+  - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
+verifiedAt: f0217ec
 ---
+
 # CI has no runner CLIs
 
-A test that passes locally may fail on CI, which has no `claude` or `herdr`. Use `installStub` or `createRunnerCatalog(async () => true)`.
+A test that passes locally may fail on CI, which has no `claude`, `opencode`, `agy`, or `herdr`. Use `installStub` or `createRunnerCatalog(binaryProbe, commandProbe)` with fake probes so neither binary lookup nor `models()` spawns real CLIs.

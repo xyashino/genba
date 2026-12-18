@@ -5,6 +5,7 @@ export type RunSpec = {
   env: Readonly<Record<string, string>>;
   /** parent variables the run may inherit, by name or `PREFIX*`, on top of the base list */
   inherit?: readonly string[];
+  protectedPrefixes?: readonly string[];
   logPath: string;
   /** set for an interactive run the user can watch */
   pane?: { workspace: string; tab: string; logsCommand: string };
@@ -61,9 +62,54 @@ export type RunnerReport = {
 
 export type RunnerMode = 'headless' | 'interactive';
 
+export type RuntimeInfo = {
+  name: string;
+  binary: string;
+  installed: boolean;
+  restrictsReadMode: boolean;
+  modes: readonly RunnerMode[];
+  supportsModels: boolean;
+};
+
+export type ModelInfo = {
+  id: string;
+  name?: string;
+  provider?: string;
+};
+
+export type ModelsResult = {
+  supported: boolean;
+  models: readonly ModelInfo[];
+};
+
+export type ExecSpec = {
+  runner: string;
+  promptFile: string;
+  cwd: string;
+  model?: string;
+  permission?: 'read' | 'write';
+  mode?: RunnerMode;
+  env?: Readonly<Record<string, string>>;
+  inherit?: readonly string[];
+  protectedPrefixes?: readonly string[];
+  timeoutMs?: number;
+  logPath?: string;
+  pane?: RunSpec['pane'];
+};
+
+export type ExecResult = {
+  exitCode: number;
+  timedOut: boolean;
+  report: RunnerReport;
+  output: string;
+  logPath?: string;
+};
+
 export type RunnerCatalogPort = {
   names(): readonly string[];
   isInstalled(name: string): Promise<boolean>;
+  runtimes(): Promise<readonly RuntimeInfo[]>;
+  models(name: string): Promise<ModelsResult>;
   supportsMode(name: string, mode: RunnerMode): boolean;
   /** false when `read` permission adds no restriction for this CLI */
   restrictsReadMode(name: string): boolean;
