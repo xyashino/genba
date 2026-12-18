@@ -59,6 +59,13 @@ export const guardViolations = async (
   const { workspace, startSha, role } = target;
   const branch = await job.git.currentBranch(workspace.path);
   const changedPaths = await job.git.changedPaths(workspace.path, startSha);
+  const preserveCommits = role.config.guards.preserveCommits;
+  const [rebaseInProgress, isClean] = preserveCommits
+    ? await Promise.all([
+        job.git.isRebaseInProgress(workspace.path),
+        job.git.isClean(workspace.path),
+      ])
+    : [undefined, undefined];
   const violations = [
     ...validateRoleGuards(
       role,
@@ -69,6 +76,8 @@ export const guardViolations = async (
           workspace.baseSha,
         ),
         outputs: await readOutputs(job, target),
+        rebaseInProgress,
+        isClean,
       },
       target.permission,
     ),
