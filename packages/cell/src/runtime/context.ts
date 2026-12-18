@@ -50,6 +50,7 @@ export type CellDeps = {
   skipOrderRemoval?: boolean;
   herdr?: boolean;
   replacesSha?: string;
+  fallbackLine?: { name: string; text: string };
 };
 
 export type JobContext = CellDeps & {
@@ -160,26 +161,21 @@ export const runTracked = async (
 };
 
 // Read from the repo root, never a worktree: an agent must not edit its own guards.
-const readAsset = async (
-  fs: FsPort,
-  repoRoot: string,
-  name: string,
-  pathOf: (name: string) => string,
-): Promise<string> => {
-  if (!isAssetName(name)) throw new Error(`invalid name "${name}"`);
-  const path = pathOf(name);
-  const text = await readIfPresent(fs, join(repoRoot, path));
-  if (text === undefined) throw new Error(`missing ${path}`);
-  return text;
-};
-
 export const loadLine = async (
   fs: FsPort,
   repoRoot: string,
   name: string,
   repoOperators?: Record<string, AgentDefinition>,
-): Promise<LineDefinition> =>
-  parseLine(await readAsset(fs, repoRoot, name, linePathOf), repoOperators);
+  fallback?: { name: string; text: string },
+): Promise<LineDefinition> => {
+  if (!isAssetName(name)) throw new Error(`invalid name "${name}"`);
+  const path = linePathOf(name);
+  const text =
+    (await readIfPresent(fs, join(repoRoot, path))) ??
+    (fallback?.name === name ? fallback.text : undefined);
+  if (text === undefined) throw new Error(`missing ${path}`);
+  return parseLine(text, repoOperators);
+};
 
 export const roleOf = async (
   { fs, repoRoot }: Pick<CellDeps, 'fs' | 'repoRoot'>,
