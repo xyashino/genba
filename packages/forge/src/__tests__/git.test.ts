@@ -337,4 +337,41 @@ describe('git client', () => {
       ),
     ).rejects.toThrow(/git worktree failed: .+/);
   });
+
+  it('resolves gitDir and gitCommonDir for a linked worktree', async () => {
+    const wt = worktreeAt('linked');
+    await client.worktreeAdd(repo, wt, 'feature/linked', 'main');
+
+    const dirs = await client.gitDirs(wt);
+
+    expect(dirs.gitCommonDir).toBe(join(repo, '.git'));
+    expect(dirs.gitDir).toBe(join(repo, '.git', 'worktrees', 'linked'));
+  });
+
+  it('lists ignored files, worktree branches, and refs', async () => {
+    writeFile(join(repo, '.gitignore'), '*.log\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-m', 'chore(test): ignore logs');
+    writeFile(join(repo, 'app.log'), 'hello\n');
+    const wt = worktreeAt('other');
+    await client.worktreeAdd(repo, wt, 'feature/other', 'main');
+    const head = await client.headSha(repo);
+    git(repo, 'tag', 'v1.0');
+
+    expect(await client.ignoredPaths(repo)).toEqual(['app.log']);
+    expect(await client.worktreeBranches(repo)).toEqual(
+      expect.arrayContaining([
+        { path: repo, branch: 'refs/heads/main' },
+        { path: wt, branch: 'refs/heads/feature/other' },
+      ]),
+    );
+    expect(await client.listRefs(repo)).toMatchObject({
+      'refs/heads/main': head,
+      'refs/heads/feature/other': head,
+      'refs/tags/v1.0': head,
+    });
+
+    await client.updateRef(repo, 'refs/tags/v1.0', null);
+    expect(await client.listRefs(repo)).not.toHaveProperty('refs/tags/v1.0');
+  });
 });

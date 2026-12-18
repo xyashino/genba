@@ -30,7 +30,7 @@ sources:
   - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
   - packages/runners/package.json
-verifiedAt: f0217ec
+verifiedAt: 1374abf
 ---
 
 # Architecture and Tooling
@@ -173,6 +173,7 @@ packages/cell/src/
 │   ├── station-memory.ts   # Pre-deliver in-MR kaizen auto-update
 │   ├── station-deliver.ts  # PR, or Draft PR + Andon Issue
 │   ├── guard-validator.ts  # Live ROLE.md guards
+│   ├── worktree-snapshot.ts # Ignored-file & .git state snapshot/diff/restore
 │   ├── prompt.ts           # ROLE.md footer: inputs, outputs, verbs
 │   └── main.ts             # `genba __cell` composition root
 └── probes.ts               # Narrow read-only host probes for CLI `init` / `doctor`

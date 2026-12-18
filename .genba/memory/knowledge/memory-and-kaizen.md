@@ -22,8 +22,9 @@ sources:
   - packages/cell/src/runtime/guard-validator.ts
   - apps/genba/src/cli/services/doctor-probes.ts
   - .genba/memory/decisions/20261214-200833-genba-replace-dream-with-memory-flags.md
-verifiedAt: 03a532b
+verifiedAt: 1374abf
 ---
+
 # Memory and Kaizen
 
 See [Index](./index.md) and [Lines, Roles, and Cell Runtime](./lines-and-roles.md).
