@@ -7,6 +7,7 @@ import type { StoredOrder } from '../../ports/store.port.ts';
 import type { FactoryContext } from '../../core/context.ts';
 import { Forbidden } from '../../core/error-handling.ts';
 import { cellProcedure } from '../../core/procedure.ts';
+import { withZodSchema } from '../../core/schema/zod.ts';
 import { nowOf } from '../../core/context.ts';
 
 const runnableOf = (
@@ -130,17 +131,18 @@ const claimJob = (
     };
   });
 
-export const claimJobProcedure = cellProcedure(claimJobContract)((
-  { body: { cellId } },
-  ctx,
-) => {
-  if (ctx.principal.cellId !== cellId) {
-    throw new Forbidden('token of another Cell');
-  }
-  return {
-    code: 200 as const,
-    assignment: ctx.supervisor.isStopping(cellId)
-      ? null
-      : claimJob(ctx, cellId),
-  };
+export const claimJobProcedure = cellProcedure({
+  schema: withZodSchema(claimJobContract),
+})({
+  handler: ({ body: { cellId } }, ctx) => {
+    if (ctx.principal.cellId !== cellId) {
+      throw new Forbidden('token of another Cell');
+    }
+    return {
+      code: 200 as const,
+      assignment: ctx.supervisor.isStopping(cellId)
+        ? null
+        : claimJob(ctx, cellId),
+    };
+  },
 });

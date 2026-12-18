@@ -7,6 +7,7 @@ import type { FactoryContext } from '../../core/context.ts';
 import { nowOf } from '../../core/context.ts';
 import { InvalidOrderGraph, SecretFound } from '../../core/error-handling.ts';
 import { cliProcedure } from '../../core/procedure.ts';
+import { withZodSchema } from '../../core/schema/zod.ts';
 
 type ImportInput = z.output<typeof importOrdersContract.in.body>;
 
@@ -100,6 +101,11 @@ const importOrders = (
   return { imported: ordered.length, skipped: orders.length - incoming.length };
 };
 
-export const importOrdersProcedure = cliProcedure(importOrdersContract)(
-  ({ body }, ctx) => ({ code: 200 as const, ...importOrders(ctx, body) }),
-);
+export const importOrdersProcedure = cliProcedure({
+  schema: withZodSchema(importOrdersContract),
+})({
+  handler: ({ body }, ctx) => ({
+    code: 200 as const,
+    ...importOrders(ctx, body),
+  }),
+});

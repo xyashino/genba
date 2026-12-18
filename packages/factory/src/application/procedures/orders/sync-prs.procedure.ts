@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { FactoryContext } from '../../core/context.ts';
 import { nowOf } from '../../core/context.ts';
 import { cliProcedure } from '../../core/procedure.ts';
+import { withZodSchema } from '../../core/schema/zod.ts';
 
 type SyncInput = z.output<typeof syncPrsContract.in.body>;
 type SyncOutput = Omit<z.output<(typeof syncPrsContract.out)[200]>, 'code'>;
@@ -36,6 +37,8 @@ const syncPrs = (
   return { updated, skipped };
 };
 
-export const syncPrsProcedure = cliProcedure(syncPrsContract)(
-  ({ body }, ctx) => ({ code: 200 as const, ...syncPrs(ctx, body) }),
-);
+export const syncPrsProcedure = cliProcedure({
+  schema: withZodSchema(syncPrsContract),
+})({
+  handler: ({ body }, ctx) => ({ code: 200 as const, ...syncPrs(ctx, body) }),
+});
