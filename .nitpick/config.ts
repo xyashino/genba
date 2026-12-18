@@ -44,6 +44,7 @@ export default config({
     'create-order': { source: './skills/create-order' },
     'create-pr': { source: './skills/create-pr' },
     'do-ui': { source: './skills/do-ui' },
+    'eval-order': { source: './skills/eval-order' },
     evidence: { source: './skills/evidence' },
     'improve-factory': { source: './skills/improve-factory' },
     'plan-be': { source: './skills/plan-be' },
