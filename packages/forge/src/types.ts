@@ -2,6 +2,25 @@ export type ForgeProvider = 'github' | 'gitlab';
 
 export type PrOutcome = 'open' | 'merged' | 'closed';
 
+export type PrMergeable = 'mergeable' | 'conflicting' | 'unknown';
+
+export type PrInfo = {
+  number: number;
+  url: string;
+  state: PrOutcome;
+  headBranch: string;
+  baseBranch: string;
+  headSha: string;
+  mergeable: PrMergeable;
+};
+
+export type RebaseOutcome = 'clean' | 'conflict';
+
+export type AheadBehind = {
+  ahead: number;
+  behind: number;
+};
+
 export type CheckOutcome = 'passing' | 'failing' | 'pending';
 
 export type PrCheck = { name: string; outcome: CheckOutcome };
@@ -117,12 +136,18 @@ export type GitClient = {
   /** every commit in `sha..HEAD`, oldest first, with its full diff text */
   commitsSince(cwd: string, sha: string): Promise<CommitRecord[]>;
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
+  fetch(cwd: string, ref: string): Promise<void>;
+  rebase(cwd: string, onto: string): Promise<RebaseOutcome>;
+  rebaseAbort(cwd: string): Promise<void>;
+  isRebaseInProgress(cwd: string): Promise<boolean>;
+  aheadBehind(cwd: string, base: string, head: string): Promise<AheadBehind>;
 };
 
 export type RemoteForgeClient = {
   publishPr(spec: PublishPrSpec): Promise<ForgeResult>;
   upsertIssue(spec: UpsertIssueSpec): Promise<ForgeResult>;
   getPrStatus(cwd: string, prNumber: number): Promise<PrOutcome>;
+  getPrInfo(cwd: string, prNumber: number): Promise<PrInfo>;
   getPrChecks(cwd: string, prNumber: number): Promise<PrCheck[]>;
   checkAuth(cwd: string): Promise<boolean>;
 };

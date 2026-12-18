@@ -1,4 +1,5 @@
 import { ForgeError } from '@repo/forge/types';
+import type { PrInfo, PrMergeable } from '@repo/forge/types';
 import type { PrOutcome } from '@repo/contracts/enums';
 import type { Body, Section } from '../domain/description.ts';
 import type { PrCheck } from '../domain/ci.ts';
@@ -34,8 +35,10 @@ export type ForgePort = {
   publishPr(spec: PublishPrSpec): Promise<ForgeResult>;
   upsertAndonIssue(spec: AndonIssueSpec): Promise<ForgeResult>;
   getPrStatus(cwd: string, prNumber: number): Promise<PrOutcome>;
+  getPrInfo(cwd: string, prNumber: number): Promise<PrInfo>;
   getPrChecks(cwd: string, prNumber: number): Promise<PrCheck[]>;
   checkAuth(cwd: string): Promise<boolean>;
 };
 
 export { ForgeError };
+export type { PrInfo, PrMergeable };

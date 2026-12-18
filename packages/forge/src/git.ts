@@ -1,7 +1,14 @@
 import { resolve } from 'node:path';
 import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { AddedLine, CommitRecord, DiffStat, GitClient } from './types.ts';
+import type {
+  AddedLine,
+  AheadBehind,
+  CommitRecord,
+  DiffStat,
+  GitClient,
+  RebaseOutcome,
+} from './types.ts';
 
 const GIT = 'git';
 const REMOTE = 'origin';
@@ -68,21 +75,41 @@ const addedLinesOf = (patch: string): AddedLine[] => {
   return added;
 };
 
+const gitPath = async (
+  process: ProcessPort,
+  worktree: string,
+  subpath: string,
+): Promise<string> => {
+  const located = await process.run(
+    GIT,
+    ['rev-parse', '--git-path', subpath],
+    worktree,
+  );
+  if (located.exitCode !== 0) {
+    throw new Error(`git rev-parse failed: ${located.stderr.trim()}`);
+  }
+  return resolve(worktree, located.stdout.trim());
+};
+
+const rebaseInProgress = async (
+  process: ProcessPort,
+  fs: FsPort,
+  cwd: string,
+): Promise<boolean> => {
+  const [mergeDir, applyDir] = await Promise.all([
+    gitPath(process, cwd, 'rebase-merge'),
+    gitPath(process, cwd, 'rebase-apply'),
+  ]);
+  return (await fs.exists(mergeDir)) || (await fs.exists(applyDir));
+};
+
 const addInfoExclude = async (
   process: ProcessPort,
   fs: FsPort,
   worktree: string,
   pattern: string,
 ): Promise<void> => {
-  const located = await process.run(
-    GIT,
-    ['rev-parse', '--git-path', INFO_EXCLUDE],
-    worktree,
-  );
-  if (located.exitCode !== 0) {
-    throw new Error(`git rev-parse failed: ${located.stderr.trim()}`);
-  }
-  const file = resolve(worktree, located.stdout.trim());
+  const file = await gitPath(process, worktree, INFO_EXCLUDE);
   const current = (await fs.exists(file)) ? await fs.readText(file) : '';
   if (current.split('\n').includes(pattern)) return;
   const separator = current.length > 0 && !current.endsWith('\n') ? '\n' : '';
@@ -297,5 +324,31 @@ export const createGitClient = (
     hasCommit: async (cwd, sha) =>
       (await process.run(GIT, ['cat-file', '-e', `${sha}^{commit}`], cwd))
         .exitCode === 0,
+    fetch: async (cwd, ref) => {
+      await git(['fetch', REMOTE, ref], cwd);
+    },
+    rebase: async (cwd, onto): Promise<RebaseOutcome> => {
+      const wasInProgress = await rebaseInProgress(process, fs, cwd);
+      const result = await process.run(GIT, ['rebase', onto], cwd);
+      if (result.exitCode === 0) return 'clean';
+      if (!wasInProgress && (await rebaseInProgress(process, fs, cwd))) {
+        return 'conflict';
+      }
+      throw new Error(`git rebase failed: ${result.stderr.trim()}`);
+    },
+    rebaseAbort: async (cwd) => {
+      await git(['rebase', '--abort'], cwd);
+    },
+    isRebaseInProgress: (cwd) => rebaseInProgress(process, fs, cwd),
+    aheadBehind: async (cwd, base, head): Promise<AheadBehind> => {
+      const output = (
+        await git(
+          ['rev-list', '--left-right', '--count', `${base}...${head}`],
+          cwd,
+        )
+      ).trim();
+      const [behind = '0', ahead = '0'] = output.split(/\s+/);
+      return { ahead: Number(ahead), behind: Number(behind) };
+    },
   };
 };

@@ -24,7 +24,7 @@ sources:
   - .genba/memory/decisions/20261129-224849-genba-add-pr-templates.md
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: 0bbef51
+verifiedAt: db7bb36
 ---
 # Forge Delivery and Safety
 
@@ -35,6 +35,7 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - GitHub PR/issue edits MUST use `gh api` (not `gh pr edit`), because older `gh` releases [fail on Projects (classic)](../notes/forge/gh-edit-uses-api.md).
 - Andon issue lookup matches body marker (`genba:andon:<slug>`) without label filters so issues do not duplicate. Refused issue updates still return the found issue with warning `andon issue not updated`.
 - CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` (`SKIPPED` = pass) and head pipeline jobs on `glab` (ignores retried/skipped jobs).
+- PR info lookup (`ForgePort.getPrInfo`) maps `gh` `UNKNOWN` and `glab` `checking`/`unchecked`/`cannot_be_merged_recheck` `detailed_merge_status` to `mergeable: 'unknown'`; `glab` `has_conflicts` or `conflict` maps to `'conflicting'`.
 - `genba test pr` tests real forge create/update flows; never run in CI (needs write token and leaves test PR/issue).
 
 ## Order File Removal & Decision Records
