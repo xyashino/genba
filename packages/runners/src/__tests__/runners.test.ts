@@ -18,11 +18,10 @@ const argvOf = (
 };
 
 describe('runner catalog', () => {
-  it('knows the six CLIs', () => {
+  it('knows the five supported CLIs', () => {
     expect(catalog.names()).toEqual([
       'claude',
       'codex',
-      'cursor',
       'antigravity',
       'opencode',
       'copilot',
@@ -38,21 +37,6 @@ describe('runner catalog', () => {
         '--dangerously-bypass-approvals-and-sandbox',
         '--json',
         '-m',
-        'm1',
-        PROMPT,
-      ],
-    ],
-    [
-      'cursor',
-      [
-        'cursor-agent',
-        '-p',
-        '--force',
-        '--trust',
-        '--approve-mcps',
-        '--output-format',
-        'json',
-        '--model',
         'm1',
         PROMPT,
       ],
@@ -127,7 +111,7 @@ describe('runner catalog', () => {
     expect([line.command, ...line.args]).toEqual(argv);
   });
 
-  it.each(['codex', 'cursor', 'opencode', 'copilot'])(
+  it.each(['codex', 'opencode', 'copilot'])(
     'gives %s the same command headless or not',
     (name) => {
       const headless = catalog.commandLine(name, PROMPT_FILE);
@@ -139,7 +123,6 @@ describe('runner catalog', () => {
   );
 
   it.each([
-    ['cursor', ['--mode', 'plan']],
     ['copilot', ['--deny-tool', 'write']],
     ['claude', ['--disallowedTools', 'Write,Edit,MultiEdit,NotebookEdit']],
   ])('restricts %s in read mode', (name, flags) => {
@@ -188,7 +171,6 @@ describe('runner catalog', () => {
   it.each([
     ['claude', true],
     ['codex', true],
-    ['cursor', true],
     ['antigravity', false],
     ['opencode', false],
     ['copilot', true],
@@ -234,9 +216,9 @@ describe('runner catalog', () => {
     ['claude', true, true],
     ['antigravity', true, true],
     ['codex', true, false],
-    ['cursor', true, false],
     ['opencode', true, false],
     ['copilot', true, false],
+    ['cursor', false, false],
     ['unknown', false, false],
   ])(
     'reports headless=%s and interactive=%s mode support for %s',
@@ -351,12 +333,7 @@ describe('runner output', () => {
     });
   });
 
-  it('reads cursor, opencode and copilot sessions and metrics', () => {
-    const cursorLog = JSON.stringify({
-      type: 'result',
-      session_id: 'cur_1',
-      total_cost_usd: 0.05,
-    });
+  it('reads opencode and copilot sessions and metrics', () => {
     const opencodeLog = [
       'https://opncd.ai/s/abc123',
       JSON.stringify({
@@ -384,10 +361,6 @@ describe('runner output', () => {
       }),
     ].join('\n');
 
-    expect(catalog.parseOutput('cursor', cursorLog)).toEqual({
-      costUsd: 0.05,
-      session: { id: 'cur_1', command: 'cursor-agent --resume cur_1' },
-    });
     expect(catalog.parseOutput('opencode', opencodeLog)).toEqual({
       costUsd: 0.02,
       usage: {
@@ -413,15 +386,17 @@ describe('runner output', () => {
     });
   });
 
-  it.each(['claude', 'codex', 'cursor', 'antigravity', 'opencode', 'copilot'])(
+  it.each(['claude', 'codex', 'antigravity', 'opencode', 'copilot'])(
     'omits usage for %s when the log has none',
     (name) => {
       expect(catalog.parseOutput(name, 'plain text\n')).toStrictEqual({});
     },
   );
 
-  it('reads nothing for an unknown runner', () => {
+  it('reads nothing for an unknown or removed runner', () => {
     expect(catalog.parseOutput('unknown', 'plain text\n')).toBeUndefined();
+    expect(catalog.parseOutput('cursor', 'plain text\n')).toBeUndefined();
+    expect(catalog.commandLine('cursor', PROMPT_FILE)).toBeUndefined();
   });
 });
 
@@ -430,7 +405,7 @@ describe('runner runtimes and models', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reports runtime capabilities for all six runners', async () => {
+  it('reports runtime capabilities for all five runners', async () => {
     const probed = createRunnerCatalog(
       async (binary) => binary === 'agy' || binary === 'opencode',
     );
@@ -449,14 +424,6 @@ describe('runner runtimes and models', () => {
       {
         name: 'codex',
         binary: 'codex',
-        installed: false,
-        restrictsReadMode: true,
-        modes: ['headless'],
-        supportsModels: false,
-      },
-      {
-        name: 'cursor',
-        binary: 'cursor-agent',
         installed: false,
         restrictsReadMode: true,
         modes: ['headless'],

@@ -9,14 +9,12 @@ import { childEnvOf } from './child-env.ts';
 import { claudeRunner } from './claude.ts';
 import { codexRunner } from './codex.ts';
 import { copilotRunner } from './copilot.ts';
-import { cursorRunner } from './cursor.ts';
 import { opencodeRunner } from './opencode.ts';
 import type { RunnerAdapter } from './runner.ts';
 
 const ADAPTERS: readonly RunnerAdapter[] = [
   claudeRunner,
   codexRunner,
-  cursorRunner,
   antigravityRunner,
   opencodeRunner,
   copilotRunner,

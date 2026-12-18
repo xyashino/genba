@@ -59,7 +59,7 @@ Line YAML (`packages/line/src/line.ts`):
 - `stations`: `kind: operator` (`operator: <name>`) or `kind: inspection` (`exec: [...]`, `onFail: { retry, max }`).
 - `deliver`: `{ commit, report, to: new-pr, requireAdr }`. `requireAdr: true` requires one new `<memory>/decisions/` file.
 - Unknown keys rejected; `timeout` uses `s`, `m`, `h` (default `30m`).
-- Read-mode support per runner: `claude` denies edit tools (shell can write); `codex` `workspace-write` with loopback (edits caught by guard + restore); `opencode` / `antigravity` have no read mode; `cursor` / `copilot` untested.
+- Read-mode support per runner: `claude` denies edit tools (shell can write); `codex` `workspace-write` with loopback (edits caught by guard + restore); `opencode` / `antigravity` have no read mode; `copilot` untested.
 
 ## `ROLE.md` Contract & Live Guards
 

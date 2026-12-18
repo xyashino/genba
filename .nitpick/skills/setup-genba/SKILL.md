@@ -31,7 +31,7 @@ gh auth status                   # GitHub; or: glab auth status (GitLab)
 command -v claude                # runner: claude is the verified one
 ```
 
-The README lists other runners (`codex`, `copilot`, `cursor`, `opencode`, `antigravity`). They are unverified.
+The README lists other runners (`codex`, `copilot`, `opencode`, `antigravity`). They are unverified.
 
 If `herdr: true` is set in `.genba/config.json`, a herdr server must be running. Start it as herdr's own docs say (`herdr --help` lists commands).
 
