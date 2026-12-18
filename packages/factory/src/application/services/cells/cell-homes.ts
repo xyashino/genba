@@ -16,7 +16,10 @@ import type { WorkspacePort } from '@repo/host/ports/workspace.port';
 
 export type CellHomes = {
   /** a fresh log and workspace; after a crash the old log is kept */
-  open(cellId: string, options: { crashed: boolean }): Promise<void>;
+  open(
+    cellId: string,
+    options: { crashed: boolean; herdr?: boolean },
+  ): Promise<void>;
   close(cellId: string): Promise<void>;
   /** every Cell that left something behind */
   known(): Promise<string[]>;
@@ -55,7 +58,7 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
   };
 
   return {
-    open: async (cellId, { crashed }) => {
+    open: async (cellId, { crashed, herdr: herdrOverride }) => {
       const events = at(timelinePathOf(cellId));
       let kept = '';
       if (crashed) {
@@ -71,7 +74,7 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
       }
       await deps.fs.writeText(events, '', 0o600);
       const { herdr, project } = await manifest();
-      if (herdr) {
+      if (herdrOverride ?? herdr) {
         await deps.workspaces.ensure(
           workspaceLabelOf(project, deps.repoRoot, cellId),
           logsCommandOf(deps.selfCommand, cellId),

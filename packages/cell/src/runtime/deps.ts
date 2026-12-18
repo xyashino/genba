@@ -28,6 +28,7 @@ export type CellWiring = Pick<
       | 'skipOrderRemoval'
       | 'herdr'
       | 'replacesSha'
+      | 'fallbackLine'
     >
   >;
 

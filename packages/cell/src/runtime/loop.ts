@@ -293,6 +293,7 @@ const runJob = async (
         deps.repoRoot,
         order.line,
         manifest?.operators,
+        deps.fallbackLine,
       ),
     });
   } catch (error) {
