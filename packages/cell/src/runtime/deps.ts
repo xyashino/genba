@@ -7,11 +7,11 @@ import { createLoopbackEndpoint } from '../adapters/operator-endpoint/loopback.t
 import { selfCommand } from '@repo/host/process/self';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createSystemClock } from '@repo/host/process/system-clock';
-import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
-import { createHeadlessRunner } from '../adapters/runners/headless.ts';
-import { createHerdrRunner } from '../adapters/runners/herdr.ts';
+import { createRunnerCatalog } from '@repo/runners/catalog';
+import { createHeadlessRunner } from '@repo/runners/headless';
+import { createHerdrRunner } from '@repo/runners/herdr';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
-import { createRoutingRunner } from '../adapters/runners/routing.ts';
+import { createRoutingRunner } from '@repo/runners/routing';
 import { DATA_DIR } from '@repo/line/runtime-paths';
 import type { LoopDeps } from './loop.ts';
 

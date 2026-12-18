@@ -26,8 +26,11 @@ sources:
   - .genba/memory/decisions/20261217-213755-genba-add-typed-hono-adapter.md
   - .genba/memory/decisions/20261217-214549-genba-extract-bootstrap-transport.md
   - .genba/memory/decisions/20261217-215400-genba-clean-factory-layer-boundaries.md
+  - .genba/memory/decisions/20261214-221200-runners-extract-runners-package.md
+  - packages/runners/package.json
 verifiedAt: 1e48489
 ---
+
 # Architecture and Tooling
 
 See [Index](./index.md), [Runtime & Domain Boundaries](./boundaries.md), and [Migration Plan](./migration.md).
@@ -37,6 +40,7 @@ See [Index](./index.md), [Runtime & Domain Boundaries](./boundaries.md), and [Mi
 Rule: **`apps/` = deployable entrypoints** (never import another app's `src/`); **`packages/` = isolated runtime and domain libraries** enforced by `package.json` dependencies.
 
 Why Hono Factory lives in `packages/factory`:
+
 1. **Single binary distribution**: `apps/genba` compiles (`bun build --compile`) into one `genba` binary covering CLI, Factory (`__daemon`), Cell (`__cell`), and `operator`.
 2. **Zero-port `--once` mode**: `genba run --once` imports `@repo/factory/embedded` and calls Hono `app.request()` against `:memory:` SQLite — no extra binary, no TCP port, same HTTP contracts.
 3. **Hard runtime isolation**: `packages/factory` and `packages/cell` never import each other.
@@ -47,26 +51,27 @@ Why Hono Factory lives in `packages/factory`:
 
 Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan](./migration.md) phases 5-6).
 
-| App          | Artifact                       | Responsibility |
-| :----------- | :----------------------------- | :--- |
-| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI, `genba operator` client, built-in line templates, `--once` composition |
+| App          | Artifact                       | Responsibility                                                                                                            |
+| :----------- | :----------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `apps/genba` | Single compiled `genba` binary | Thin shell: `bin.ts` lazy dispatch, human CLI, `genba operator` client, built-in line templates, `--once` composition     |
 | `apps/hub`   | Optional `genba-hub` server    | Standalone multi-factory Hono server: registry, read projections, SSE fan-out, command outbox (never embedded in `genba`) |
-| `apps/web`   | Optional supervisor Web UI     | Single frontend targeting `apps/hub` or local Factory loopback |
+| `apps/web`   | Optional supervisor Web UI     | Single frontend targeting `apps/hub` or local Factory loopback                                                            |
 
 ### `packages/` (Layered Modules)
 
-| Layer | Package | Responsibility |
-| :--- | :--- | :--- |
-| **0: Kits & OS** | `packages/contract-kit` | Shared Zod contract and HTTP reply helpers |
-| **0: Kits & OS** | `packages/sqlite-kit` | `bun:sqlite` + Drizzle client and embedded migrations |
-| **0: Kits & OS** | `packages/prompt` | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`) |
-| **0: Kits & OS** | `packages/host` | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces` |
-| **0: Kits & OS** | `packages/forge` | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath |
-| **1: Shared Domain** | `packages/contracts` | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`) |
-| **1: Shared Domain** | `packages/line` | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO) |
-| **2: Runtimes** | `packages/factory` | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes |
-| **2: Runtimes** | `packages/cell` | Worker runtime: Cell loop, worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`, `memory`), `ROLE.md` guards, adapters, git via `@repo/forge/git`, read-only `@repo/cell/probes` |
-| **Tooling** | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs |
+| Layer                | Package                                                                    | Responsibility                                                                                                                                                                                                                           |
+| :------------------- | :------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **0: Kits & OS**     | `packages/contract-kit`                                                    | Shared Zod contract and HTTP reply helpers                                                                                                                                                                                               |
+| **0: Kits & OS**     | `packages/sqlite-kit`                                                      | `bun:sqlite` + Drizzle client and embedded migrations                                                                                                                                                                                    |
+| **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                |
+| **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                            |
+| **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge`; subpaths `client`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`; `cell` uses `git` subpath                                                                              |
+| **0: Kits & OS**     | `packages/runners`                                                         | CLI runner ports (`RunnerPort`, `RunnerCatalogPort`), `childEnvOf` allowlist, headless/herdr runners, and 6 AI CLI adapters (`claude`, `codex`, `cursor`, `antigravity`, `opencode`, `copilot`); needs only `@repo/host` and `zod`       |
+| **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                              |
+| **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                              |
+| **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                            |
+| **2: Runtimes**      | `packages/cell`                                                            | Worker runtime: Cell loop, worktree lifecycle & changeover hooks, stations (`operator`, `inspection`, `mechanic`, `deliver`, `escalate`, `memory`), `ROLE.md` guards, adapters, git via `@repo/forge/git`, read-only `@repo/cell/probes` |
+| **Tooling**          | `packages/nitpick`, `packages/eslint-config`, `packages/typescript-config` | Optional AI rules/skills checker (never imported by `apps/genba`, `factory`, or `cell`) and shared configs                                                                                                                               |
 
 ## Package Dependency Graph & Forbidden Edges
 
@@ -94,14 +99,17 @@ flowchart LR
   CEL --> CTR
   CEL --> PRM["packages/prompt"]
   CEL --> FRG["packages/forge"]
+  CEL --> RUN["packages/runners"]
 
   FRG --> HST
+  RUN --> HST
 
   LIN --> CTR
   LIN --> CK
 ```
 
 Hard walls (ESLint + `package.json`):
+
 - `packages/factory` never imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners (`packages/factory/eslint.config.mjs`); `domain/` stays pure; `application/` and `db/` never import Hono or adapters.
 - `packages/cell` never imports `packages/factory`, `packages/sqlite-kit`, or `apps/genba` (`packages/cell/eslint.config.mjs`); `domain/` stays pure with zero node/bun IO.
 - `packages/line` never imports `packages/host`, `packages/sqlite-kit`, `packages/factory`, or `packages/cell` (pure domain, zero IO).
@@ -110,6 +118,7 @@ Hard walls (ESLint + `package.json`):
 - `apps/web` never imports runtime packages (only `packages/contracts`).
 - `apps/genba`, `packages/factory`, and `packages/cell` never depend on `packages/nitpick`.
 - `packages/factory`, `packages/line`, `apps/hub`, and `apps/web` must not depend on `@repo/forge`. `packages/cell` uses `@repo/forge/git` only until markers unify ([boundaries](./boundaries.md#git--forge-ownership)).
+- `packages/runners` depends only on `@repo/host` and `zod` — never on `@repo/forge`, `@repo/line`, `@repo/prompt`, `@repo/factory`, or `@repo/sqlite-kit`. `packages/factory` and `packages/line` stay free of `@repo/runners` and `@repo/cell`.
 
 ## Inside Each Module
 
@@ -147,10 +156,9 @@ packages/factory/src/
 packages/cell/src/
 ├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota
 ├── builtin/                # Built-in ROLE.md templates (builder, doctor, kaizen, mechanic, planner)
-├── ports/                  # git, forge, runner, operator, loopback-api
+├── ports/                  # git, forge, operator, loopback-api
 ├── adapters/
 │   ├── forge/              # gh / glab router + auth/PR probes
-│   ├── runners/            # claude, codex, copilot, cursor, opencode, antigravity, herdr, headless
 │   ├── operator-endpoint/  # per-job loopback server for `genba operator`
 │   └── http/               # loopback-api client talking to Factory
 ├── runtime/

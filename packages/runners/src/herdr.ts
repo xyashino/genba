@@ -9,12 +9,8 @@ import {
 import { dirname, join } from 'node:path';
 import type { WorkspacePort } from '@repo/host/ports/workspace.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type {
-  RunHandle,
-  RunnerPort,
-  RunSpec,
-} from '../../ports/runner.port.ts';
-import { childEnvOf } from '../process/child-env.ts';
+import type { RunHandle, RunnerPort, RunSpec } from './runner.port.ts';
+import { childEnvOf } from './child-env.ts';
 
 const HERDR = 'herdr';
 const POLL_MS = 200;

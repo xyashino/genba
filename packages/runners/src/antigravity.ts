@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { RunnerReport } from '../../ports/runner.port.ts';
+import type { RunnerReport } from './runner.port.ts';
 import { jsonLinesOf } from './json-lines.ts';
 import { promptFor } from './runner.ts';
 import type { CommandSpec, RunnerAdapter } from './runner.ts';

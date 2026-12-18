@@ -49,6 +49,7 @@
         "@repo/host": "workspace:*",
         "@repo/line": "workspace:*",
         "@repo/prompt": "workspace:*",
+        "@repo/runners": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -220,6 +221,23 @@
         "vitest": "catalog:",
       },
     },
+    "packages/runners": {
+      "name": "@repo/runners",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/host": "workspace:*",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/eslint-config": "workspace:*",
+        "@repo/typescript-config": "workspace:*",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "eslint": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/sqlite-kit": {
       "name": "@repo/sqlite-kit",
       "version": "0.0.0",
@@ -362,6 +380,8 @@
     "@repo/nitpick": ["@repo/nitpick@workspace:packages/nitpick"],
 
     "@repo/prompt": ["@repo/prompt@workspace:packages/prompt"],
+
+    "@repo/runners": ["@repo/runners@workspace:packages/runners"],
 
     "@repo/sqlite-kit": ["@repo/sqlite-kit@workspace:packages/sqlite-kit"],
 

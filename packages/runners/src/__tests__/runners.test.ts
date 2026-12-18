@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRunnerCatalog } from '../adapters/runners/catalog.ts';
+import { createRunnerCatalog } from '../catalog.ts';
 
 const PROMPT_FILE = '.cell/build/prompt.md';
 const PROMPT = `Read ${PROMPT_FILE} and follow the instructions in it.`;

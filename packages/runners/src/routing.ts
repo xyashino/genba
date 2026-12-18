@@ -1,4 +1,4 @@
-import type { RunnerPort } from '../../ports/runner.port.ts';
+import type { RunnerPort } from './runner.port.ts';
 
 export const createRoutingRunner = (
   headless: RunnerPort,

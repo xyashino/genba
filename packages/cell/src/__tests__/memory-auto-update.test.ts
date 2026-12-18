@@ -13,7 +13,7 @@ import type {
   OperatorEndpointPort,
   OperatorHandler,
 } from '../ports/operator.port.ts';
-import type { RunnerCatalogPort, RunnerPort } from '../ports/runner.port.ts';
+import type { RunnerCatalogPort, RunnerPort } from '@repo/runners/runner.port';
 
 const REPO = '/repo';
 const WORKTREE = '/repo/.worktrees/add-login';

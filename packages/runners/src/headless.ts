@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { childEnvOf } from '../process/child-env.ts';
+import { childEnvOf } from './child-env.ts';
 import type {
   RunHandle,
   RunnerPort,
   RunOutcome,
   RunSpec,
-} from '../../ports/runner.port.ts';
+} from './runner.port.ts';
 
 const KILL_AFTER_MS = 5_000;
 const SPAWN_FAILED_EXIT = 127;
