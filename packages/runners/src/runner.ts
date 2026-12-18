@@ -14,10 +14,10 @@ export type RunnerAdapter = {
   restrictsReadMode: boolean;
   /** parent variables this CLI authenticates with, by name or `PREFIX*` */
   authEnv: readonly string[];
-  /** argv, binary first */
-  buildCommand(spec: CommandSpec): string[];
-  /** argv for a headless run; the same as buildCommand for most CLIs */
-  buildHeadlessCommand(spec: CommandSpec): string[];
+  /** argv for a headless run, binary first */
+  buildHeadlessCommand?(spec: CommandSpec): string[];
+  /** argv for an interactive run, binary first */
+  buildInteractiveCommand?(spec: CommandSpec): string[];
   parseOutput?(log: string): RunnerReport;
 };
 

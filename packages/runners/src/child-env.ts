@@ -1,4 +1,4 @@
-const PROTECTED_PREFIX = 'GENBA_';
+const DEFAULT_PROTECTED_PREFIXES: readonly string[] = ['GENBA_'];
 const IS_WINDOWS = process.platform === 'win32';
 // Patterns: an exact name, or a prefix ending in `*`.
 const BASE_ENV = [
@@ -54,12 +54,16 @@ export const childEnvOf = (
   extra: Readonly<Record<string, string>>,
   inherit: readonly string[] = [],
   parent: Env = process.env,
+  protectedPrefixes: readonly string[] = DEFAULT_PROTECTED_PREFIXES,
 ): Record<string, string> => {
   const patterns = [...BASE_ENV, ...inherit];
+  const normalizedPrefixes = protectedPrefixes.map(normalized);
   const inherited = Object.entries(parent).filter(
     (entry): entry is [string, string] =>
       entry[1] !== undefined &&
-      !normalized(entry[0]).startsWith(PROTECTED_PREFIX) &&
+      !normalizedPrefixes.some((prefix) =>
+        normalized(entry[0]).startsWith(prefix),
+      ) &&
       patterns.some((pattern) => matches(entry[0], pattern)),
   );
   return { ...Object.fromEntries(inherited), ...extra };

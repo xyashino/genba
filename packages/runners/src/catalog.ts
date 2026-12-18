@@ -16,40 +16,51 @@ const ADAPTERS: readonly RunnerAdapter[] = [
   copilotRunner,
 ];
 
-const BY_NAME = new Map(ADAPTERS.map((adapter) => [adapter.name, adapter]));
-
 export type BinaryProbe = (binary: string) => Promise<boolean>;
 
 const onPath: BinaryProbe = async (binary) => Bun.which(binary) !== null;
 
 export const createRunnerCatalog = (
   probe: BinaryProbe = onPath,
-): RunnerCatalogPort => ({
-  names: () => ADAPTERS.map((adapter) => adapter.name),
-  isInstalled: async (name) => {
-    const adapter = BY_NAME.get(name);
-    return adapter !== undefined && (await probe(adapter.binary));
-  },
-  restrictsReadMode: (name) => BY_NAME.get(name)?.restrictsReadMode ?? false,
-  authEnv: (name) => BY_NAME.get(name)?.authEnv ?? [],
-  commandLine: (name, promptFile, options = {}) => {
-    const adapter = BY_NAME.get(name);
-    if (adapter === undefined) return undefined;
-    const spec = {
-      promptFile,
-      model: options.model,
-      permission: options.permission ?? 'write',
-    };
-    const argv =
-      (options.headless ?? true)
-        ? adapter.buildHeadlessCommand(spec)
-        : adapter.buildCommand(spec);
-    const [command = '', ...args] = argv;
-    return { command, args };
-  },
-  parseOutput: (name, log) => {
-    const adapter = BY_NAME.get(name);
-    if (adapter === undefined) return undefined;
-    return adapter.parseOutput?.(log) ?? {};
-  },
-});
+  adapters: readonly RunnerAdapter[] = ADAPTERS,
+): RunnerCatalogPort => {
+  const byName = new Map(adapters.map((adapter) => [adapter.name, adapter]));
+  return {
+    names: () => adapters.map((adapter) => adapter.name),
+    isInstalled: async (name) => {
+      const adapter = byName.get(name);
+      return adapter !== undefined && (await probe(adapter.binary));
+    },
+    supportsMode: (name, mode) => {
+      const adapter = byName.get(name);
+      if (adapter === undefined) return false;
+      return mode === 'headless'
+        ? adapter.buildHeadlessCommand !== undefined
+        : adapter.buildInteractiveCommand !== undefined;
+    },
+    restrictsReadMode: (name) => byName.get(name)?.restrictsReadMode ?? false,
+    authEnv: (name) => byName.get(name)?.authEnv ?? [],
+    commandLine: (name, promptFile, options = {}) => {
+      const adapter = byName.get(name);
+      if (adapter === undefined) return undefined;
+      const spec = {
+        promptFile,
+        model: options.model,
+        permission: options.permission ?? 'write',
+      };
+      const argv =
+        (options.headless ?? true)
+          ? adapter.buildHeadlessCommand?.(spec)
+          : (adapter.buildInteractiveCommand?.(spec) ??
+            adapter.buildHeadlessCommand?.(spec));
+      if (argv === undefined) return undefined;
+      const [command = '', ...args] = argv;
+      return { command, args };
+    },
+    parseOutput: (name, log) => {
+      const adapter = byName.get(name);
+      if (adapter === undefined) return undefined;
+      return adapter.parseOutput?.(log) ?? {};
+    },
+  };
+};

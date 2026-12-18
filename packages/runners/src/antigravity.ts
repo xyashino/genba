@@ -71,7 +71,7 @@ export const antigravityRunner: RunnerAdapter = {
   // `--mode plan` stops every shell call, so `genba operator` cannot run; `--sandbox` blocks nothing extra
   restrictsReadMode: false,
   authEnv: ['GOOGLE_*', 'GEMINI_*', 'ANTIGRAVITY_*'],
-  buildCommand: (spec) => [
+  buildInteractiveCommand: (spec) => [
     BINARY,
     '--new-project',
     '--mode',

@@ -59,13 +59,21 @@ export type RunnerReport = {
   session?: SessionRef;
 };
 
+export type RunnerMode = 'headless' | 'interactive';
+
 export type RunnerCatalogPort = {
   names(): readonly string[];
   isInstalled(name: string): Promise<boolean>;
+  supportsMode(name: string, mode: RunnerMode): boolean;
   /** false when `read` permission adds no restriction for this CLI */
   restrictsReadMode(name: string): boolean;
   /** parent variables the CLI needs to authenticate, by name or `PREFIX*` */
   authEnv(name: string): readonly string[];
+  /**
+   * Builds the command line for a runner.
+   * Returns `undefined` if the runner is unknown or lacks the requested mode
+   * (headless never falls back to interactive; interactive falls back to headless if available).
+   */
   commandLine(
     name: string,
     promptFile: string,

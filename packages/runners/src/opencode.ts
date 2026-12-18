@@ -97,7 +97,6 @@ export const opencodeRunner: RunnerAdapter = {
     'GOOGLE_*',
     'OPENROUTER_*',
   ],
-  buildCommand: buildArgv,
   buildHeadlessCommand: buildArgv,
   parseOutput,
 };

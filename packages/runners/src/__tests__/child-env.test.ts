@@ -92,4 +92,30 @@ describe('child environment', () => {
       childEnvOf({}, ['MY_TEST_*'], { ...parent, MY_TEST_HOST: 'db' }),
     ).toHaveProperty('MY_TEST_HOST', 'db');
   });
+
+  it('blocks default GENBA_ prefix even when listed in inherit', () => {
+    expect(childEnvOf({}, ['GENBA_*'], parent)).not.toHaveProperty(
+      'GENBA_CYCLE_TOKEN',
+    );
+  });
+
+  it('blocks custom protectedPrefixes while allowing non-protected prefixes', () => {
+    const customParent = {
+      ...parent,
+      CUSTOM_SECRET: 'secret',
+    };
+
+    const env = childEnvOf({}, ['CUSTOM_*', 'GENBA_*'], customParent, [
+      'CUSTOM_',
+    ]);
+
+    expect(env).not.toHaveProperty('CUSTOM_SECRET');
+    expect(env).toHaveProperty('GENBA_CYCLE_TOKEN', 'fake-cycle');
+  });
+
+  it('allows all inherited variables when protectedPrefixes is empty', () => {
+    const env = childEnvOf({}, ['GENBA_*'], parent, []);
+
+    expect(env).toHaveProperty('GENBA_CYCLE_TOKEN', 'fake-cycle');
+  });
 });
