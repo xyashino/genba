@@ -19,7 +19,17 @@ export type CellWiring = Pick<
   LoopDeps,
   'cellId' | 'repoRoot' | 'api' | 'signal' | 'trackRunner' | 'log'
 > &
-  Partial<Pick<LoopDeps, 'deliver' | 'baseRef'>>;
+  Partial<
+    Pick<
+      LoopDeps,
+      | 'deliver'
+      | 'baseRef'
+      | 'branch'
+      | 'skipOrderRemoval'
+      | 'herdr'
+      | 'replacesSha'
+    >
+  >;
 
 export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
   const processes = createProcessAdapter();

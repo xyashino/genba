@@ -117,7 +117,7 @@ export const ensureWorktree = async (
   const { git, fs, repoRoot, assignment } = job;
   const { slug } = assignment.order;
   const path = worktreePathOf(repoRoot, slug);
-  const branch = orderBranchOf(slug);
+  const branch = job.branch ?? orderBranchOf(slug);
   const baseBranch = await resolveBaseBranch(job);
   await git.excludeLocally(repoRoot, `${WORKTREES_DIR}/`);
   await git.excludeLocally(repoRoot, `${DATA_DIR}/`);
@@ -144,7 +144,13 @@ export const ensureWorktree = async (
   }
   await git.excludeLocally(path, `${CELL_DIR}/`);
   if (needsRoot) await fs.writeText(rootMarker, 'done\n');
-  if (replaced !== null) await recordReplaceable(job, path, replaced);
+  const replacesSha =
+    replaced ??
+    (job.replacesSha !== undefined &&
+    (await replacedBy(job, path)) === undefined
+      ? job.replacesSha
+      : null);
+  if (replacesSha !== null) await recordReplaceable(job, path, replacesSha);
   const baseSha = await git.mergeBase(
     path,
     await git.baseRef(path, baseBranch),

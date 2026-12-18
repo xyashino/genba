@@ -16,6 +16,7 @@ import type { OperatorResponse } from '../ports/operator.port.ts';
 import type { RunnerReport } from '@repo/runners/runner.port';
 import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
+  herdrOf,
   readIfPresent,
   roleOf,
   runTracked,
@@ -362,15 +363,16 @@ export const runAgent = async (
     `${agent.runner} ${agent.model ?? 'default'} ${permission}`,
   );
   let end: ProcessEnd;
+  const herdr = herdrOf(job);
   try {
     const line = job.catalog.commandLine(
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
-      { model: agent.model, permission, headless: !job.manifest.herdr },
+      { model: agent.model, permission, headless: !herdr },
     );
     if (line === undefined) {
       throw new Error(
-        `Runner "${agent.runner}" does not support ${job.manifest.herdr ? 'interactive or headless' : 'headless'} mode`,
+        `Runner "${agent.runner}" does not support ${herdr ? 'interactive or headless' : 'headless'} mode`,
       );
     }
     end = await runTracked(
@@ -384,7 +386,7 @@ export const runAgent = async (
           ...job.manifest.envAllowlist,
         ],
         logPath,
-        ...(job.manifest.herdr
+        ...(herdr
           ? {
               pane: {
                 workspace: workspaceLabelOf(
@@ -455,7 +457,12 @@ export const runOperatorStation = async (
           ],
         }
       : judged;
-  if (outcome.kind === 'passed' && agent.permission === 'write') {
+  const role = await roleOf(job, agent.profile);
+  if (
+    outcome.kind === 'passed' &&
+    agent.permission === 'write' &&
+    !role.config.guards.preserveCommits
+  ) {
     await checkpoint(
       job,
       workspace,

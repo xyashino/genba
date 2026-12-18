@@ -213,4 +213,49 @@ describe('Role contracts and live guards', () => {
 
     expect(violations).toHaveLength(3);
   });
+
+  it('enforces preserveCommits guard for in-progress rebase and dirty tree and inherits via extends', () => {
+    const rebaser = parseRole(
+      '---\nid: rebaser\nstage: runtime\noutputs:\n  report:\n    file: report.md\nguards:\n  preserveCommits: true\n---\nbody\n',
+    );
+    const extended = parseRole(
+      '---\nid: rebaser\nstage: runtime\nextends: builtin:rebaser\n---\n',
+      {
+        rebaser:
+          '---\nid: rebaser\nstage: runtime\noutputs:\n  report:\n    file: report.md\nguards:\n  preserveCommits: true\n---\nbody\n',
+      },
+    );
+    expect(extended.config.guards.preserveCommits).toBe(true);
+
+    expect(
+      validateRoleGuards(
+        rebaser,
+        {
+          changedPaths: [],
+          orderPaths: [],
+          outputs: { 'report.md': 'resolved' },
+          rebaseInProgress: true,
+          isClean: false,
+        },
+        'write',
+      ),
+    ).toEqual([
+      'role "rebaser" cannot finish while a rebase is still in progress',
+      'role "rebaser" requires a clean worktree after rebase',
+    ]);
+
+    expect(
+      validateRoleGuards(
+        rebaser,
+        {
+          changedPaths: [],
+          orderPaths: [],
+          outputs: { 'report.md': 'resolved' },
+          rebaseInProgress: false,
+          isClean: true,
+        },
+        'write',
+      ),
+    ).toEqual([]);
+  });
 });

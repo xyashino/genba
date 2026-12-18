@@ -46,6 +46,10 @@ export type CellDeps = {
   signal: AbortSignal;
   deliver?: boolean;
   baseRef?: string;
+  branch?: string;
+  skipOrderRemoval?: boolean;
+  herdr?: boolean;
+  replacesSha?: string;
 };
 
 export type JobContext = CellDeps & {
@@ -193,3 +197,7 @@ export const roleOf = async (
 
 export const deliversOf = (deps: Pick<CellDeps, 'deliver'>): boolean =>
   deps.deliver !== false;
+
+export const herdrOf = (
+  deps: Pick<JobContext, 'herdr' | 'manifest'>,
+): boolean => deps.herdr ?? deps.manifest.herdr;
