@@ -27,6 +27,7 @@
         "@repo/factory": "workspace:*",
         "@repo/host": "workspace:*",
         "@repo/line": "workspace:*",
+        "@repo/runners": "workspace:*",
         "yaml": "catalog:",
         "zod": "catalog:",
       },

@@ -42,6 +42,10 @@ const dispatch = async (argv: string[]): Promise<number> => {
       const { runCell } = await import('@repo/cell/main');
       return runCell(rest[0] ?? '');
     }
+    case '__exec': {
+      const { runPaneSpec } = await import('@repo/runners/pane-exec');
+      return runPaneSpec(rest[0] ?? '');
+    }
     default: {
       const { runCli } = await import('./cli/main.ts');
       return runCli(argv);
