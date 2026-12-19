@@ -54,6 +54,7 @@ describe('cli router', () => {
     ['queue', '--force'],
     ['clean', '--all'],
     ['watch', '--full', '--json'],
+    ['watch', '--clear'],
     ['rebase', 'a', 'b'],
     ['rebase', '--unknown'],
   ])('rejects invalid flag combination %s %s', async (...argv) => {

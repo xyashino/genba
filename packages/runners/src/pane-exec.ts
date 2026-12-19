@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 const SPAWN_FAILED_EXIT = 127;
 const SIGNAL_EXIT = -1;
+export const CLEAR_SCREEN = '\x1b[2J\x1b[3J\x1b[H';
 
 const paneSpecSchema = z.object({
   cwd: z.string().min(1),
@@ -15,6 +16,11 @@ const paneSpecSchema = z.object({
 });
 
 export type PaneSpec = z.infer<typeof paneSpecSchema>;
+
+export type RunPaneSpecOptions = {
+  isTTY?: boolean;
+  write?: (chunk: string) => void;
+};
 
 const extractExitFile = (raw: unknown): string | undefined => {
   if (typeof raw !== 'object' || raw === null) return undefined;
@@ -48,7 +54,10 @@ const spawnChild = (spec: PaneSpec): Promise<number> =>
     }
   });
 
-export const runPaneSpec = async (specPath: string): Promise<number> => {
+export const runPaneSpec = async (
+  specPath: string,
+  options: RunPaneSpecOptions = {},
+): Promise<number> => {
   if (specPath.length === 0) return SPAWN_FAILED_EXIT;
   let raw: unknown;
   try {
@@ -66,6 +75,11 @@ export const runPaneSpec = async (specPath: string): Promise<number> => {
   }
   const spec = parsed.data;
   writeFileSync(spec.pidFile, String(process.pid));
+  const isTTY = options.isTTY ?? Boolean(process.stdout.isTTY);
+  if (isTTY) {
+    const write = options.write ?? ((chunk) => process.stdout.write(chunk));
+    write(CLEAR_SCREEN);
+  }
   const code = await spawnChild(spec);
   writeExit(spec.exitFile, code);
   return code;

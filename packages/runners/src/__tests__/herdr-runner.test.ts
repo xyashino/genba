@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from '../herdr.ts';
-import { runPaneSpec } from '../pane-exec.ts';
+import { CLEAR_SCREEN, runPaneSpec } from '../pane-exec.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 
@@ -100,6 +100,57 @@ describe('pane-exec', () => {
     expect(recorded.env).not.toHaveProperty('GITHUB_TOKEN');
     expect(readFileSync(pidFile, 'utf8')).toBe(String(process.pid));
     expect(readFileSync(exitFile, 'utf8')).toBe('0');
+  });
+
+  it('writes clear sequence before spawning when TTY is true and skips it when false', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pane-exec-clear-'));
+    const pidFile = join(dir, 'run.pid');
+    const exitFile = join(dir, 'run.exit');
+    const outFile = join(dir, 'out.txt');
+    const writeSpec = (specPath: string) =>
+      writeFileSync(
+        specPath,
+        JSON.stringify({
+          cwd: dir,
+          env: {},
+          command: process.execPath,
+          args: [
+            '-e',
+            'require("node:fs").writeFileSync(process.argv[1], "child")',
+            outFile,
+          ],
+          pidFile,
+          exitFile,
+        }),
+      );
+
+    const ttyChunks: string[] = [];
+    let childExistedDuringClear = true;
+    const ttySpec = join(dir, 'tty.json');
+    writeSpec(ttySpec);
+    const ttyCode = await runPaneSpec(ttySpec, {
+      isTTY: true,
+      write: (chunk) => {
+        childExistedDuringClear = existsSync(outFile);
+        ttyChunks.push(chunk);
+      },
+    });
+
+    expect(ttyCode).toBe(0);
+    expect(ttyChunks).toEqual([CLEAR_SCREEN]);
+    expect(childExistedDuringClear).toBe(false);
+    expect(readFileSync(outFile, 'utf8')).toBe('child');
+
+    const pipeChunks: string[] = [];
+    const pipeSpec = join(dir, 'pipe.json');
+    writeSpec(pipeSpec);
+    const pipeCode = await runPaneSpec(pipeSpec, {
+      isTTY: false,
+      write: (chunk) => pipeChunks.push(chunk),
+    });
+
+    expect(pipeCode).toBe(0);
+    expect(pipeChunks).toEqual([]);
   });
 });
 
