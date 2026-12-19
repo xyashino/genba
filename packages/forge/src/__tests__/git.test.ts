@@ -337,4 +337,75 @@ describe('git client', () => {
       ),
     ).rejects.toThrow(/git worktree failed: .+/);
   });
+
+  it('fetches a specific ref from origin and throws when missing', async () => {
+    const origin = withOrigin();
+    const clone = join(root, 'clone');
+    git(root, 'clone', origin, clone);
+    git(repo, 'checkout', '-b', 'feat/remote');
+    const remoteSha = commitFile(repo, 'remote.txt');
+    git(repo, 'push', 'origin', 'feat/remote');
+
+    await client.fetch(clone, 'feat/remote');
+
+    expect(git(clone, 'rev-parse', 'FETCH_HEAD')).toBe(remoteSha);
+    await expect(client.fetch(clone, 'no-such-branch')).rejects.toThrow(
+      /git fetch failed:/,
+    );
+  });
+
+  it('counts ahead and behind commits between base and head', async () => {
+    git(repo, 'checkout', '-b', 'feat/diverge');
+    commitFile(repo, 'f1.txt');
+    commitFile(repo, 'f2.txt');
+    git(repo, 'checkout', 'main');
+    commitFile(repo, 'm1.txt');
+
+    expect(await client.aheadBehind(repo, 'main', 'feat/diverge')).toEqual({
+      ahead: 2,
+      behind: 1,
+    });
+    expect(await client.aheadBehind(repo, 'main', 'main')).toEqual({
+      ahead: 0,
+      behind: 0,
+    });
+  });
+
+  it('rebases cleanly onto a newer base in a worktree', async () => {
+    const wt = worktreeAt('clean-rebase');
+    await client.worktreeAdd(repo, wt, 'feat/clean', 'main');
+    commitFile(wt, 'feat.txt');
+    const newMain = commitFile(repo, 'main-next.txt');
+
+    expect(await client.rebase(wt, 'main')).toBe('clean');
+    expect(await client.isRebaseInProgress(wt)).toBe(false);
+    expect(await client.mergeBase(wt, 'main')).toBe(newMain);
+  });
+
+  it('reports conflict, tracks in-progress state, and aborts rebase in a worktree', async () => {
+    const wt = worktreeAt('conflict-rebase');
+    await client.worktreeAdd(repo, wt, 'feat/conflict', 'main');
+    writeFile(join(wt, 'README.md'), 'feature version\n');
+    await client.commitAll(wt, 'feat(test): edit readme');
+    const featHead = await client.headSha(wt);
+
+    writeFile(join(repo, 'README.md'), 'main version\n');
+    await client.commitAll(repo, 'chore(test): edit readme on main');
+
+    expect(await client.isRebaseInProgress(wt)).toBe(false);
+    expect(await client.rebase(wt, 'main')).toBe('conflict');
+    expect(await client.isRebaseInProgress(wt)).toBe(true);
+
+    await client.rebaseAbort(wt);
+
+    expect(await client.isRebaseInProgress(wt)).toBe(false);
+    expect(await client.headSha(wt)).toBe(featHead);
+  });
+
+  it('throws when rebase fails for a non-conflict reason', async () => {
+    await expect(client.rebase(repo, 'no-such-ref')).rejects.toThrow(
+      /git rebase failed:/,
+    );
+    expect(await client.isRebaseInProgress(repo)).toBe(false);
+  });
 });

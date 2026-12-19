@@ -20,6 +20,8 @@ import type { AdapterOptions } from './cli.ts';
 import type {
   CheckOutcome,
   PrCheck,
+  PrInfo,
+  PrMergeable,
   PrOutcome,
   PublishPrSpec,
   RemoteForgeClient,
@@ -57,6 +59,15 @@ const issuesSchema = z.array(
 const mrStateSchema = z.object({
   state: z.enum(['opened', 'locked', 'merged', 'closed']),
 });
+const mrInfoSchema = z.object({
+  web_url: z.url(),
+  state: z.enum(['opened', 'locked', 'merged', 'closed']),
+  source_branch: z.string(),
+  target_branch: z.string(),
+  sha: z.string(),
+  has_conflicts: z.boolean(),
+  detailed_merge_status: z.string().nullish(),
+});
 const mrPipelineSchema = z.object({
   head_pipeline: z.object({ id: z.number().int().positive() }).nullish(),
 });
@@ -75,6 +86,23 @@ const MR_STATUS = {
   merged: 'merged',
   closed: 'closed',
 } as const satisfies Record<string, PrOutcome>;
+
+const UNKNOWN_MERGE_STATUSES = new Set([
+  'checking',
+  'unchecked',
+  'cannot_be_merged_recheck',
+]);
+
+const mrMergeableOf = (
+  hasConflicts: boolean,
+  detailedStatus: string | null | undefined,
+): PrMergeable => {
+  if (hasConflicts || detailedStatus === 'conflict') return 'conflicting';
+  if (detailedStatus && UNKNOWN_MERGE_STATUSES.has(detailedStatus)) {
+    return 'unknown';
+  }
+  return 'mergeable';
+};
 
 const bareTitle = (title: string): string => title.replace(DRAFT_PREFIX, '');
 
@@ -277,6 +305,25 @@ export const createGlabClient = (
       );
       const { state } = parseForgeJson(mrStateSchema, stdout, 'glab mr view');
       return MR_STATUS[state];
+    },
+    getPrInfo: async (cwd, prNumber): Promise<PrInfo> => {
+      const stdout = await glab(
+        ['mr', 'view', String(prNumber), '--output', 'json'],
+        cwd,
+      );
+      const data = parseForgeJson(mrInfoSchema, stdout, 'glab mr view');
+      return {
+        number: prNumber,
+        url: data.web_url,
+        state: MR_STATUS[data.state],
+        headBranch: data.source_branch,
+        baseBranch: data.target_branch,
+        headSha: data.sha,
+        mergeable: mrMergeableOf(
+          data.has_conflicts,
+          data.detailed_merge_status,
+        ),
+      };
     },
     getPrChecks: async (cwd, prNumber) => {
       const stdout = await glab(

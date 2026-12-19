@@ -336,6 +336,49 @@ describe('glab client', () => {
       );
     });
 
+    it.each([
+      [false, 'mergeable', 'opened', 'mergeable', 'open'],
+      [true, 'conflict', 'opened', 'conflicting', 'open'],
+      [false, 'checking', 'locked', 'unknown', 'open'],
+      [false, 'unchecked', 'merged', 'unknown', 'merged'],
+    ] as const)(
+      'maps mr info (conflicts=%s, status=%s, state=%s)',
+      async (
+        has_conflicts,
+        detailed_merge_status,
+        glabState,
+        mergeable,
+        state,
+      ) => {
+        const { port, calls } = scriptedProcess(
+          repliesFor({
+            'mr view': json({
+              web_url: MR_URL,
+              state: glabState,
+              source_branch: 'feat/x',
+              target_branch: 'main',
+              sha: 'def5678',
+              has_conflicts,
+              detailed_merge_status,
+            }),
+          }),
+        );
+
+        const info = await createGlabClient(port).getPrInfo('/work/a', 3);
+
+        expect(info).toEqual({
+          number: 3,
+          url: MR_URL,
+          state,
+          headBranch: 'feat/x',
+          baseBranch: 'main',
+          headSha: 'def5678',
+          mergeable,
+        });
+        expect(calls[0]!.args).toEqual(['mr', 'view', '3', '--output', 'json']);
+      },
+    );
+
     it('maps pipeline jobs to checks, leaving out skipped and superseded attempts', async () => {
       const jobs = [
         { name: 'build', status: 'success' },

@@ -19,6 +19,8 @@ import type { AdapterOptions } from './cli.ts';
 import type {
   CheckOutcome,
   PrCheck,
+  PrInfo,
+  PrMergeable,
   PrOutcome,
   PublishPrSpec,
   RemoteForgeClient,
@@ -33,6 +35,11 @@ const BODY_LIMIT = Math.min(65_536, ARG_BYTES_LIMIT);
 const PASSING_CONCLUSIONS = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
 const PENDING_STATES = ['PENDING', 'EXPECTED'];
 const PR_STATUS = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const;
+const PR_MERGEABLE = {
+  MERGEABLE: 'mergeable',
+  CONFLICTING: 'conflicting',
+  UNKNOWN: 'unknown',
+} as const satisfies Record<string, PrMergeable>;
 
 const refShape = { number: z.number().int().positive(), url: z.url() };
 const openPrsSchema = z.array(
@@ -52,6 +59,14 @@ const issuesSchema = z.array(
 );
 const prStateSchema = z.object({
   state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
+});
+const prInfoSchema = z.object({
+  state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
+  headRefName: z.string(),
+  baseRefName: z.string(),
+  headRefOid: z.string(),
+  mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
+  url: z.url(),
 });
 const rollupSchema = z.object({
   statusCheckRollup: z.array(
@@ -263,6 +278,28 @@ export const createGhClient = (
       );
       const { state } = parseForgeJson(prStateSchema, stdout, 'gh pr view');
       return PR_STATUS[state];
+    },
+    getPrInfo: async (cwd, prNumber): Promise<PrInfo> => {
+      const stdout = await gh(
+        [
+          'pr',
+          'view',
+          String(prNumber),
+          '--json',
+          'state,headRefName,baseRefName,headRefOid,mergeable,url',
+        ],
+        cwd,
+      );
+      const data = parseForgeJson(prInfoSchema, stdout, 'gh pr view');
+      return {
+        number: prNumber,
+        url: data.url,
+        state: PR_STATUS[data.state],
+        headBranch: data.headRefName,
+        baseBranch: data.baseRefName,
+        headSha: data.headRefOid,
+        mergeable: PR_MERGEABLE[data.mergeable],
+      };
     },
     getPrChecks: async (cwd, prNumber) => {
       const stdout = await gh(

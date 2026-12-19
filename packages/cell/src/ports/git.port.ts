@@ -1,3 +1,4 @@
+import type { AheadBehind, RebaseOutcome } from '@repo/forge/types';
 import type { ScannedLine } from '@repo/line/secrets';
 
 /** One commit since a base: what it says and what it adds, whether or not a later commit removed it. */
@@ -63,4 +64,11 @@ export type GitPort = {
   ): Promise<void>;
   branchHead(repoRoot: string, branch: string): Promise<string | null>;
   worktreeAttach(repoRoot: string, path: string, branch: string): Promise<void>;
+  fetch(cwd: string, ref: string): Promise<void>;
+  rebase(cwd: string, onto: string): Promise<RebaseOutcome>;
+  rebaseAbort(cwd: string): Promise<void>;
+  isRebaseInProgress(cwd: string): Promise<boolean>;
+  aheadBehind(cwd: string, base: string, head: string): Promise<AheadBehind>;
 };
+
+export type { AheadBehind, RebaseOutcome };
