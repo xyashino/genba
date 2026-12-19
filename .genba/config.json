@@ -15,7 +15,7 @@
   "mechanic": {
     "profile": "mechanic",
     "runner": "antigravity",
-    "model": "gemini-4-hydrogen-medium",
+    "model": "gemini-helium-medium",
     "timeout": "20m",
     "permission": "write"
   },
@@ -30,21 +30,21 @@
     "builder": {
       "profile": "builder",
       "runner": "antigravity",
-      "model": "gemini-4-hydrogen-medium",
+      "model": "gemini-helium-medium",
       "timeout": "60m",
       "permission": "write"
     },
     "doctor": {
       "profile": "doctor",
       "runner": "antigravity",
-      "model": "gemini-4-hydrogen-medium",
+      "model": "gemini-helium-medium",
       "timeout": "20m",
       "permission": "write"
     },
     "kaizen": {
       "profile": "kaizen",
       "runner": "antigravity",
-      "model": "gemini-4-hydrogen-medium",
+      "model": "gemini-helium-medium",
       "timeout": "30m",
       "permission": "write"
     }

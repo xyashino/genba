@@ -12,7 +12,7 @@ changeover:
 
 operators:
   doctor:
-    model: gemini-4-hydrogen-medium
+    model: gemini-helium-medium
 
 stations:
   - id: build
