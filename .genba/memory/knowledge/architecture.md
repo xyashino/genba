@@ -29,8 +29,9 @@ sources:
   - .genba/memory/decisions/20261214-221200-runners-extract-runners-package.md
   - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
+  - .genba/memory/decisions/20261219-221000-runners-replace-herdr-launcher.md
   - packages/runners/package.json
-verifiedAt: ed0d5d8
+verifiedAt: 6e5c012
 ---
 
 # Architecture and Tooling
@@ -43,7 +44,7 @@ Rule: **`apps/` = deployable entrypoints** (never import another app's `src/`); 
 
 Why Hono Factory lives in `packages/factory`:
 
-1. **Single binary distribution**: `apps/genba` compiles (`bun build --compile`) into one `genba` binary covering CLI, Factory (`__daemon`), Cell (`__cell`), and `operator`.
+1. **Single binary distribution**: `apps/genba` compiles (`bun build --compile`) into one `genba` binary covering CLI, Factory (`__daemon`), Cell (`__cell`), pane executor (`__exec`), and `operator`.
 2. **Zero-port `--once` mode**: `genba run --once` imports `@repo/factory/embedded` and calls Hono `app.request()` against `:memory:` SQLite — no extra binary, no TCP port, same HTTP contracts.
 3. **Hard runtime isolation**: `packages/factory` and `packages/cell` never import each other.
 
@@ -68,7 +69,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                                              |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                                                          |
 | **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge` with `markers: { prefix, issueLabel }`; subpaths `client`, `body`, `cli`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`                                                                                                 |
-| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`), `RunnerPort`, `exec`, and `childEnvOf`; needs only `@repo/host` and `zod`                                                                                                                        |
+| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`), `RunnerPort`, `exec`, `pane-exec` (`runPaneSpec`), and `childEnvOf`; needs only `@repo/host` and `zod`                                                                                              |
 | **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                                                                            |
 | **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                                                                            |
 | **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                                                                          |
@@ -89,6 +90,7 @@ flowchart LR
   GENBA --> LIN["packages/line"]
   GENBA --> HST["packages/host"]
   GENBA --> CTR
+  GENBA --> RUN["packages/runners"]
 
   FAC --> LIN
   FAC --> HST

@@ -34,7 +34,7 @@ sources:
   - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
   - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
-verifiedAt: ed0d5d8
+verifiedAt: 6e5c012
 ---
 # Lines, Roles, and Cell Runtime
 

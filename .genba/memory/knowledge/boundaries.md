@@ -16,7 +16,7 @@ sources:
   - packages/forge/src/git.ts
   - .genba/memory/decisions/20261204-000823-genba-isolate-agent-env-and-tokens.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
-verifiedAt: ed0d5d8
+verifiedAt: 6e5c012
 ---
 
 # Runtime & Domain Boundaries
