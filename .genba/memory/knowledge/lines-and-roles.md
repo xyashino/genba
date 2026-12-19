@@ -34,7 +34,8 @@ sources:
   - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
   - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
-verifiedAt: 6e5c012
+  - .genba/memory/decisions/20261219-213912-runners-clean-herdr-pane.md
+verifiedAt: ca7f212
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -100,7 +101,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 
 - Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
 - Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
-- `genba watch --full [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed).
+- `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` before reporting or aborting (`loop.ts`). Crashed jobs lose logs.
 - On delivery or escalation, Cell writes `.genba-local/runs/<orderId>/summary.md` (order, report, commit message up to 2000 chars redacted, and `failures.log` notes).
 
