@@ -92,6 +92,7 @@ describe('init mechanic and operators', () => {
       'doctor',
       'kaizen',
       'planner',
+      'rebaser',
     ]);
     expect(operators['kaizen']).toEqual({
       profile: 'kaizen',
@@ -117,5 +118,7 @@ describe('init mechanic and operators', () => {
     );
     expect(standard).not.toContain('mechanic:');
     expect(standard).not.toContain('operators:');
+    const rebase = readFileSync(join(repo, '.genba/lines/rebase.yml'), 'utf8');
+    expect(rebase).toContain('to: branch');
   });
 });

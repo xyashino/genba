@@ -24,7 +24,8 @@ sources:
   - .genba/memory/decisions/20261129-224849-genba-add-pr-templates.md
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
-verifiedAt: db7bb36
+  - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
+verifiedAt: c117af9
 ---
 # Forge Delivery and Safety
 
@@ -40,7 +41,8 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 
 ## Order File Removal & Decision Records
 
-- After secret scan and before push, `deliver` removes tracked `orders/<slug>.md` in its own `chore(orders)` commit so delivered orders do not re-import (`station-deliver.ts`). `GitPort.removeTracked` leaves untracked orders alone and commits with `--no-verify`.
+- After secret scan and before push, `deliver` removes tracked `orders/<slug>.md` in its own `chore(orders)` commit so delivered orders do not re-import (`station-deliver.ts`), unless `job.skipOrderRemoval` is set or `deliver.to === 'branch'`. `GitPort.removeTracked` leaves untracked orders alone and commits with `--no-verify`.
+- When `deliver.to === 'branch'`, `deliver` pushes the branch (using `.cell/replaces` or `job.replacesSha` for force-with-lease) and skips `publishPr`; `deliver.commit` is optional in line YAML.
 - `requireAdr` needs one new file under `<memory>/decisions/`; delivered PR `Decision` section lists new entries there.
 
 ## PR/MR Template (`.genba/templates/pr.md`)

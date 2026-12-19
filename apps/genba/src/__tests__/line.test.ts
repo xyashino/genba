@@ -47,8 +47,15 @@ describe('Line files', () => {
     expect(lines.map((line) => line.name).sort()).toEqual([
       'fast',
       'feature',
+      'rebase',
       'standard',
     ]);
+    const rebase = lines.find((line) => line.name === 'rebase');
+    expect(rebase?.deliver).toEqual({
+      report: 'rebase.report',
+      to: 'branch',
+      requireAdr: false,
+    });
     for (const line of lines) {
       expect(line.changeover.root?.exec).toEqual(['git fetch origin']);
       expect(line.mechanic).toBeUndefined();

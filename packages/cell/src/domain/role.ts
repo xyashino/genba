@@ -51,6 +51,7 @@ const skillNames = z
 
 const guardsSchema = z.object({
   requireDiff: z.boolean().default(false),
+  preserveCommits: z.boolean().default(false),
   forbidPaths: z.array(z.string().min(1)).default([]),
   allowPaths: z.array(z.string().min(1)).default([]),
 });
@@ -65,6 +66,7 @@ const roleConfigSchema = z.object({
   outputs: z.record(z.string(), outputSpecSchema).default({}),
   guards: guardsSchema.default({
     requireDiff: false,
+    preserveCommits: false,
     forbidPaths: [],
     allowPaths: [],
   }),
@@ -84,6 +86,8 @@ export type RoleGuardSnapshot = {
   /** changed since the order's base, by any attempt */
   orderPaths: readonly string[];
   outputs: Readonly<Record<string, string | undefined>>;
+  rebaseInProgress?: boolean;
+  isClean?: boolean;
 };
 
 const matchesForbidPattern = (filePath: string, pattern: string): boolean =>
@@ -132,6 +136,10 @@ const mergeExtendedRole = (
           'requireDiff' in rawGuards
             ? childConfig.guards.requireDiff
             : base.config.guards.requireDiff,
+        preserveCommits:
+          'preserveCommits' in rawGuards
+            ? childConfig.guards.preserveCommits
+            : base.config.guards.preserveCommits,
         forbidPaths:
           'forbidPaths' in rawGuards
             ? childConfig.guards.forbidPaths
@@ -205,6 +213,19 @@ export const validateRoleGuards = (
     violations.push(
       `role "${role.prompt.id}" requires repository changes but diff is empty`,
     );
+  }
+
+  if (guards.preserveCommits) {
+    if (snapshot.rebaseInProgress) {
+      violations.push(
+        `role "${role.prompt.id}" cannot finish while a rebase is still in progress`,
+      );
+    }
+    if (snapshot.isClean === false) {
+      violations.push(
+        `role "${role.prompt.id}" requires a clean worktree after rebase`,
+      );
+    }
   }
 
   for (const path of snapshot.changedPaths) {

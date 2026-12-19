@@ -1,0 +1,21 @@
+name: rebase
+description: Rebase an existing PR branch onto the base branch behind quality gate
+
+stations:
+  - id: rebase
+    kind: operator
+    operator: rebaser
+    inputs: []
+
+  - id: quality-gate
+    kind: inspection
+    timeout: 30m
+    exec: []
+    onFail:
+      retry: rebase
+      max: 3
+
+deliver:
+  report: rebase.report
+  to: branch
+  requireAdr: false

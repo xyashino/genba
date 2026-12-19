@@ -114,7 +114,7 @@ const rawLineSchema = z.strictObject({
     )
     .min(1),
   deliver: z.strictObject({
-    commit: text,
+    commit: text.optional(),
     report: text,
     to: z.enum(['new-pr', 'branch']).default('new-pr'),
     requireAdr: z.boolean().default(false),

@@ -38,7 +38,10 @@ export type LocalMetrics = {
   stations: LocalStation[];
 };
 
-type LocalRunDeps = Pick<CellDeps, 'git' | 'fs' | 'repoRoot' | 'baseRef'>;
+type LocalRunDeps = Pick<
+  CellDeps,
+  'git' | 'fs' | 'repoRoot' | 'baseRef' | 'branch'
+>;
 
 type LocalRunInput = {
   assignment: JobAssignment;
@@ -84,7 +87,7 @@ export const writeLocalRun = async (
   { assignment, outcome, now }: LocalRunInput,
 ): Promise<void> => {
   const { order, job } = assignment;
-  const branch = orderBranchOf(order.slug);
+  const branch = deps.branch ?? orderBranchOf(order.slug);
   const headSha = await deps.git.branchHead(deps.repoRoot, branch);
   if (headSha === null) throw new Error(`branch ${branch} is missing`);
   const baseBranch =

@@ -200,7 +200,7 @@ const pushBranch = async (
   await job.git.push(
     workspace.path,
     workspace.branch,
-    await replacedBy(job, workspace.path),
+    (await replacedBy(job, workspace.path)) ?? job.replacesSha,
   );
   await recordReplaceable(
     job,
@@ -248,7 +248,10 @@ export const runDeliverStation = async (
       },
     };
   }
-  const commitText = await sourceOf(job, workspace, job.line.deliver.commit);
+  const commitText =
+    job.line.deliver.commit === undefined
+      ? ''
+      : await sourceOf(job, workspace, job.line.deliver.commit);
   const title = prTitleOf(commitText, order.title);
   const evidence = steps.flatMap((step) => step.evidence ?? []);
   const report = await sourceOf(job, workspace, job.line.deliver.report);
@@ -287,11 +290,13 @@ export const runDeliverStation = async (
       },
     };
   }
-  await job.git.removeTracked(
-    workspace.path,
-    join(ORDERS_DIR, `${order.slug}.md`),
-    `chore(orders): remove delivered ${order.slug}\n\n- Delete the delivered order file`,
-  );
+  if (!job.skipOrderRemoval && job.line.deliver.to !== 'branch') {
+    await job.git.removeTracked(
+      workspace.path,
+      join(ORDERS_DIR, `${order.slug}.md`),
+      `chore(orders): remove delivered ${order.slug}\n\n- Delete the delivered order file`,
+    );
+  }
   let published: ForgeResult | undefined;
   if (deliversOf(job)) {
     await job.note('push', workspace.branch);
