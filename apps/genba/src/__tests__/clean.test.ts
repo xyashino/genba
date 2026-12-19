@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PrOutcome } from '@repo/contracts/enums';
+import type { OrderType, PrOutcome } from '@repo/contracts/enums';
 import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
@@ -59,13 +59,17 @@ const makeRepo = (): string => {
   return dir;
 };
 
-const startOrder = (repo: string, slug: string): void => {
+const startOrder = (
+  repo: string,
+  slug: string,
+  type?: OrderType | null,
+): void => {
   git(repo, [
     'worktree',
     'add',
     '-q',
     '-b',
-    orderBranchOf(slug),
+    orderBranchOf(slug, type),
     join(repo, WORKTREES_DIR, slug),
     'main',
   ]);
@@ -93,10 +97,12 @@ const addOrder = (
   slug: string,
   merged: boolean,
   committedAt = COMMITTED_BEFORE_RUN,
+  type?: OrderType | null,
 ): void => {
-  startOrder(repo, slug);
+  startOrder(repo, slug, type);
   commitInOrder(repo, slug, committedAt);
-  if (merged) git(repo, ['merge', '-q', '--ff-only', orderBranchOf(slug)]);
+  if (merged)
+    git(repo, ['merge', '-q', '--ff-only', orderBranchOf(slug, type)]);
 };
 
 const writeRun = (
@@ -126,8 +132,12 @@ const writeRun = (
 const worktreeExists = (repo: string, slug: string): boolean =>
   existsSync(join(repo, WORKTREES_DIR, slug));
 
-const branchExists = (repo: string, slug: string): boolean =>
-  git(repo, ['branch', '--list', orderBranchOf(slug)]).trim() !== '';
+const branchExists = (
+  repo: string,
+  slug: string,
+  type?: OrderType | null,
+): boolean =>
+  git(repo, ['branch', '--list', orderBranchOf(slug, type)]).trim() !== '';
 
 const depsOf = (
   repo: string,
@@ -466,5 +476,104 @@ describe('genba clean', () => {
     expect(code).toBe(0);
     expect(worktreeExists(repo, 'merged-dirty')).toBe(true);
     expect(branchExists(repo, 'merged-dirty')).toBe(true);
+  });
+
+  it('removes merged and closed conventional-type order branches and reports branch names', async () => {
+    const repo = makeRepo();
+    addOrder(repo, 'typed-merged', true, COMMITTED_BEFORE_RUN, 'feat');
+    addOrder(repo, 'typed-closed', false, COMMITTED_BEFORE_RUN, 'fix');
+    writeRun(repo, 'ord-typed-closed', 'typed-closed', 100);
+    const outputs: string[] = [];
+
+    const code = await runClean(depsOf(repo, { 100: 'closed' }, outputs), {
+      dryRun: false,
+      json: false,
+    });
+
+    expect(code).toBe(0);
+    expect(worktreeExists(repo, 'typed-merged')).toBe(false);
+    expect(branchExists(repo, 'typed-merged', 'feat')).toBe(false);
+    expect(worktreeExists(repo, 'typed-closed')).toBe(false);
+    expect(branchExists(repo, 'typed-closed', 'fix')).toBe(false);
+    expect(outputs[0]).toContain(
+      'removed order typed-merged (worktree and feat/typed-merged)',
+    );
+    expect(outputs[0]).toContain(
+      'removed order typed-closed (worktree and fix/typed-closed)',
+    );
+  });
+
+  it('keeps open PR conventional-type order branches', async () => {
+    const repo = makeRepo();
+    addOrder(repo, 'typed-open', false, COMMITTED_BEFORE_RUN, 'feat');
+    writeRun(repo, 'ord-typed-open', 'typed-open', 101);
+
+    const code = await runClean(depsOf(repo, { 101: 'open' }, []), {
+      dryRun: false,
+      json: false,
+    });
+
+    expect(code).toBe(0);
+    expect(worktreeExists(repo, 'typed-open')).toBe(true);
+    expect(branchExists(repo, 'typed-open', 'feat')).toBe(true);
+  });
+
+  it('ignores merged human conventional-type branches without a worktree or run', async () => {
+    const repo = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feat/human-work']);
+    writeFileSync(join(repo, 'human.txt'), 'mine');
+    git(repo, ['add', 'human.txt']);
+    commitAt(repo, 'human commit', COMMITTED_BEFORE_RUN);
+    git(repo, ['checkout', '-q', 'main']);
+    git(repo, ['merge', '-q', '--ff-only', 'feat/human-work']);
+    const outputs: string[] = [];
+
+    const code = await runClean(depsOf(repo, {}, outputs), {
+      dryRun: false,
+      json: true,
+    });
+
+    expect(code).toBe(0);
+    expect(git(repo, ['branch', '--list', 'feat/human-work']).trim()).not.toBe(
+      '',
+    );
+    expect(JSON.parse(outputs[0]!)).toEqual({
+      dryRun: false,
+      runs: [],
+      orders: [],
+    });
+  });
+
+  it('finishes cleanup on retry for a conventional-type branch after delete failure', async () => {
+    const repo = makeRepo();
+    addOrder(repo, 'typed-flaky', false, COMMITTED_BEFORE_RUN, 'fix');
+    writeRun(repo, 'ord-typed-flaky', 'typed-flaky', 102);
+    const deps = depsOf(repo, { 102: 'closed' }, []);
+    let failed = false;
+    const flaky: CliDeps = {
+      ...deps,
+      git: {
+        ...deps.git,
+        deleteBranch: async (root, branch) => {
+          if (failed) return deps.git.deleteBranch(root, branch);
+          failed = true;
+          throw new Error('disk busy');
+        },
+      },
+    };
+
+    await expect(
+      runClean(flaky, { dryRun: false, json: false }),
+    ).rejects.toThrow('disk busy');
+    expect(worktreeExists(repo, 'typed-flaky')).toBe(false);
+    expect(branchExists(repo, 'typed-flaky', 'fix')).toBe(true);
+
+    const code = await runClean(deps, { dryRun: false, json: false });
+
+    expect(code).toBe(0);
+    expect(branchExists(repo, 'typed-flaky', 'fix')).toBe(false);
+    expect(existsSync(join(repo, orderRunsDirOf('ord-typed-flaky')))).toBe(
+      false,
+    );
   });
 });

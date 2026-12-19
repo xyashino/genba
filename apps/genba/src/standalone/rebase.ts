@@ -259,6 +259,7 @@ const conflictOrderOf = (
       : ['- (none)']),
   ].join('\n'),
   line: lineName,
+  type: null,
   priority: 'high',
   parentSlug: null,
   planId: null,

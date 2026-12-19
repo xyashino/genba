@@ -47,6 +47,7 @@ const assignmentOf = (stationId: string): JobAssignment => ({
     body: 'Build the login form',
     line: 'standard',
     priority: 'medium',
+    type: null,
     status: 'running',
     parentSlug: null,
     planId: null,

@@ -46,7 +46,9 @@ const parentBranchOf = (
 ): string | null => {
   if (order.parentSlug === null) return null;
   const parent = context.store.findOrder(order.parentSlug);
-  return parent?.status === 'delivered' ? orderBranchOf(parent.slug) : null;
+  return parent?.status === 'delivered'
+    ? orderBranchOf(parent.slug, parent.type)
+    : null;
 };
 
 const incidentOf = (

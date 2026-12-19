@@ -12,6 +12,20 @@ export const ORDER_STATUSES = [
 
 export const ORDER_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 
+export const ORDER_TYPES = [
+  'feat',
+  'fix',
+  'docs',
+  'style',
+  'refactor',
+  'perf',
+  'test',
+  'build',
+  'ci',
+  'chore',
+  'revert',
+] as const;
+
 export const PR_OUTCOMES = ['open', 'merged', 'closed'] as const;
 
 export const STEP_STATUSES = [
@@ -56,6 +70,7 @@ export const MODEL_TIERS = ['fast', 'strong', 'top'] as const;
 
 export const orderStatusSchema = z.enum(ORDER_STATUSES);
 export const orderPrioritySchema = z.enum(ORDER_PRIORITIES);
+export const orderTypeSchema = z.enum(ORDER_TYPES);
 export const prOutcomeSchema = z.enum(PR_OUTCOMES);
 export const stepStatusSchema = z.enum(STEP_STATUSES);
 export const jobStatusSchema = z.enum(JOB_STATUSES);
@@ -68,6 +83,7 @@ export const modelTierSchema = z.enum(MODEL_TIERS);
 
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type OrderPriority = z.infer<typeof orderPrioritySchema>;
+export type OrderType = z.infer<typeof orderTypeSchema>;
 export type PrOutcome = z.infer<typeof prOutcomeSchema>;
 export type StepStatus = z.infer<typeof stepStatusSchema>;
 export type JobStatus = z.infer<typeof jobStatusSchema>;

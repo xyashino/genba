@@ -22,6 +22,7 @@ Support GitHub OAuth.
       title: 'Add OAuth login',
       body: '# Add OAuth login\n\nSupport GitHub OAuth.',
       line: 'standard',
+      type: null,
       priority: 'high',
       parentSlug: 'add-users',
       planId: 'auth-v1',
@@ -59,5 +60,22 @@ Support GitHub OAuth.
     expect(() => resolveOrderDag([missing])).toThrow(/missing parent/i);
     expect(() => resolveOrderDag([self])).toThrow(/depend on itself/i);
     expect(() => resolveOrderDag([a, a])).toThrow(/duplicate/i);
+  });
+
+  it('parses optional conventional commit type and defaults omitted type to null', () => {
+    const typed = parseOrderMarkdown(
+      'add-auth',
+      '---\ntype: feat\n---\n# Add auth',
+    );
+    const untyped = parseOrderMarkdown('add-docs', '# Add docs');
+
+    expect(typed.type).toBe('feat');
+    expect(untyped.type).toBeNull();
+  });
+
+  it('rejects invalid order type in frontmatter', () => {
+    expect(() =>
+      parseOrderMarkdown('bad-type', '---\ntype: feature\n---\n# Bad'),
+    ).toThrow();
   });
 });

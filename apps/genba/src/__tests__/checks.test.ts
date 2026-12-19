@@ -56,6 +56,7 @@ const orderOf = (
     title: `Task ${slug}`,
     body: '',
     line: 'standard',
+    type: null,
     priority: 'medium',
     status: overrides.status ?? 'delivered',
     parentSlug: null,

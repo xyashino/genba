@@ -47,6 +47,7 @@ const orderOf = (
   title: `Task ${slug}`,
   body: 'body',
   line: 'standard',
+  type: null,
   priority: 'medium',
   status,
   parentSlug: null,

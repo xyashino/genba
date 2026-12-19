@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { incidentSchema } from '@repo/contracts/incidents.contract';
 import type { Incident } from '@repo/contracts/incidents.contract';
 import { jobSchema } from '@repo/contracts/jobs.contract';
@@ -23,6 +23,7 @@ const order: WorkOrder = {
   title: 'Add login',
   body: 'body',
   line: 'standard',
+  type: null,
   priority: 'high',
   status: 'merged',
   parentSlug: 'add-users',
@@ -126,6 +127,71 @@ describe('genba database', () => {
     expect(incidentSchema.parse(db.select().from(incidents).get())).toEqual(
       incident,
     );
+  });
+
+  it('round-trips an order with a conventional type', () => {
+    const db = openGenbaDb(dbPath());
+    const typed: WorkOrder = { ...order, id: 'o-typed', type: 'fix' };
+
+    db.insert(orders).values(typed).run();
+
+    expect(workOrderSchema.parse(db.select().from(orders).get())).toEqual(
+      typed,
+    );
+  });
+
+  it('upgrades a pre-0005 orders table with a nullable type column', () => {
+    const path = dbPath();
+    mkdirSync(dirname(path), { recursive: true });
+    const raw = new Database(path, { create: true });
+    raw.exec(`
+      CREATE TABLE orders (
+        id text PRIMARY KEY NOT NULL,
+        slug text NOT NULL,
+        title text NOT NULL,
+        body text NOT NULL,
+        line text NOT NULL,
+        priority text NOT NULL,
+        status text NOT NULL,
+        parent_slug text,
+        plan_id text,
+        pr_url text,
+        pr_number integer,
+        pr_outcome text,
+        created_at text NOT NULL,
+        updated_at text NOT NULL,
+        started_at text,
+        delivered_at text,
+        merged_at text,
+        reset_worktree integer DEFAULT false NOT NULL
+      );
+      CREATE TABLE __drizzle_migrations (
+        id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+        hash text NOT NULL,
+        created_at numeric
+      );
+    `);
+    const tags = [1795737600000, 1795737660000, 1795737720000, 1795737780000];
+    for (const [index, createdAt] of tags.entries()) {
+      raw
+        .query(
+          'INSERT INTO __drizzle_migrations (hash, created_at) VALUES (?, ?)',
+        )
+        .run(`h${index}`, createdAt);
+    }
+    raw
+      .query(
+        `INSERT INTO orders (id, slug, title, body, line, priority, status, created_at, updated_at, reset_worktree)
+         VALUES ('old-1', 'old-order', 'Old', 'body', 'standard', 'medium', 'queued', ?, ?, 0)`,
+      )
+      .run(AT, AT);
+    raw.close();
+
+    const db = openGenbaDb(path);
+
+    const row = db.select().from(orders).get();
+    expect(row?.type).toBeNull();
+    expect(workOrderSchema.parse(row).slug).toBe('old-order');
   });
 
   it('round-trips the evidence a passed step recorded', () => {

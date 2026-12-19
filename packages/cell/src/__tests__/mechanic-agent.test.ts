@@ -84,6 +84,7 @@ const ASSIGNMENT: JobAssignment = {
     body: 'Do the demo.',
     line: 'standard',
     priority: 'medium',
+    type: null,
     status: 'running',
     parentSlug: null,
     planId: null,

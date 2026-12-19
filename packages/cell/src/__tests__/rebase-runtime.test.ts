@@ -75,6 +75,7 @@ const assignmentOf = (stationId: string): JobAssignment => ({
     body: 'Resolve rebase conflicts',
     line: 'rebase',
     priority: 'medium',
+    type: null,
     status: 'running',
     parentSlug: null,
     planId: null,
