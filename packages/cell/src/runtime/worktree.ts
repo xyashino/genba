@@ -115,9 +115,9 @@ export const ensureWorktree = async (
   { changeover = false }: { changeover?: boolean } = {},
 ): Promise<Workspace> => {
   const { git, fs, repoRoot, assignment } = job;
-  const { slug } = assignment.order;
+  const { slug, type } = assignment.order;
   const path = worktreePathOf(repoRoot, slug);
-  const branch = job.branch ?? orderBranchOf(slug);
+  const branch = job.branch ?? orderBranchOf(slug, type);
   const baseBranch = await resolveBaseBranch(job);
   await git.excludeLocally(repoRoot, `${WORKTREES_DIR}/`);
   await git.excludeLocally(repoRoot, `${DATA_DIR}/`);

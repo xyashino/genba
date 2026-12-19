@@ -57,6 +57,7 @@ const assignment: JobAssignment = {
     body: 'Build the login form',
     line: 'standard',
     priority: 'medium',
+    type: null,
     status: 'running',
     parentSlug: null,
     planId: null,

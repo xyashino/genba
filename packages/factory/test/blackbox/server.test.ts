@@ -701,4 +701,62 @@ describe('factory server', () => {
     expect(greeting).toBe(': connected\n\n');
     expect(event).toMatch(/^event: order\ndata: \{.*"add-login".*\}\n\n$/);
   });
+
+  it('stacks a child order on the parent conventional branch when parent has a type', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [
+          { ...ORDER, slug: 'fix-parent', type: 'fix' },
+          child('add-child', 'fix-parent'),
+        ],
+      },
+    });
+    await runJobs(call, deliveredBy(11));
+
+    const next = await claim(call);
+
+    expect(next.body).toMatchObject({
+      code: 200,
+      assignment: {
+        order: { slug: 'add-child', type: null },
+        parentBranch: 'fix/fix-parent',
+      },
+    });
+  });
+
+  it('stacks a child order on genba/<parent> when parent has no type', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [
+          { ...ORDER, slug: 'plain-parent' },
+          child('plain-child', 'plain-parent'),
+        ],
+      },
+    });
+    await runJobs(call, deliveredBy(12));
+
+    const next = await claim(call);
+
+    expect(next.body).toMatchObject({
+      code: 200,
+      assignment: {
+        order: { slug: 'plain-child', type: null },
+        parentBranch: 'genba/plain-parent',
+      },
+    });
+  });
+
+  it('rejects an order import with an invalid type', async () => {
+    const { call } = createTestApp();
+
+    const imported = await replyOf(
+      call('POST', '/orders/import', {
+        body: { orders: [{ ...ORDER, type: 'feature' }] },
+      }),
+    );
+
+    expect(imported.status).toBe(400);
+  });
 });

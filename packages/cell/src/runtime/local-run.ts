@@ -87,7 +87,7 @@ export const writeLocalRun = async (
   { assignment, outcome, now }: LocalRunInput,
 ): Promise<void> => {
   const { order, job } = assignment;
-  const branch = deps.branch ?? orderBranchOf(order.slug);
+  const branch = deps.branch ?? orderBranchOf(order.slug, order.type);
   const headSha = await deps.git.branchHead(deps.repoRoot, branch);
   if (headSha === null) throw new Error(`branch ${branch} is missing`);
   const baseBranch =

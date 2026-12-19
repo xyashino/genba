@@ -12,11 +12,13 @@ sources:
   - packages/factory/src/domain/schedule.ts
   - packages/cell/src/runtime/loop.ts
   - packages/cell/src/runtime/worktree.ts
+  - packages/line/src/branch.ts
   - packages/runners/src/child-env.ts
   - packages/forge/src/git.ts
   - .genba/memory/decisions/20261204-000823-genba-isolate-agent-env-and-tokens.md
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
-verifiedAt: 6e5c012
+  - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
+verifiedAt: ce4a344
 ---
 
 # Runtime & Domain Boundaries
@@ -38,7 +40,7 @@ Hub (0..1, optional, multi-repo)            Line (static YAML blueprint, zero st
 ## Worktree & Workspace Ownership
 
 - **Cell = `herdr` workspace (`cell-1..N`)**: reusable worker slot (1 process, 1 workspace, 1 timeline). Never owns a worktree across jobs.
-- **Order = git worktree + branch + PR**: `.worktrees/<slug>/` on `genba/<slug>`. Created on first station, reused across stations and Cells, reset only on `restart_from_scratch`, removed on `deliver`.
+- **Order = git worktree + branch + PR**: `.worktrees/<slug>/` on `<type>/<slug>` (or `genba/<slug>` when `type` is omitted). Created on first station, reused across stations and Cells, reset only on `restart_from_scratch`, removed on `deliver`.
 - **Line / Plan / Job != worktree**: Lines are static blueprints; Plans group `1..N` Orders (parallel or stacked via `parentSlug`); Jobs of an Order share its worktree so commits flow between stations.
 
 ## Ownership Matrix

@@ -214,7 +214,7 @@ export const runOrderOnce = async (
     stop.abort();
   };
   try {
-    const branch = options?.branch ?? orderBranchOf(order.slug);
+    const branch = options?.branch ?? orderBranchOf(order.slug, order.type);
     if (
       !options?.allowExistingBranch &&
       (await deps.git.branchHead(root, branch)) !== null

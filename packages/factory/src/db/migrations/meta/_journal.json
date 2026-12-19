@@ -29,6 +29,13 @@
       "when": 1795737780000,
       "tag": "0004_job_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795737840000,
+      "tag": "0005_order_type",
+      "breakpoints": true
     }
   ]
 }

@@ -17,17 +17,18 @@ One work order in `orders/<slug>.md`. The user imports it with `genba orders imp
 
 Frontmatter (YAML), blank line, body.
 
-| Key          | Rule                                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`      | One line. Quote it if it contains `: ` or ` #`. Always set it. First `# ` heading is the fallback, then the slug.                                 |
-| `line`       | Name of a file in `.genba/lines/`. Always set it. Omitted: `defaults.line` in `.genba/config.json`, else `standard`.                              |
-| `priority`   | `low`, `medium` (default), `high`, `critical`.                                                                                                    |
-| `depends_on` | Optional. Slug of one parent order. Alias `parent`; `depends_on` wins if both are set.                                                            |
-| `plan`       | Optional. Plan id, free text.                                                                                                                     |
-| `status`     | Leave out. Default `queued`. Only `queued` orders are imported.                                                                                   |
+| Key          | Rule                                                                                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`      | One line. Quote it if it contains `: ` or ` #`. Always set it. First `# ` heading is the fallback, then the slug.                                                                               |
+| `line`       | Name of a file in `.genba/lines/`. Always set it. Omitted: `defaults.line` in `.genba/config.json`, else `standard`.                                                                            |
+| `type`       | Optional. Conventional commit type (`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`). Branch becomes `<type>/<slug>`; omitted uses `genba/<slug>`. |
+| `priority`   | `low`, `medium` (default), `high`, `critical`.                                                                                                                                                  |
+| `depends_on` | Optional. Slug of one parent order. Alias `parent`; `depends_on` wins if both are set.                                                                                                          |
+| `plan`       | Optional. Plan id, free text.                                                                                                                                                                   |
+| `status`     | Leave out. Default `queued`. Only `queued` orders are imported.                                                                                                                                 |
 
 - File name `<slug>.md`. Slug = file name without `.md`: lowercase letters, digits and hyphens, starts with a letter or digit (`^[a-z0-9][a-z0-9-]*$`). No dots, underscores or capitals.
-- Unknown keys are ignored silently. Do not add `type`, `model` or `runner`: pick a `line`.
+- Unknown keys are ignored silently. Do not add `model` or `runner`: pick a `line`.
 - A slug already imported is skipped and edits to its file are not applied. New work gets a new slug.
 - `depends_on`: parent must be in the same batch or already imported. No self-parent, no cycle, no duplicate slug in a batch.
 
@@ -66,12 +67,12 @@ Frontmatter (YAML), blank line, body.
 
 ## Templates
 
-| Template | Use for |
-| --- | --- |
-| [feature.md](references/feature.md) | new behaviour |
-| [bugfix.md](references/bugfix.md) | wrong behaviour: Reproduction, Expected, Actual |
-| [refactor.md](references/refactor.md) | same behaviour, new structure: Unchanged |
-| [chore.md](references/chore.md) | docs, config, tooling, dependency bumps |
+| Template                                                                                                                                      | Use for                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [feature.md](references/feature.md)                                                                                                           | new behaviour                                                      |
+| [bugfix.md](references/bugfix.md)                                                                                                             | wrong behaviour: Reproduction, Expected, Actual                    |
+| [refactor.md](references/refactor.md)                                                                                                         | same behaviour, new structure: Unchanged                           |
+| [chore.md](references/chore.md)                                                                                                               | docs, config, tooling, dependency bumps                            |
 | [set/add-contract.md](references/set/add-contract.md), [set/add-api.md](references/set/add-api.md), [set/add-ui.md](references/set/add-ui.md) | multi-order set: shared contract first, consumers chained after it |
 
 Copy the template to `orders/<slug>.md`. For a set, copy every file and rename the slugs and `depends_on` to fit the feature.

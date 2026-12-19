@@ -22,6 +22,7 @@ const SAMPLE_ORDER = {
   title: 'Add login flow',
   body: 'Implement OAuth login',
   line: 'standard',
+  type: null,
   priority: 'high' as const,
   status: 'delivered' as const,
   parentSlug: null,
@@ -53,6 +54,34 @@ describe('Unified wire contracts', () => {
       ],
     });
     expect(imported.orders[0]?.priority).toBe('medium');
+    expect(imported.orders[0]?.type).toBeNull();
+
+    const typed = importOrdersContract.in.body.parse({
+      orders: [
+        {
+          slug: 'add-flag',
+          title: 'Add flag',
+          body: 'Add feature flag',
+          line: 'fast',
+          type: 'feat',
+        },
+      ],
+    });
+    expect(typed.orders[0]?.type).toBe('feat');
+
+    expect(
+      importOrdersContract.in.body.safeParse({
+        orders: [
+          {
+            slug: 'bad-type',
+            title: 'Bad type',
+            body: 'Bad type',
+            line: 'fast',
+            type: 'feature',
+          },
+        ],
+      }).success,
+    ).toBe(false);
 
     const reply = parseReply(getOrderContract, 404, {
       code: 404,

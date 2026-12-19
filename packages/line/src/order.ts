@@ -1,6 +1,6 @@
 import { slugSchema } from '@repo/contract-kit/fields';
-import { orderPrioritySchema } from '@repo/contracts/enums';
-import type { OrderPriority } from '@repo/contracts/enums';
+import { orderPrioritySchema, orderTypeSchema } from '@repo/contracts/enums';
+import type { OrderPriority, OrderType } from '@repo/contracts/enums';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ const HEADING = /^#\s+(.+?)\s*$/m;
 const frontmatterSchema = z.object({
   title: z.string().trim().min(1).optional(),
   line: z.string().trim().min(1).optional(),
+  type: orderTypeSchema.optional(),
   priority: orderPrioritySchema.default('medium'),
   depends_on: slugSchema.optional(),
   parent: slugSchema.optional(),
@@ -22,6 +23,7 @@ export type ParsedOrder = {
   title: string;
   body: string;
   line: string;
+  type: OrderType | null;
   priority: OrderPriority;
   parentSlug: string | null;
   planId: string | null;
@@ -58,6 +60,7 @@ export const parseOrderMarkdown = (
     title,
     body,
     line: meta.line ?? defaultLine,
+    type: meta.type ?? null,
     priority: meta.priority,
     parentSlug: meta.depends_on ?? meta.parent ?? null,
     planId: meta.plan ?? null,

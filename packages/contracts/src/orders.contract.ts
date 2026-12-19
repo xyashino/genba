@@ -12,6 +12,7 @@ import {
   evidenceKindSchema,
   orderPrioritySchema,
   orderStatusSchema,
+  orderTypeSchema,
   prOutcomeSchema,
   stepStatusSchema,
 } from './enums.ts';
@@ -40,6 +41,7 @@ export const workOrderSchema = z.object({
   title: titleSchema,
   body: z.string(),
   line: z.string().min(1),
+  type: orderTypeSchema.nullable(),
   priority: orderPrioritySchema,
   status: orderStatusSchema,
   parentSlug: slugSchema.nullable(),
@@ -88,6 +90,7 @@ export const importOrdersContract = {
           title: titleSchema,
           body: z.string(),
           line: z.string().min(1),
+          type: orderTypeSchema.nullable().default(null),
           priority: orderPrioritySchema.default('medium'),
           parentSlug: slugSchema.nullable().default(null),
           planId: z.string().min(1).nullable().default(null),

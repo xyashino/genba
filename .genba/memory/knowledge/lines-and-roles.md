@@ -29,13 +29,16 @@ sources:
   - apps/genba/src/cli/services/cleaner.ts
   - apps/genba/src/standalone/main.ts
   - apps/genba/src/standalone/rebase.ts
+  - packages/line/src/branch.ts
+  - packages/line/src/order.ts
   - packages/factory/src/application/services/cells/cell-homes.ts
   - .genba/memory/decisions/20261205-143106-genba-add-local-run-flags.md
   - .genba/memory/decisions/20261214-192809-genba-add-repo-wide-operators.md
   - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
   - .genba/memory/decisions/20261219-213912-runners-clean-herdr-pane.md
-verifiedAt: ca7f212
+  - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
+verifiedAt: ce4a344
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -84,7 +87,7 @@ Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards`
 
 - Stacked child orders check `hasRemoteBranch(origin, parentBranch)` and fall back to `manifest.git.baseBranch` if merged parent branch was deleted.
 - Write stations own one checkpoint commit (`station-operator.ts`) unless `guards.preserveCommits` is true; retries amend only that recorded commit, never external commits.
-- `CellDeps` supports `branch` (attach existing PR branch instead of `genba/<slug>`), `replacesSha` (seed `.cell/replaces` when absent and pass to force-with-lease push), `skipOrderRemoval`, `herdr`, and `fallbackLine` (`{ name, text }`).
+- `CellDeps` supports `branch` (attach existing PR branch instead of `<type>/<slug>` / `genba/<slug>`), `replacesSha` (seed `.cell/replaces` when absent and pass to force-with-lease push), `skipOrderRemoval`, `herdr`, and `fallbackLine` (`{ name, text }`).
 - Force-with-lease push overwrites remote branch only while it still points to SHA Genba last pushed.
 - Prompt paths use forward slashes (`toPosixPath`); manifest folders and rule paths checked with `isEscapingPath`.
 
@@ -108,7 +111,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 ## One-Off Run (`genba run <order.md> --once`)
 
 - Runs one order in-process: no daemon, no TCP port, `:memory:` SQLite, temporary Cell `once-<hex>`.
-- Refuses existing local branch `genba/<slug>`, `depends_on`, non-queued status, or concurrent `--once` on same slug.
+- Refuses existing local order branch (`<type>/<slug>` when `type` is set, else `genba/<slug>`), `depends_on`, non-queued status, or concurrent `--once` on same slug.
 - Flags (only valid with `--once`):
   - `--no-deliver`: skips push/PR/Andon issue; removes worktree on delivery, keeps on block/interrupt; writes `diff.patch` and `metrics.json` in `.genba-local/runs/<orderId>/`.
   - `--slug <name>`, `--line <name>`, `--base <ref>`: override slug, line, or starting commit/ref.
@@ -116,5 +119,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 ## `genba clean`
 
 - Removes run folders of `closed` PRs (`apps/genba/src/cli/commands/clean.ts`).
-- Removes worktree and local `genba/<slug>` for finished PR branches (`merged`/`closed`) or branches merged into base, keeping any with an `open` PR, no own commits in reflog, or uncommitted work (ignored files count unless regenerable: `node_modules`, `.turbo`, `dist`, `.agents`, `.cell`, `.cursor`, `.husky/_`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`).
+- Removes worktree and local order branch (`genba/<slug>` or `<type>/<slug>` across `ORDER_BRANCH_PREFIXES` via `parseOrderBranch`) for finished PR branches (`merged`/`closed`) or branches merged into base, keeping any with an `open` PR, no own commits in reflog, or uncommitted work (ignored files count unless regenerable: `node_modules`, `.turbo`, `dist`, `.agents`, `.cell`, `.cursor`, `.husky/_`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`).
+- Non-`genba/` conventional branches are ignored unless owned by a run summary or worktree (`hasGenbaOwner`), so merged human branches are never deleted.
+- Text output reports actual branch name; `--json` emits `orders` as slug strings.
 - Reads all PR statuses before deleting; removes worktrees/branches before run folders so PR evidence stays intact.
