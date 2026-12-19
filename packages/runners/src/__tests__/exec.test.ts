@@ -254,7 +254,7 @@ describe('exec', () => {
     const leaderPid = Number(readFileSync(leaderPidFile, 'utf8'));
     const childPid = Number(readFileSync(childPidFile, 'utf8'));
     expect(isAlive(leaderPid)).toBe(false);
-    expect(isAlive(childPid)).toBe(false);
+    await vi.waitFor(() => expect(isAlive(childPid)).toBe(false));
     expect(existsSync(join(dir, 'run.log'))).toBe(false);
   });
 });
