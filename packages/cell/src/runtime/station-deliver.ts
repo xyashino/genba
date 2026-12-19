@@ -237,7 +237,6 @@ export const runDeliverStation = async (
       };
     }
   }
-  const memoryWarning = await runMemoryAutoUpdate(job, workspace);
   const template = await templateOf(job);
   const problems = templateProblemsOf(template);
   if (problems.length > 0) {
@@ -297,19 +296,55 @@ export const runDeliverStation = async (
       `chore(orders): remove delivered ${order.slug}\n\n- Delete the delivered order file`,
     );
   }
+  let memoryWarning: string | undefined;
   let published: ForgeResult | undefined;
   if (deliversOf(job)) {
-    await job.note('push', workspace.branch);
-    await pushBranch(job, workspace);
-    if (job.line.deliver.to === 'new-pr') {
-      published = await job.forgeOf(job.manifest).publishPr({
-        cwd: workspace.path,
-        branch: workspace.branch,
-        baseBranch: workspace.baseBranch,
-        title,
-        body,
-        draft: false,
-      });
+    const updatesMemory = job.line.deliver.to === 'new-pr';
+    const beforeMemorySha = updatesMemory
+      ? await job.git.headSha(workspace.path)
+      : undefined;
+    let hasMemoryCommit = false;
+    const rollbackMemory = async (): Promise<void> => {
+      if (beforeMemorySha === undefined || !hasMemoryCommit) return;
+      await job.git.resetHard(workspace.path, beforeMemorySha);
+      await job.git.discardChanges(workspace.path);
+    };
+    if (updatesMemory && beforeMemorySha !== undefined) {
+      memoryWarning = await runMemoryAutoUpdate(job, workspace);
+      const memoryCommits = await job.git.commitsSince(
+        workspace.path,
+        beforeMemorySha,
+      );
+      hasMemoryCommit = memoryCommits.length > 0;
+      if (hasMemoryCommit) {
+        const memoryFindings = outgoingFindings(memoryCommits, []);
+        if (memoryFindings.length > 0) {
+          await rollbackMemory();
+          return {
+            outcome: {
+              kind: 'env_error',
+              detail: `secret found, nothing pushed: ${describeFindings(memoryFindings)}`,
+            },
+          };
+        }
+      }
+    }
+    try {
+      await job.note('push', workspace.branch);
+      await pushBranch(job, workspace);
+      if (updatesMemory) {
+        published = await job.forgeOf(job.manifest).publishPr({
+          cwd: workspace.path,
+          branch: workspace.branch,
+          baseBranch: workspace.baseBranch,
+          title,
+          body,
+          draft: false,
+        });
+      }
+    } catch (error) {
+      await rollbackMemory();
+      throw error;
     }
   }
   // The branch is pushed, so a leftover directory must not fail the delivery.
