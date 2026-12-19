@@ -1,30 +1,106 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHerdrRunner } from '../herdr.ts';
+import { runPaneSpec } from '../pane-exec.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 
-const PRINT_ENV = 'process.stdout.write(JSON.stringify(process.env));';
-const PANE_PID = '4242';
+const PRINT_ENV_AND_CHECK_SPEC = [
+  'const fs = require("node:fs");',
+  'const out = { env: process.env, specExists: fs.existsSync(process.argv[1]) };',
+  'fs.writeFileSync(process.argv[2], JSON.stringify(out));',
+].join(' ');
 
-const fakeHerdr = (launchers: string[]): ProcessPort => ({
+const unquoteArg = (commandLine: string): string => {
+  const match = /(?:'([^']*)'|"([^"]*)"|(\S+))$/.exec(commandLine.trim());
+  return match?.[1] ?? match?.[2] ?? match?.[3] ?? '';
+};
+
+const fakeHerdr = (
+  commands: string[],
+  onPaneRun: (specPath: string) => void,
+): ProcessPort => ({
   ...createProcessAdapter(),
+  isAlive: () => true,
+  isGroupAlive: () => false,
+  signalGroup: () => undefined,
   run: async (_command, args) => {
     const reply = (stdout: string) => ({ exitCode: 0, stdout, stderr: '' });
     if (args[1] === 'create') {
       return reply('{"tab_id":"tab-1","pane_id":"pane-1"}');
     }
     if (args[1] === 'run') {
-      const launcher = args[3]!.replace(/^bash '(.*)'$/, '$1');
-      launchers.push(launcher);
-      writeFileSync(`${launcher}.pid`, PANE_PID);
+      const commandLine = args[3]!;
+      commands.push(commandLine);
+      onPaneRun(unquoteArg(commandLine));
       return reply('');
     }
     return reply('');
   },
+});
+
+describe('pane-exec', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns 127 when spec path is missing or invalid', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pane-exec-'));
+    const missing = await runPaneSpec(join(dir, 'missing.json'));
+    expect(missing).toBe(127);
+
+    const badSpec = join(dir, 'bad.json');
+    const exitFile = join(dir, 'bad.exit');
+    writeFileSync(badSpec, JSON.stringify({ exitFile, command: '' }));
+    const invalid = await runPaneSpec(badSpec);
+
+    expect(invalid).toBe(127);
+    expect(existsSync(badSpec)).toBe(false);
+    expect(readFileSync(exitFile, 'utf8')).toBe('127');
+  });
+
+  it('unlinks spec before spawning, writes pidFile and exitFile, and isolates env', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'fake-github-token');
+    const dir = mkdtempSync(join(tmpdir(), 'pane-exec-'));
+    const specPath = join(dir, 'spec.json');
+    const pidFile = join(dir, 'run.pid');
+    const exitFile = join(dir, 'run.exit');
+    const outFile = join(dir, 'out.json');
+
+    writeFileSync(
+      specPath,
+      JSON.stringify({
+        cwd: dir,
+        env: { CUSTOM_VAR: 'hello' },
+        command: process.execPath,
+        args: ['-e', PRINT_ENV_AND_CHECK_SPEC, specPath, outFile],
+        pidFile,
+        exitFile,
+      }),
+    );
+
+    const code = await runPaneSpec(specPath);
+    const recorded = JSON.parse(readFileSync(outFile, 'utf8')) as {
+      env: Record<string, string>;
+      specExists: boolean;
+    };
+
+    expect(code).toBe(0);
+    expect(existsSync(specPath)).toBe(false);
+    expect(recorded.specExists).toBe(false);
+    expect(recorded.env['CUSTOM_VAR']).toBe('hello');
+    expect(recorded.env).not.toHaveProperty('GITHUB_TOKEN');
+    expect(readFileSync(pidFile, 'utf8')).toBe(String(process.pid));
+    expect(readFileSync(exitFile, 'utf8')).toBe('0');
+  });
 });
 
 describe('herdr runner', () => {
@@ -32,31 +108,89 @@ describe('herdr runner', () => {
     vi.unstubAllEnvs();
   });
 
-  it('runs the agent in its pane without the forge token', async () => {
+  it('runs the agent via execCommand without bash and strips GITHUB_TOKEN', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'fake-github-token');
     const dir = mkdtempSync(join(tmpdir(), 'herdr-'));
-    const launchers: string[] = [];
+    const outFile = join(dir, 'out.json');
+    const commands: string[] = [];
     const runner = createHerdrRunner({
-      process: fakeHerdr(launchers),
+      process: fakeHerdr(commands, (specPath) => {
+        if (process.platform !== 'win32') {
+          expect(statSync(specPath).mode & 0o777).toBe(0o600);
+        }
+        void runPaneSpec(specPath);
+      }),
       workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
       repoRoot: dir,
+      execCommand: ['/usr/local/bin/genba', '__exec'],
     });
+
     const handle = await runner.start({
       command: process.execPath,
-      args: ['-e', PRINT_ENV],
+      args: [
+        '-e',
+        PRINT_ENV_AND_CHECK_SPEC,
+        join(dir, 'build', `herdr-1-${process.pid}.json`),
+        outFile,
+      ],
       cwd: dir,
       env: { FAKE_RUN_VAR: 'set' },
       logPath: join(dir, 'build', 'step.log'),
       pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
     });
-
-    const printed = JSON.parse(
-      execFileSync('bash', [launchers[0]!], { encoding: 'utf8' }),
-    ) as Record<string, string>;
+    const outcome = await runner.wait(handle);
     await runner.abort(handle);
 
-    expect(printed).not.toHaveProperty('GITHUB_TOKEN');
-    expect(printed).toHaveProperty('PATH');
-    expect(printed['FAKE_RUN_VAR']).toBe('set');
+    const recorded = JSON.parse(readFileSync(outFile, 'utf8')) as {
+      env: Record<string, string>;
+      specExists: boolean;
+    };
+
+    expect(commands[0]).toContain('/usr/local/bin/genba __exec ');
+    expect(commands[0]).not.toContain('bash');
+    expect(handle.marker).toMatch(/herdr-1-\d+\.json$/);
+    expect(outcome.exitCode).toBe(0);
+    expect(recorded.specExists).toBe(false);
+    expect(recorded.env).not.toHaveProperty('GITHUB_TOKEN');
+    expect(recorded.env).toHaveProperty('PATH');
+    expect(recorded.env['FAKE_RUN_VAR']).toBe('set');
+    expect(existsSync(handle.marker!)).toBe(false);
+    expect(existsSync(`${handle.marker!}.pid`)).toBe(false);
+    expect(existsSync(`${handle.marker!}.exit`)).toBe(false);
+  });
+
+  it('returns non-zero exit codes and handles missing commands without hanging wait', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-fail-'));
+    const commands: string[] = [];
+    const runner = createHerdrRunner({
+      process: fakeHerdr(commands, (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const nonZeroHandle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(42)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step1.log'),
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(nonZeroHandle)).toEqual({ exitCode: 42 });
+    await runner.abort(nonZeroHandle);
+
+    const missingHandle = await runner.start({
+      command: join(dir, 'does-not-exist-binary'),
+      args: [],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step2.log'),
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(missingHandle)).toEqual({ exitCode: 127 });
+    await runner.abort(missingHandle);
   });
 });

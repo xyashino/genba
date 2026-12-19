@@ -35,11 +35,12 @@ export type CellWiring = Pick<
 export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
   const processes = createProcessAdapter();
   const git = createGitClient(processes, createNodeFs());
+  const self = selfCommand();
   return {
     ...wiring,
     git,
     rootLock: createFileLock('changeover.lock'),
-    selfCommand: selfCommand(),
+    selfCommand: self,
     fs: createNodeFs(),
     clock: createSystemClock(),
     runner: createRoutingRunner(
@@ -47,6 +48,7 @@ export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
       createHerdrRunner({
         process: processes,
         repoRoot: wiring.repoRoot,
+        execCommand: [...self, '__exec'],
         workspaces: createHerdrWorkspaces({
           process: processes,
           fs: createNodeFs(),

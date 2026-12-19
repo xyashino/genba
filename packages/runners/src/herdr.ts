@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,6 +10,7 @@ import type { WorkspacePort } from '@repo/host/ports/workspace.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import type { RunHandle, RunnerPort, RunSpec } from './runner.port.ts';
 import { childEnvOf } from './child-env.ts';
+import type { PaneSpec } from './pane-exec.ts';
 
 const HERDR = 'herdr';
 const POLL_MS = 200;
@@ -20,11 +20,14 @@ const LOG_LINES = '500';
 const LOST_EXIT = -1;
 const TAB_ID = /"tab_id"\s*:\s*"([^"]+)"/;
 const PANE_ID = /"pane_id"\s*:\s*"([^"]+)"/;
+const PLAIN_ARG = /^[A-Za-z0-9_./:=-]+$/;
+const WIN_PLAIN_ARG = /^[A-Za-z0-9_./:\\=-]+$/;
 
 export type HerdrDeps = {
   process: ProcessPort;
   workspaces: WorkspacePort;
   repoRoot: string;
+  execCommand: readonly string[];
 };
 
 type PaneRun = {
@@ -32,7 +35,8 @@ type PaneRun = {
   tabId: string;
   paneId: string;
   logPath: string;
-  launcher: string;
+  specPath: string;
+  pidFile: string;
   exitFile: string;
   pid: number;
   aborted: boolean;
@@ -41,26 +45,37 @@ type PaneRun = {
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-const shellQuote = (text: string): string =>
-  `'${text.replaceAll("'", `'\\''`)}'`;
+const winQuote = (value: string): string => {
+  const escaped = value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+};
 
-// The pane starts with the herdr server's environment, so the agent gets `env -i` with only its own.
-const launcherOf = (spec: RunSpec, exitFile: string, pidFile: string): string =>
-  [
-    '#!/bin/bash',
-    `cd ${shellQuote(spec.cwd)} || exit 127`,
-    `echo "$$" > ${shellQuote(pidFile)}`,
-    [
-      'env',
-      '-i',
-      ...Object.entries(
-        childEnvOf(spec.env, spec.inherit, process.env, spec.protectedPrefixes),
-      ).map(([key, value]) => shellQuote(`${key}=${value}`)),
-      [spec.command, ...spec.args].map(shellQuote).join(' '),
-    ].join(' '),
-    `echo "$?" > ${shellQuote(exitFile)}`,
-    '',
-  ].join('\n');
+const shellQuote = (
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string => {
+  if (platform === 'win32') {
+    return WIN_PLAIN_ARG.test(value) ? value : winQuote(value);
+  }
+  return PLAIN_ARG.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
+};
+
+const paneSpecOf = (
+  spec: RunSpec,
+  pidFile: string,
+  exitFile: string,
+): PaneSpec => ({
+  cwd: spec.cwd,
+  env: childEnvOf(spec.env, spec.inherit, process.env, spec.protectedPrefixes),
+  command: spec.command,
+  args: [...spec.args],
+  pidFile,
+  exitFile,
+});
+
+const cleanupFiles = (...paths: string[]): void => {
+  for (const path of paths) rmSync(path, { force: true });
+};
 
 const numberIn = (file: string): number | undefined => {
   if (!existsSync(file)) return undefined;
@@ -160,27 +175,32 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
       const id = `herdr-${started}`;
       const stepDir = dirname(spec.logPath);
       mkdirSync(stepDir, { recursive: true });
-      const launcher = join(stepDir, `${id}-${process.pid}.sh`);
-      const exitFile = `${launcher}.exit`;
-      const pidFile = `${launcher}.pid`;
-      rmSync(exitFile, { force: true });
-      rmSync(pidFile, { force: true });
-      // Holds the operator token: private, and removed with the run.
-      writeFileSync(launcher, launcherOf(spec, exitFile, pidFile));
-      chmodSync(launcher, 0o700);
+      const specPath = join(stepDir, `${id}-${process.pid}.json`);
+      const exitFile = `${specPath}.exit`;
+      const pidFile = `${specPath}.pid`;
+      cleanupFiles(exitFile, pidFile);
+      // Holds the operator token: private, and unlinked by __exec before spawning the child.
+      writeFileSync(
+        specPath,
+        JSON.stringify(paneSpecOf(spec, pidFile, exitFile)),
+        { mode: 0o600 },
+      );
       const { tabId, paneId } = await openTab(spec.pane, spec.cwd);
       if (finished !== undefined) await closeTab(finished);
       finished = undefined;
+      const commandLine = [...deps.execCommand, specPath]
+        .map((part) => shellQuote(part))
+        .join(' ');
       let pid: number | undefined;
       try {
-        await herdr(['pane', 'run', paneId, `bash ${shellQuote(launcher)}`]);
+        await herdr(['pane', 'run', paneId, commandLine]);
         pid = await within(() => numberIn(pidFile), PID_WAIT_MS);
         if (pid === undefined) {
           throw new Error('the herdr pane did not start the agent');
         }
       } catch (error) {
         await closeTab(tabId);
-        rmSync(launcher, { force: true });
+        cleanupFiles(specPath, pidFile, exitFile);
         throw error;
       }
       runs.set(id, {
@@ -188,13 +208,14 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
         tabId,
         paneId,
         logPath: spec.logPath,
-        launcher,
+        specPath,
+        pidFile,
         exitFile,
         pid,
         aborted: false,
       });
-      // The launcher path is what a restarted daemon finds in the process list.
-      return { id, pid, marker: launcher };
+      // The spec path is what a restarted daemon finds in the process list.
+      return { id, pid, marker: specPath };
     },
     abort: async (handle) => {
       const run = runs.get(handle.id);
@@ -204,7 +225,7 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
       const stopped = await stopGroup(run.pid);
       if (stopped) {
         finished = run.tabId;
-        rmSync(run.launcher, { force: true });
+        cleanupFiles(run.specPath, run.pidFile, run.exitFile);
         runs.delete(handle.id);
       }
       return stopped;
