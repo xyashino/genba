@@ -50,15 +50,29 @@ export type OnceOptions = {
 type RunOptions = {
   deliver?: boolean;
   baseRef?: string;
+  branch?: string;
+  replacesSha?: string;
+  skipOrderRemoval?: boolean;
+  allowExistingBranch?: boolean;
+  herdr?: boolean;
+  fallbackLine?: { name: string; text: string };
 };
 
 // Read once, so editing a line file cannot change a run midway.
-const readOnce = (deps: CliDeps, root: string) => {
+const readOnce = (
+  deps: CliDeps,
+  root: string,
+  fallbackLine?: { name: string; text: string },
+) => {
   const read = new Map<string, string>();
   return (path: string): string | undefined => {
     const full = join(root, path);
     if (!read.has(full)) {
-      const text = deps.readTextIfPresent(full);
+      const text =
+        deps.readTextIfPresent(full) ??
+        (fallbackLine !== undefined && path === linePathOf(fallbackLine.name)
+          ? fallbackLine.text
+          : undefined);
       if (text !== undefined) read.set(full, text);
     }
     return read.get(full);
@@ -144,6 +158,7 @@ const reportOnceOutcome = async (
   cellId: string,
   factory: ReturnType<typeof createEmbeddedFactory>,
   interrupted: boolean,
+  herdrOverride?: boolean,
 ): Promise<number> => {
   const result = factory.order(order.slug)!;
   const delivered = result.status === 'delivered';
@@ -163,7 +178,7 @@ const reportOnceOutcome = async (
       deps.err(`${job.stationId} #${job.attempt}: ${job.summary ?? ''}`);
     }
   }
-  if (manifest.herdr) {
+  if (herdrOverride ?? manifest.herdr) {
     deps.err(
       `workspace ${workspaceLabelOf(manifest.project, root, cellId)} is kept so you can look: close it when done`,
     );
@@ -199,15 +214,18 @@ export const runOrderOnce = async (
     stop.abort();
   };
   try {
-    const branch = orderBranchOf(order.slug);
-    if ((await deps.git.branchHead(root, branch)) !== null) {
+    const branch = options?.branch ?? orderBranchOf(order.slug);
+    if (
+      !options?.allowExistingBranch &&
+      (await deps.git.branchHead(root, branch)) !== null
+    ) {
       throw new CliError(
         `branch ${branch} exists from an earlier run: rename the order file, or remove ${WORKTREES_DIR}/${order.slug} and the branch`,
       );
     }
     const factory = createEmbeddedFactory({
       cellId,
-      readRepo: readOnce(deps, root),
+      readRepo: readOnce(deps, root, options?.fallbackLine),
       homes: {
         fs: deps.fs,
         workspaces,
@@ -222,7 +240,10 @@ export const runOrderOnce = async (
     await apiOf(factory.cliToken).request('POST', '/orders/import', {
       orders: [order],
     });
-    await factory.homes.open(cellId, { crashed: false });
+    await factory.homes.open(cellId, {
+      crashed: false,
+      herdr: options?.herdr,
+    });
     for (const signal of STOP_SIGNALS) {
       offSignals.push(onSignalOf(deps, signal, interrupt));
     }
@@ -235,6 +256,11 @@ export const runOrderOnce = async (
           repoRoot: root,
           deliver: options?.deliver,
           baseRef: options?.baseRef,
+          branch: options?.branch,
+          replacesSha: options?.replacesSha,
+          skipOrderRemoval: options?.skipOrderRemoval,
+          herdr: options?.herdr,
+          fallbackLine: options?.fallbackLine,
           api: untilSettled(
             apiOf(factory.cellToken),
             () => factory.order(order.slug)!.status,
@@ -261,6 +287,7 @@ export const runOrderOnce = async (
       cellId,
       factory,
       interrupted,
+      options?.herdr,
     );
   } finally {
     for (const off of offSignals) off();

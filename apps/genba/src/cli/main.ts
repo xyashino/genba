@@ -33,6 +33,7 @@ import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
 import { runWatchFull } from './commands/watch-full.ts';
 import { runOnce } from '../standalone/main.ts';
+import { runRebase } from '../standalone/rebase.ts';
 import type { CliDeps } from './context.ts';
 import { CliError } from './context.ts';
 
@@ -49,6 +50,8 @@ const USAGE = `usage: genba <command>
                                run it here: no daemon, no queue; --no-deliver keeps it local
   queue [--json]               list orders
   sync [--json]                record merged or closed PRs of delivered orders
+  rebase [slug|pr] [--line <name>] [--dry-run] [--json]
+                               rebase conflicting or behind delivered PRs
   checks [--json]              CI result of each delivered PR
   order <slug> [--json]        show one order
   order cancel <slug>          cancel an order
@@ -183,6 +186,22 @@ const COMMANDS: readonly CommandEntry[] = [
     (deps, { values, positionals }) =>
       positionals.length === 0
         ? runSync(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['rebase'],
+    {
+      line: { type: 'string' },
+      'dry-run': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length <= 1
+        ? runRebase(deps, positionals[0], {
+            line: values.line as string | undefined,
+            dryRun: Boolean(values['dry-run']),
+            json: Boolean(values.json),
+          })
         : null,
   ),
   defineCommand(

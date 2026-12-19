@@ -10,7 +10,7 @@ sources:
   - packages/runners/src/catalog.ts
   - .genba/memory/decisions/20261205-151331-genba-remove-role-lessons.md
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
-verifiedAt: f0217ec
+verifiedAt: ed0d5d8
 ---
 
 # CI has no runner CLIs
