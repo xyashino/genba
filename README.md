@@ -4,7 +4,7 @@ Injectable autonomous software factory for any git repo. Wraps existing AI CLIs 
 
 ## Quick start
 
-Needs `git` with an `origin` remote, a logged-in `gh` or `glab`, and `claude` (other runners are unverified, see [issues/](issues/README.md)).
+Needs `git` with an `origin` remote, a logged-in `gh` or `glab`, and at least one supported AI CLI (`claude`, `antigravity`, `codex`, `copilot`, `cursor`, or `opencode`).
 
 ```sh
 bun install && bun run build   # compiles apps/genba/dist/genba
@@ -41,10 +41,14 @@ In this repo, `genba doctor` warns when the binary lags behind the checked out s
 
 ## Workspace
 
-- `apps/`: applications
-- `packages/factory`: local server (Hono, scheduler, supervisor, SQLite)
-- `packages/line`: definitions shared by app and factory
-- `packages/host`: process, fs, and workspace I/O shared by app and factory
+- `apps/genba`: single compiled CLI binary (CLI, `operator` client, standalone runner, local Factory/Cell runtimes)
+- `packages/factory`: local control plane (Hono, scheduler, supervisor, SQLite)
+- `packages/cell`: worker runtime, station execution, built-in roles, live guards
+- `packages/forge`: git, GitHub (`gh`), and GitLab (`glab`) PR/MR and issue primitives
+- `packages/runners`: AI CLI runner adapters (`claude`, `antigravity`, `codex`, `copilot`, `cursor`, `opencode`) and `herdr` execution
+- `packages/contracts`: shared Zod HTTP/operator wire contracts and enums
+- `packages/line`: manifest, line YAML, orders, memory, secrets, and runtime paths
+- `packages/host`: process, filesystem, and workspace I/O shared by app, cell, and factory
 - `packages/contract-kit`: shared Zod contract field/reply helpers
 - `packages/sqlite-kit`: Bun SQLite + Drizzle DB & migration helpers
 - `packages/prompt`: typed frontmatter + Handlebars template renderer (`stage: sync` and `stage: runtime`)

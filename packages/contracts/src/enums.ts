@@ -54,15 +54,6 @@ export const FORGE_PROVIDERS = ['github', 'gitlab'] as const;
 
 export const MODEL_TIERS = ['fast', 'strong', 'top'] as const;
 
-export const HUB_COMMAND_KINDS = [
-  'scale_cells',
-  'pause_order',
-  'resume_order',
-  'cancel_order',
-  'resolve_incident',
-  'sync_prs',
-] as const;
-
 export const orderStatusSchema = z.enum(ORDER_STATUSES);
 export const orderPrioritySchema = z.enum(ORDER_PRIORITIES);
 export const prOutcomeSchema = z.enum(PR_OUTCOMES);
@@ -74,7 +65,6 @@ export const triageOwnerSchema = z.enum(TRIAGE_OWNERS);
 export const evidenceKindSchema = z.enum(EVIDENCE_KINDS);
 export const forgeProviderSchema = z.enum(FORGE_PROVIDERS);
 export const modelTierSchema = z.enum(MODEL_TIERS);
-export const hubCommandKindSchema = z.enum(HUB_COMMAND_KINDS);
 
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type OrderPriority = z.infer<typeof orderPrioritySchema>;
@@ -87,4 +77,3 @@ export type TriageOwner = z.infer<typeof triageOwnerSchema>;
 export type EvidenceKind = z.infer<typeof evidenceKindSchema>;
 export type ForgeProvider = z.infer<typeof forgeProviderSchema>;
 export type ModelTier = z.infer<typeof modelTierSchema>;
-export type HubCommandKind = z.infer<typeof hubCommandKindSchema>;
