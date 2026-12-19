@@ -25,7 +25,8 @@ sources:
   - .genba/memory/decisions/20261130-000527-genba-fix-andon-issue-link.md
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
   - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
-verifiedAt: c117af9
+  - .genba/memory/decisions/20261219-231635-genba-run-kaizen-before-pr-create.md
+verifiedAt: 1a06e12
 ---
 # Forge Delivery and Safety
 
@@ -73,5 +74,6 @@ Default sections: `Summary` (`## Objective` else first paragraph else title), `C
 ## Secret Scanning & Redaction
 
 - Before any push/publish, `outgoingFindings` scans all commits in `base..HEAD` (messages, filenames, added lines including later-deleted lines), PR/issue titles and bodies, raw template, and raw Builder report (`packages/line/src/secrets.ts`). Escalation also scans raw goal, failure, and diagnosis.
+- For `deliver.to === 'new-pr'`, `runMemoryAutoUpdate` runs after template checks, initial secret scan, and order removal. `station-deliver.ts` then re-runs `outgoingFindings` on commits added by `kaizen`; a finding, `pushBranch` error, or `publishPr` error rolls the worktree back (`resetHard` + `discardChanges`) to `beforeMemorySha` (when a memory commit exists).
 - Covered: private keys, GitHub/GitLab/AWS/Anthropic/OpenAI tokens. Finding aborts push/publish with kind and location only.
 - Sinks (timeline, logs, archived run files, `summary.md`, outcomes, forge CLI errors, incident diagnosis) pass through `redactSecrets`; live `herdr` panes and `genba watch --full` stay raw.
