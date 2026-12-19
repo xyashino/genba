@@ -9,7 +9,11 @@ paths:
   - apps/genba/src/cli/commands/checks.ts
   - apps/genba/src/standalone/rebase.ts
 sources:
+  - packages/contracts/src/enums.ts
+  - packages/line/src/branch.ts
+  - packages/line/src/order.ts
   - packages/factory/src/domain/schedule.ts
+  - packages/factory/src/application/procedures/cells/claim-job.procedure.ts
   - packages/factory/src/application/services/orders/cancel-queued-descendants.ts
   - packages/factory/src/domain/waiting-on.ts
   - packages/factory/src/application/procedures/incidents/resolve-incident.procedure.ts
@@ -22,7 +26,8 @@ sources:
   - .genba/memory/decisions/20261130-101341-genba-fix-incident-resolve-feedback.md
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
-verifiedAt: ed0d5d8
+  - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
+verifiedAt: ce4a344
 ---
 # Order Lifecycle and Factory
 
@@ -30,8 +35,9 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 
 ## Parent and Child Orders
 
+- Optional `type` (`ORDER_TYPES`: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`) persists as nullable `orders.type` (migration `0005_order_type`). `orderBranchOf(slug, type?)` returns `<type>/<slug>` when set and `genba/<slug>` when omitted or `null`.
 - Child is claimable only when parent is `delivered` or `merged` (`isParentReady` in `packages/factory/src/domain/schedule.ts`). Child of `closed` parent stays `queued` and is never claimed.
-- Child stacks on parent branch until parent merges (falling back to `baseBranch` if merged parent branch was deleted).
+- Child stacks on parent branch resolved via `parentBranchOf` using `parent.type` (`<type>/<parent-slug>` or `genba/<parent-slug>`) until parent merges (falling back to `baseBranch` if merged parent branch was deleted).
 - `order cancel` and `incident resolve ... cancel` cancel queued descendants at any depth (`cancel-queued-descendants.ts`). Children of a `blocked` parent stay queued.
 - List and get responses derive `waitingOn: { slug, status } | null` (`waiting-on.ts`).
 
