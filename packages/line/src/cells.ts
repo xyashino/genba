@@ -66,6 +66,6 @@ export const logsCommandOf = (
   selfCommand: readonly string[],
   cellId: string,
 ): string =>
-  [...selfCommand, 'watch', '--full', '--cell', cellId]
+  [...selfCommand, 'watch', '--full', '--clear', '--cell', cellId]
     .map(shellQuote)
     .join(' ');

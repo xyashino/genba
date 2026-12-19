@@ -59,7 +59,7 @@ const USAGE = `usage: genba <command>
   incident resolve <id> <resolution> [--step <station>] [--diagnosis <text>]
                                resolution: ${INCIDENT_RESOLUTIONS.join('|')}
   watch [--json]               stream daemon events
-  watch --full [--cell <name>] [--order <slug>]
+  watch --full [--clear] [--cell <name>] [--order <slug>]
                                Cell history in detail, then live
   clean [--dry-run] [--json]   remove closed runs and worktrees and branches of
                                closed or merged orders
@@ -293,6 +293,7 @@ const COMMANDS: readonly CommandEntry[] = [
     {
       json: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
+      clear: { type: 'boolean', default: false },
       cell: { type: 'string' },
       order: { type: 'string' },
     },
@@ -301,12 +302,18 @@ const COMMANDS: readonly CommandEntry[] = [
       if (values.full) {
         return values.json
           ? null
-          : runWatchFull(deps, {
-              cell: values.cell as string | undefined,
-              order: values.order as string | undefined,
-            });
+          : runWatchFull(
+              deps,
+              {
+                cell: values.cell as string | undefined,
+                order: values.order as string | undefined,
+              },
+              { clear: Boolean(values.clear) },
+            );
       }
-      return values.cell === undefined && values.order === undefined
+      return values.cell === undefined &&
+        values.order === undefined &&
+        !values.clear
         ? runWatch(deps, { json: Boolean(values.json) })
         : null;
     },
