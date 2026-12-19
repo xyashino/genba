@@ -8,6 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { antigravityRunner } from '../antigravity.ts';
 import { createHerdrRunner } from '../herdr.ts';
 import { CLEAR_SCREEN, runPaneSpec } from '../pane-exec.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
@@ -27,6 +28,11 @@ const unquoteArg = (commandLine: string): string => {
 const fakeHerdr = (
   commands: string[],
   onPaneRun: (specPath: string) => void,
+  onPaneRead?: () => Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+  }>,
 ): ProcessPort => ({
   ...createProcessAdapter(),
   isAlive: () => true,
@@ -42,6 +48,9 @@ const fakeHerdr = (
       commands.push(commandLine);
       onPaneRun(unquoteArg(commandLine));
       return reply('');
+    }
+    if (args[1] === 'read' && onPaneRead !== undefined) {
+      return onPaneRead();
     }
     return reply('');
   },
@@ -243,5 +252,159 @@ describe('herdr runner', () => {
     });
     expect(await runner.wait(missingHandle)).toEqual({ exitCode: 127 });
     await runner.abort(missingHandle);
+  });
+
+  it('saves pane screen on normal and non-zero exits for session parsing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-screen-'));
+    const screens = [
+      'done\nResume with: agy --conversation=conv-abc-123\n',
+      'failed\nResume with: agy --conversation=conv-fail-9\n',
+    ];
+    let reads = 0;
+    const runner = createHerdrRunner({
+      process: fakeHerdr(
+        [],
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        async () => ({
+          exitCode: 0,
+          stdout: screens[reads++] ?? '',
+          stderr: '',
+        }),
+      ),
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const okLog = join(dir, 'build', 'ok.log');
+    const okHandle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: okLog,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(okHandle)).toEqual({ exitCode: 0 });
+    expect(readFileSync(okLog, 'utf8')).toBe(screens[0]);
+    expect(
+      antigravityRunner.parseOutput?.(readFileSync(okLog, 'utf8')),
+    ).toEqual({
+      session: {
+        id: 'conv-abc-123',
+        command: 'agy --conversation=conv-abc-123',
+      },
+    });
+    await runner.abort(okHandle);
+
+    const failLog = join(dir, 'build', 'fail.log');
+    const failHandle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(7)'],
+      cwd: dir,
+      env: {},
+      logPath: failLog,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(failHandle)).toEqual({ exitCode: 7 });
+    expect(readFileSync(failLog, 'utf8')).toBe(screens[1]);
+    await runner.abort(failHandle);
+
+    expect(reads).toBe(2);
+  });
+
+  it('does not double-save or overwrite logPath when abort runs before wait', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-abort-'));
+    let reads = 0;
+    let alive = true;
+    const runner = createHerdrRunner({
+      process: {
+        ...fakeHerdr(
+          [],
+          (specPath) => {
+            void runPaneSpec(specPath);
+          },
+          async () => ({
+            exitCode: 0,
+            stdout: `capture-${++reads}`,
+            stderr: '',
+          }),
+        ),
+        isGroupAlive: () => alive,
+        signalGroup: () => {
+          alive = false;
+        },
+      },
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const logPath = join(dir, 'build', 'step.log');
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
+      cwd: dir,
+      env: {},
+      logPath,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    const waitPromise = runner.wait(handle);
+    const stopped = await runner.abort(handle);
+    const outcome = await waitPromise;
+
+    expect(stopped).toBe(true);
+    expect(reads).toBe(1);
+    expect(readFileSync(logPath, 'utf8')).toBe('capture-1');
+    expect([0, -1]).toContain(outcome.exitCode);
+  });
+
+  it('returns exitCode when pane read fails or throws during wait', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-read-fail-'));
+    let mode: 'nonzero' | 'throw' = 'nonzero';
+    const runner = createHerdrRunner({
+      process: fakeHerdr(
+        [],
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        async () => {
+          if (mode === 'throw') throw new Error('pane closed');
+          return { exitCode: 1, stdout: '', stderr: 'no such pane' };
+        },
+      ),
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const firstLog = join(dir, 'build', 'first.log');
+    const first = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: firstLog,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(first)).toEqual({ exitCode: 0 });
+    expect(existsSync(firstLog)).toBe(false);
+    await runner.abort(first);
+
+    mode = 'throw';
+    const secondLog = join(dir, 'build', 'second.log');
+    const second = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(9)'],
+      cwd: dir,
+      env: {},
+      logPath: secondLog,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(await runner.wait(second)).toEqual({ exitCode: 9 });
+    expect(existsSync(secondLog)).toBe(false);
+    await runner.abort(second);
   });
 });

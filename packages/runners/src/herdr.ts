@@ -40,6 +40,7 @@ type PaneRun = {
   exitFile: string;
   pid: number;
   aborted: boolean;
+  screenSave?: Promise<void>;
 };
 
 const sleep = (ms: number): Promise<void> =>
@@ -144,13 +145,28 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
   };
 
   // The screen is the only record of an interactive run; keep it for retries and the mechanic.
-  const saveScreen = async (run: PaneRun): Promise<void> => {
-    const screen = await processes.run(
-      HERDR,
-      ['pane', 'read', run.paneId, '--lines', LOG_LINES, '--format', 'text'],
-      deps.repoRoot,
-    );
-    if (screen.exitCode === 0) writeFileSync(run.logPath, screen.stdout);
+  const saveScreen = (run: PaneRun): Promise<void> => {
+    run.screenSave ??= (async () => {
+      try {
+        const screen = await processes.run(
+          HERDR,
+          [
+            'pane',
+            'read',
+            run.paneId,
+            '--lines',
+            LOG_LINES,
+            '--format',
+            'text',
+          ],
+          deps.repoRoot,
+        );
+        if (screen.exitCode === 0) writeFileSync(run.logPath, screen.stdout);
+      } catch {
+        // Best-effort: a closed or failing pane must not reject wait or abort.
+      }
+    })();
+    return run.screenSave;
   };
 
   const groupGone = async (pid: number): Promise<boolean> =>
@@ -237,8 +253,14 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
         // A closed tab kills the launcher before it can write an exit code.
         const gone = !processes.isAlive(run.pid);
         const code = numberIn(run.exitFile);
-        if (code !== undefined) return { exitCode: code };
-        if (gone || run.aborted) return { exitCode: LOST_EXIT };
+        if (code !== undefined) {
+          await saveScreen(run);
+          return { exitCode: code };
+        }
+        if (gone || run.aborted) {
+          await saveScreen(run);
+          return { exitCode: LOST_EXIT };
+        }
         await sleep(POLL_MS);
       }
     },
