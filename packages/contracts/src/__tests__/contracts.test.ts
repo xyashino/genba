@@ -1,7 +1,5 @@
 import { parseReply } from '@repo/contract-kit/reply';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { hubSyncContract } from '../hub.contract.ts';
-import type { HubCommand } from '../hub.contract.ts';
 import {
   incidentSchema,
   resolveIncidentContract,
@@ -113,35 +111,13 @@ describe('Unified wire contracts', () => {
     ).toBe(true);
   });
 
-  it('validates operator guard violations and hub sync outbox', () => {
+  it('validates operator guard violations', () => {
     const guardReply = parseReply(operatorDoneContract, 422, {
       code: 422,
       type: 'guard_failed',
       violations: ['missing required heading: Checks'],
     });
     expect(guardReply.ok).toBe(true);
-
-    const syncOut = parseReply(hubSyncContract, 200, {
-      code: 200,
-      commands: [
-        {
-          id: 'cmd-1',
-          genbaId: 'genba-local',
-          kind: 'scale_cells',
-          payload: { count: 2 },
-          createdAt: '2026-11-27T11:00:00Z',
-        },
-      ],
-    });
-    expect(syncOut.ok).toBe(true);
-    expectTypeOf<HubCommand['kind']>().toEqualTypeOf<
-      | 'scale_cells'
-      | 'pause_order'
-      | 'resume_order'
-      | 'cancel_order'
-      | 'resolve_incident'
-      | 'sync_prs'
-    >();
   });
 });
 

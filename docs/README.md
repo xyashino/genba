@@ -22,7 +22,6 @@ All detailed architecture, runtime boundaries, lines/roles, delivery, and memory
 - **Repo memory**: `.genba/memory/` holds committed knowledge pages, notes, and decision records. When `memory.autoUpdate` is enabled, `kaizen` updates memory inside the order MR before delivery.
 - **Lower token waste**: Surgical role context, live `genba operator done` guards.
 - **Forge-native**: Opens PR/MR on delivery; pushes WIP Draft PR + `genba:andon` Issue on escalation (`gh` / `glab`).
-- **Optional Hub + Web UI**: Local Factory works standalone; `hub` is opt-in bridge for multi-machine browser visibility.
 
 ## Glossary
 
@@ -39,4 +38,3 @@ All detailed architecture, runtime boundaries, lines/roles, delivery, and memory
 | **Role (`ROLE.md`)** | Executable agent contract (`rules`, `skills`, `outputs`, `guards`) compiled via `@repo/prompt` (`stage: runtime`) |
 | **Andon / Incident** | Escalated blocker: opens WIP Draft PR + `genba:andon` Issue on GitHub/GitLab and frees Cell |
 | **Mechanic** | Read-only AI triager attempting self-heal before escalating to human |
-| **Hub** | Optional thin multi-factory bridge (`apps/hub`): outbound Factory registry, read projections, SSE fan-out, command outbox (zero execution logic) |
