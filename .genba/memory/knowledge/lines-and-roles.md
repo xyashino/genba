@@ -28,6 +28,9 @@ sources:
   - packages/cell/src/runtime/worktree.ts
   - packages/cell/src/runtime/mechanic-agent.ts
   - packages/cell/src/runtime/loop.ts
+  - packages/runners/src/runner.port.ts
+  - packages/runners/src/herdr.ts
+  - packages/runners/src/routing.ts
   - apps/genba/src/cli/commands/clean.ts
   - apps/genba/src/cli/commands/config.ts
   - apps/genba/src/cli/commands/doctor.ts
@@ -48,6 +51,7 @@ sources:
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
   - .genba/memory/decisions/20261220-133511-genba-add-role-guard-checks.md
+  - .genba/memory/decisions/20261220-142121-runners-clean-herdr-tab-on-deliver.md
 verifiedAt: a06d932
 ---
 # Lines, Roles, and Cell Runtime
@@ -122,6 +126,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 
 - Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
 - Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
+- With `herdr: true`, `RunnerPort.closeFinished?.()` closes the lingering finished tab best-effort after `archiveOrNote` when `DELIVER_STATION` passes (`packages/runners/src/herdr.ts`, forwarded by `routing.ts`); rejections log a `tab close failed` timeline note. Non-final transitions, failures, and escalations keep the tab open.
 - `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted, mode `0o600`) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` best-effort per directory and per file before reporting or aborting (`loop.ts`). Missing `step.log` and `gate.log` are skipped silently; other read/write errors record an `archive failed` timeline note and continue. Unexpected errors and aborts (`CellStopped` or aborted signal) with a non-empty message also write redacted `error.txt` (`0o600`).
 - On delivery or escalation, Cell writes `.genba-local/runs/<orderId>/summary.md` (order, report, commit message up to 2000 chars redacted, and `failures.log` notes).
