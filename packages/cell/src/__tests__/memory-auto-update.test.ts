@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import type { FsPort, LockPort } from '@repo/host/ports/fs.port';
 import type { LineDefinition } from '@repo/line/line';
-import { parseRepoManifest } from '@repo/line/manifest';
+import { DEFAULT_BUILTIN, parseRepoManifest } from '@repo/line/manifest';
 import type { MemoryConfig } from '@repo/line/manifest';
 import { DELIVER_STATION } from '@repo/line/stations';
 import type { JobContext, Workspace } from '../runtime/context.ts';
@@ -209,7 +209,11 @@ const jobWith = ({
     cellId: 'once-1',
     repoRoot: REPO,
     assignment,
-    manifest: parseRepoManifest({ project: 'demo', memory }),
+    manifest: parseRepoManifest({
+      project: 'demo',
+      builtin: DEFAULT_BUILTIN,
+      memory,
+    }),
     line: {
       ...line,
       deliver: { ...line.deliver, to: deliverTo },

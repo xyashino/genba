@@ -2,14 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { templateAssets } from '../builtin/assets.ts';
 import { BUILTIN_LINES } from '../builtin/registry.ts';
 import { checksOfLine, parseLine } from '@repo/line/line';
-import { DEFAULT_OPERATORS, parseRepoManifest } from '@repo/line/manifest';
+import {
+  DEFAULT_BUILTIN,
+  DEFAULT_OPERATORS,
+  operatorsOf,
+  parseRepoManifest,
+} from '@repo/line/manifest';
 
 const LINE_PREFIX = '.genba/lines/';
 
-const defaultOperators = parseRepoManifest({
-  project: 'demo',
-  operators: DEFAULT_OPERATORS,
-}).operators;
+const defaultOperators = operatorsOf(
+  parseRepoManifest({
+    project: 'demo',
+    builtin: DEFAULT_BUILTIN,
+    operators: DEFAULT_OPERATORS,
+  }),
+);
 
 const written = (values: { runner: string; hasOrigin: boolean }) =>
   templateAssets({

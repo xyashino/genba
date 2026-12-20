@@ -26,7 +26,8 @@ sources:
   - .genba/memory/decisions/20261214-200833-genba-replace-dream-with-memory-flags.md
   - .genba/memory/decisions/20261219-231635-genba-run-kaizen-before-pr-create.md
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
-verifiedAt: fa6c61e
+  - .genba/memory/decisions/20261220-145233-genba-move-builtin-roles.md
+verifiedAt: 9921e73
 ---
 # Memory and Kaizen
 
@@ -56,7 +57,7 @@ See [Index](./index.md) and [Lines, Roles, and Cell Runtime](./lines-and-roles.m
 
 ## Write Path (In-MR `kaizen` Auto-Update)
 
-- `runMemoryAutoUpdate` (`station-memory.ts`) runs the `kaizen` operator (`manifest.operators.kaizen ?? DEFAULT_OPERATORS.kaizen`) in the order worktree during `runDeliverStation` only when `deliversOf(job)` is `true` and `deliver.to === 'new-pr'`, after template validation, initial outgoing secret scan, and order file removal.
+- `runMemoryAutoUpdate` (`station-memory.ts`) runs the `kaizen` role (`job.manifest.builtin.kaizen`) in the order worktree during `runDeliverStation` only when `deliversOf(job)` is `true` and `deliver.to === 'new-pr'`, after template validation, initial outgoing secret scan, and order file removal.
 - Inputs: order title/body, changed paths, `failures.log` entries, potentially stale memory pages (`matchingMemoryPages`), and full diff since `workspace.baseSha`.
 - Built-in `kaizen` (`packages/cell/src/builtin/roles/builtin/kaizen/ROLE.md`) sets `requireDiff: false` and `allowPaths: ['.genba/memory/**']` — trivial changes finish without edits.
 - Edits are committed on the same order branch (`docs(memory): update repo memory`). If `kaizen` blocks, fails, or hits `env_error`, `runMemoryAutoUpdate` resets the worktree to `beforeSha`, discards changes, and delivers the PR with a warning.

@@ -1,6 +1,6 @@
 import { parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
-import { parseRepoManifest } from '@repo/line/manifest';
+import { operatorsOf, parseRepoManifest } from '@repo/line/manifest';
 import {
   MANIFEST_PATH,
   isAssetName,
@@ -17,7 +17,7 @@ const repoOperatorsOf = (
   const raw = readRepo(MANIFEST_PATH);
   if (raw === undefined) return {};
   try {
-    return parseRepoManifest(JSON.parse(raw)).operators;
+    return operatorsOf(parseRepoManifest(JSON.parse(raw)));
   } catch {
     return {};
   }

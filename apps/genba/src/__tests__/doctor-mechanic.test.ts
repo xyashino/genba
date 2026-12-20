@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGitAdapter, createRunnerCatalog } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { runDoctor } from '../cli/commands/doctor.ts';
 import type { CliDeps } from '../cli/context.ts';
 
@@ -50,7 +51,7 @@ const repoWith = (config: Record<string, unknown>): string => {
   mkdirSync(join(repo, '.genba/lines'), { recursive: true });
   writeFileSync(
     join(repo, '.genba/config.json'),
-    JSON.stringify({ project: 'demo', ...config }),
+    JSON.stringify({ project: 'demo', builtin: DEFAULT_BUILTIN, ...config }),
   );
   writeFileSync(join(repo, '.genba/lines/standard.yml'), LINE);
   return repo;
@@ -108,14 +109,17 @@ afterEach(() => {
   }
 });
 
-describe('doctor checks the repo mechanic', () => {
-  it('fails when the repo mechanic runs a CLI with no read mode', async () => {
+describe('doctor checks the repo builtin roles', () => {
+  it('fails when builtin.mechanic runs a CLI with no read mode', async () => {
     const repo = repoWith({
-      mechanic: {
-        profile: 'mechanic',
-        runner: 'opencode',
-        timeout: '20m',
-        permission: 'read',
+      builtin: {
+        ...DEFAULT_BUILTIN,
+        mechanic: {
+          profile: 'mechanic',
+          runner: 'opencode',
+          timeout: '20m',
+          permission: 'read',
+        },
       },
     });
 
@@ -132,7 +136,7 @@ describe('doctor checks the repo mechanic', () => {
     });
   });
 
-  it('passes the default mechanic on claude', async () => {
+  it('passes the default builtin roles on claude', async () => {
     const repo = repoWith({});
 
     const { checks } = await doctorOf(depsOf(repo, ['claude']));
@@ -145,19 +149,22 @@ describe('doctor checks the repo mechanic', () => {
     ).toMatchObject({ level: 'ok' });
   });
 
-  it('validates lines that inherit repo-wide operators and checks global operator runners', async () => {
+  it('validates lines that inherit repo-wide operators and checks builtin role runners', async () => {
     const repo = repoWith({
+      builtin: {
+        ...DEFAULT_BUILTIN,
+        kaizen: {
+          profile: 'kaizen',
+          runner: 'codex',
+          timeout: '30m',
+          permission: 'write',
+        },
+      },
       operators: {
         builder: {
           profile: 'builder',
           runner: 'claude',
           timeout: '60m',
-          permission: 'write',
-        },
-        kaizen: {
-          profile: 'kaizen',
-          runner: 'codex',
-          timeout: '30m',
           permission: 'write',
         },
       },

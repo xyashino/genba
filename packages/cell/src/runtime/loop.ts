@@ -14,6 +14,7 @@ import {
   timelinePathOf,
 } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
+import { operatorsOf } from '@repo/line/manifest';
 import { timelineLineOf } from '@repo/line/timeline';
 import { redactSecrets, redactStrings } from '@repo/line/secrets';
 import { formatRunSummary } from '@repo/line/memory';
@@ -344,7 +345,7 @@ const runJob = async (
         deps.fs,
         deps.repoRoot,
         order.line,
-        manifest?.operators,
+        manifest === undefined ? undefined : operatorsOf(manifest),
         deps.fallbackLine,
       ),
     });

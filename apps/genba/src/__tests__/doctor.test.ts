@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { tempDir } from '@repo/cell/__tests__/support/stub-bin';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
@@ -62,6 +63,7 @@ const memoryRepo = (
     '.genba/config.json',
     JSON.stringify({
       project: 'demo',
+      builtin: DEFAULT_BUILTIN,
       ...(Object.keys(memory).length > 0 ? { memory } : {}),
     }),
   );
@@ -355,7 +357,11 @@ describe('doctor memory checks', () => {
     writeFile(
       dir,
       '.genba/config.json',
-      JSON.stringify({ configVersion: 1, project: 'demo' }),
+      JSON.stringify({
+        configVersion: 1,
+        project: 'demo',
+        builtin: DEFAULT_BUILTIN,
+      }),
     );
 
     const checks = await doctorChecksOf(dir);

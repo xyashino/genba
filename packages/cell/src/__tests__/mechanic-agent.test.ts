@@ -6,7 +6,7 @@ import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { parseLine } from '@repo/line/line';
-import { parseRepoManifest } from '@repo/line/manifest';
+import { DEFAULT_BUILTIN, parseRepoManifest } from '@repo/line/manifest';
 import { createGitAdapter } from '../probes.ts';
 import { createRunnerCatalog } from '@repo/runners/catalog';
 import type { RunSpec } from '@repo/runners/runner.port';
@@ -114,16 +114,19 @@ const ASSIGNMENT: JobAssignment = {
 const manifestWith = (model?: string) =>
   parseRepoManifest({
     project: 'demo',
-    ...(model
-      ? {
-          mechanic: {
-            profile: 'mechanic',
-            runner: 'claude',
-            model,
-            permission: 'read',
-          },
-        }
-      : {}),
+    builtin: {
+      ...DEFAULT_BUILTIN,
+      ...(model
+        ? {
+            mechanic: {
+              profile: 'mechanic',
+              runner: 'claude',
+              model,
+              permission: 'read',
+            },
+          }
+        : {}),
+    },
   });
 
 const startedBy = async (

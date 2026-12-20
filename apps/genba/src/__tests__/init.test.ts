@@ -65,13 +65,13 @@ const initRepo = async (installed: string[]) => {
     readFileSync(join(repo, '.genba/config.json'), 'utf8'),
   ) as {
     configVersion: number;
-    mechanic: Record<string, unknown>;
+    builtin: Record<string, Record<string, unknown>>;
     operators: Record<string, Record<string, unknown>>;
   };
   return {
     repo,
     configVersion: config.configVersion,
-    mechanic: config.mechanic,
+    builtin: config.builtin,
     operators: config.operators,
   };
 };
@@ -82,39 +82,51 @@ afterEach(() => {
   }
 });
 
-describe('init mechanic and operators', () => {
-  it('writes mechanic and repo-wide operators with claude models into the repo config', async () => {
-    const { configVersion, mechanic, operators } = await initRepo(['claude']);
+describe('init builtin and operators', () => {
+  it('writes builtin roles and repo-wide operators with claude models into the repo config', async () => {
+    const { configVersion, builtin, operators } = await initRepo(['claude']);
 
     expect(configVersion).toBe(1);
-    expect(mechanic).toEqual({
+    expect(Object.keys(builtin).sort()).toEqual([
+      'kaizen',
+      'mechanic',
+      'rebaser',
+    ]);
+    expect(builtin['mechanic']).toEqual({
       profile: 'mechanic',
       runner: 'claude',
       model: 'sonnet',
       timeout: '20m',
       permission: 'read',
     });
-    expect(Object.keys(operators).sort()).toEqual([
-      'builder',
-      'doctor',
-      'kaizen',
-      'planner',
-      'rebaser',
-    ]);
-    expect(operators['kaizen']).toEqual({
+    expect(builtin['kaizen']).toEqual({
       profile: 'kaizen',
       runner: 'claude',
       model: 'sonnet',
       timeout: '30m',
       permission: 'write',
     });
+    expect(builtin['rebaser']).toEqual({
+      profile: 'rebaser',
+      runner: 'claude',
+      model: 'sonnet',
+      timeout: '30m',
+      permission: 'write',
+    });
+    expect(Object.keys(operators).sort()).toEqual([
+      'builder',
+      'doctor',
+      'planner',
+    ]);
   });
 
-  it('drops models for another runner and keeps mechanic and operators out of the lines', async () => {
-    const { repo, mechanic, operators } = await initRepo(['codex']);
+  it('drops models for another runner and keeps builtin roles and operators out of the lines', async () => {
+    const { repo, builtin, operators } = await initRepo(['codex']);
 
-    expect(mechanic).toMatchObject({ runner: 'codex', permission: 'read' });
-    expect(mechanic).not.toHaveProperty('model');
+    for (const agent of Object.values(builtin)) {
+      expect(agent).toMatchObject({ runner: 'codex' });
+      expect(agent).not.toHaveProperty('model');
+    }
     for (const operator of Object.values(operators)) {
       expect(operator).toMatchObject({ runner: 'codex' });
       expect(operator).not.toHaveProperty('model');

@@ -13,12 +13,28 @@
     "provider": "github",
     "baseBranch": "main"
   },
-  "mechanic": {
-    "profile": "mechanic",
-    "runner": "antigravity",
-    "model": "gemini-helium-medium",
-    "timeout": "20m",
-    "permission": "write"
+  "builtin": {
+    "mechanic": {
+      "profile": "mechanic",
+      "runner": "antigravity",
+      "model": "gemini-helium-medium",
+      "timeout": "20m",
+      "permission": "write"
+    },
+    "kaizen": {
+      "profile": "kaizen",
+      "runner": "antigravity",
+      "model": "gemini-helium-medium",
+      "timeout": "30m",
+      "permission": "write"
+    },
+    "rebaser": {
+      "profile": "rebaser",
+      "runner": "antigravity",
+      "model": "gemini-helium-medium",
+      "timeout": "30m",
+      "permission": "write"
+    }
   },
   "operators": {
     "planner": {
@@ -40,13 +56,6 @@
       "runner": "antigravity",
       "model": "gemini-helium-medium",
       "timeout": "20m",
-      "permission": "write"
-    },
-    "kaizen": {
-      "profile": "kaizen",
-      "runner": "antigravity",
-      "model": "gemini-helium-medium",
-      "timeout": "30m",
       "permission": "write"
     }
   }

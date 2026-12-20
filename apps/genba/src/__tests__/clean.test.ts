@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrderType, PrOutcome } from '@repo/contracts/enums';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
@@ -52,7 +53,7 @@ const makeRepo = (): string => {
   mkdirSync(join(dir, '.genba'), { recursive: true });
   writeFileSync(
     join(dir, '.genba/config.json'),
-    JSON.stringify({ project: 'demo' }),
+    JSON.stringify({ project: 'demo', builtin: DEFAULT_BUILTIN }),
   );
   git(dir, ['add', '.']);
   commitAt(dir, 'init', COMMITTED_BEFORE_RUN);
