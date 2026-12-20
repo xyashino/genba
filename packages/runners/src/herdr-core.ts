@@ -198,6 +198,8 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         await removeTerminal(stale);
       }
       const name = sanitizeName(spec.pane.tab, id);
+      const workspace = sanitizeLabel(spec.pane.workspace);
+      const tab = sanitizeLabel(spec.pane.tab);
       const args = [
         'run',
         '--bg',
@@ -211,9 +213,13 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         '--label',
         'genba=true',
         '--label',
-        `genba_tab=${sanitizeLabel(spec.pane.tab)}`,
+        `genba_tab=${tab}`,
         '--label',
-        `genba_workspace=${sanitizeLabel(spec.pane.workspace)}`,
+        `genba_workspace=${workspace}`,
+        '--label',
+        `herdr.space=${workspace}`,
+        '--label',
+        `herdr.tab=${tab}`,
         '--',
         ...deps.execCommand,
         specPath,

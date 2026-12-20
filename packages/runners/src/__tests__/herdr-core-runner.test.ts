@@ -131,7 +131,23 @@ describe('herdr-core runner', () => {
     const joinedFlags = runArgs.join(' ');
 
     expect(runArgs).toEqual(
-      expect.arrayContaining(['run', '--bg', '--json', '--cwd', dir]),
+      expect.arrayContaining([
+        'run',
+        '--bg',
+        '--json',
+        '--cwd',
+        dir,
+        '--label',
+        'genba=true',
+        '--label',
+        'genba_workspace=my-repo-/-cell-1',
+        '--label',
+        'genba_tab=Build:Add_Very-Long-Order-Slug-Name-Here',
+        '--label',
+        'herdr.space=my-repo-/-cell-1',
+        '--label',
+        'herdr.tab=Build:Add_Very-Long-Order-Slug-Name-Here',
+      ]),
     );
     expect(terminalName).toMatch(/^[a-z0-9_-]{1,32}$/);
     expect(joinedFlags).not.toContain('super-secret-token');
