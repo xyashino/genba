@@ -45,6 +45,7 @@ export const createSqliteStore = (sqlitePath: string): StorePort => {
         .where(eq(jobs.orderId, orderId))
         .orderBy(inserted)
         .all(),
+    listJobs: () => db.select().from(jobs).orderBy(inserted).all(),
     activeJobs: () =>
       db
         .select()
