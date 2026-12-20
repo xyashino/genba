@@ -317,7 +317,7 @@ describe('Cell rebase runtime', () => {
     );
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
-        pane: expect.objectContaining({ tab: `${SLUG}:rebase` }),
+        pane: expect.objectContaining({ tab: `rebase:${SLUG}` }),
       }),
     );
   });
