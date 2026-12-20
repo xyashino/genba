@@ -19,6 +19,7 @@ import {
 import type { AdapterOptions } from './cli.ts';
 import type {
   CheckOutcome,
+  IssueLabel,
   PrCheck,
   PrInfo,
   PrMergeable,
@@ -27,6 +28,7 @@ import type {
   RemoteForgeClient,
   UpsertIssueSpec,
 } from './types.ts';
+import { ForgeError } from './types.ts';
 
 const GLAB = 'glab';
 const MR_URL = /https?:\/\/\S+\/-\/merge_requests\/(\d+)/;
@@ -165,9 +167,57 @@ export const createGlabClient = (
       if (batch.length < ISSUES_PER_PAGE) return jobs;
     }
   };
+  const ensureLabel = async (cwd: string, label: IssueLabel): Promise<void> => {
+    await process.run(
+      GLAB,
+      [
+        ...['label', 'create', '--name', label.name],
+        ...['--color', `#${label.color}`],
+        ...(label.description ? ['--description', label.description] : []),
+      ],
+      cwd,
+    );
+  };
+  const updateMrLabels = async (
+    cwd: string,
+    id: string,
+    labels: readonly IssueLabel[],
+    removeLabels: readonly string[],
+  ): Promise<string[]> => {
+    if (labels.length === 0 && removeLabels.length === 0) return [];
+    for (const label of labels) {
+      await ensureLabel(cwd, label);
+    }
+    try {
+      await glab(
+        [
+          ...['mr', 'update', id],
+          ...labels.flatMap((label) => ['--label', label.name]),
+          ...removeLabels.flatMap((name) => ['--unlabel', name]),
+          ...['--yes'],
+        ],
+        cwd,
+      );
+      return [];
+    } catch (error) {
+      if (!(error instanceof ForgeError)) throw error;
+      return [`labels not updated: ${error.message}`];
+    }
+  };
   return {
     publishPr: async (spec) => {
-      const { cwd, branch, baseBranch, title, body, draft, wipTitle } = spec;
+      const {
+        cwd,
+        branch,
+        baseBranch,
+        title,
+        body,
+        draft,
+        wipTitle,
+        preserveTitle = false,
+        labels = [],
+        removeLabels = [],
+      } = spec;
       const open = await openMrOf(spec);
       const wanted = fitTitle(title, draft ? DRAFT_LIMIT : TITLE_LIMIT);
       if (open === undefined) {
@@ -188,18 +238,30 @@ export const createGlabClient = (
           ],
           cwd,
         );
+        const created = createdRefOf(stdout, MR_URL, 'glab mr create');
+        const labelWarnings = await updateMrLabels(
+          cwd,
+          String(created.number),
+          labels,
+          [],
+        );
         return {
-          ...createdRefOf(stdout, MR_URL, 'glab mr create'),
-          warnings: composed.warnings,
+          ...created,
+          warnings: [...composed.warnings, ...labelWarnings],
         };
       }
-      const next = titleFor({
-        existing: open.title,
-        wanted,
-        recorded: recordedTitleOf(open.description, markers),
-        wipTitle,
-        bare: bareTitle,
-      });
+      const next = preserveTitle
+        ? {
+            title: bareTitle(open.title),
+            record: recordedTitleOf(open.description, markers),
+          }
+        : titleFor({
+            existing: open.title,
+            wanted,
+            recorded: recordedTitleOf(open.description, markers),
+            wipTitle,
+            bare: bareTitle,
+          });
       const composed = composeBody({
         existing: open.description ?? '',
         body,
@@ -213,20 +275,28 @@ export const createGlabClient = (
       const shown = draft
         ? `${DRAFT_TITLE}${fitTitle(next.title, DRAFT_LIMIT)}`
         : next.title;
+      const titleArgs =
+        preserveTitle && open.draft === draft ? [] : ['--title', shown];
       await glab(
         [
           ...['mr', 'update', String(open.iid), '--target-branch', baseBranch],
-          ...['--title', shown],
+          ...titleArgs,
           ...bodyArgs('--description', composed.body),
           ...['--yes'],
           ...draftArgs,
         ],
         cwd,
       );
+      const labelWarnings = await updateMrLabels(
+        cwd,
+        String(open.iid),
+        labels,
+        removeLabels,
+      );
       return {
         url: open.web_url,
         number: open.iid,
-        warnings: composed.warnings,
+        warnings: [...composed.warnings, ...labelWarnings],
       };
     },
     upsertIssue: async ({

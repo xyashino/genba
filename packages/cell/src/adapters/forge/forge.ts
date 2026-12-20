@@ -83,6 +83,13 @@ export const createForgeRouter = ({
         body: spec.body.fit(budget),
         draft: spec.draft,
         wipTitle: WIP_TITLE,
+        ...(spec.preserveTitle === undefined
+          ? {}
+          : { preserveTitle: spec.preserveTitle }),
+        ...(spec.labels === undefined ? {} : { labels: spec.labels }),
+        ...(spec.removeLabels === undefined
+          ? {}
+          : { removeLabels: spec.removeLabels }),
       });
     },
     upsertAndonIssue: async (spec) => {

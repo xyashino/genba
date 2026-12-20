@@ -18,6 +18,7 @@ import {
 import type { AdapterOptions } from './cli.ts';
 import type {
   CheckOutcome,
+  IssueLabel,
   PrCheck,
   PrInfo,
   PrMergeable,
@@ -26,6 +27,7 @@ import type {
   RemoteForgeClient,
   UpsertIssueSpec,
 } from './types.ts';
+import { ForgeError } from './types.ts';
 
 const GH = 'gh';
 const PR_URL = /https:\/\/\S+\/pull\/(\d+)/;
@@ -143,9 +145,88 @@ export const createGhClient = (
     );
     return parseForgeJson(openPrsSchema, stdout, 'gh pr list')[0];
   };
+  const ensureLabel = async (cwd: string, label: IssueLabel): Promise<void> => {
+    await process.run(
+      GH,
+      [
+        ...['label', 'create', label.name, '--color', label.color],
+        ...(label.description ? ['--description', label.description] : []),
+      ],
+      cwd,
+    );
+  };
+  const applyPrLabels = async (
+    cwd: string,
+    id: string,
+    labels: readonly IssueLabel[],
+  ): Promise<string[]> => {
+    if (labels.length === 0) return [];
+    for (const label of labels) {
+      await ensureLabel(cwd, label);
+    }
+    try {
+      await gh(
+        [
+          ...[
+            'api',
+            `repos/{owner}/{repo}/issues/${id}/labels`,
+            '--method',
+            'POST',
+          ],
+          ...(host ? ['--hostname', host] : []),
+          ...labels.flatMap((label) => ['-f', `labels[]=${label.name}`]),
+        ],
+        cwd,
+      );
+      return [];
+    } catch (error) {
+      if (!(error instanceof ForgeError)) throw error;
+      return [`labels not applied: ${error.message}`];
+    }
+  };
+  const removePrLabels = async (
+    cwd: string,
+    id: string,
+    removeLabels: readonly string[],
+  ): Promise<string[]> => {
+    const warnings: string[] = [];
+    for (const name of removeLabels) {
+      try {
+        await gh(
+          [
+            ...[
+              'api',
+              `repos/{owner}/{repo}/issues/${id}/labels/${encodeURIComponent(name)}`,
+              '--method',
+              'DELETE',
+            ],
+            ...(host ? ['--hostname', host] : []),
+          ],
+          cwd,
+        );
+      } catch (error) {
+        if (!(error instanceof ForgeError)) throw error;
+        if (!/\b404\b/.test(error.message)) {
+          warnings.push(`label "${name}" not removed: ${error.message}`);
+        }
+      }
+    }
+    return warnings;
+  };
   return {
     publishPr: async (spec) => {
-      const { cwd, branch, baseBranch, title, body, draft, wipTitle } = spec;
+      const {
+        cwd,
+        branch,
+        baseBranch,
+        title,
+        body,
+        draft,
+        wipTitle,
+        preserveTitle = false,
+        labels = [],
+        removeLabels = [],
+      } = spec;
       const open = await openPrOf(spec);
       if (open === undefined) {
         const next = fitTitle(title);
@@ -164,17 +245,25 @@ export const createGhClient = (
           ],
           cwd,
         );
+        const created = createdRefOf(stdout, PR_URL, 'gh pr create');
+        const labelWarnings = await applyPrLabels(
+          cwd,
+          String(created.number),
+          labels,
+        );
         return {
-          ...createdRefOf(stdout, PR_URL, 'gh pr create'),
-          warnings: composed.warnings,
+          ...created,
+          warnings: [...composed.warnings, ...labelWarnings],
         };
       }
-      const next = titleFor({
-        existing: open.title,
-        wanted: fitTitle(title),
-        recorded: recordedTitleOf(open.body, markers),
-        wipTitle,
-      });
+      const next = preserveTitle
+        ? { title: open.title, record: recordedTitleOf(open.body, markers) }
+        : titleFor({
+            existing: open.title,
+            wanted: fitTitle(title),
+            recorded: recordedTitleOf(open.body, markers),
+            wipTitle,
+          });
       const composed = composeBody({
         existing: open.body ?? '',
         body,
@@ -185,16 +274,20 @@ export const createGhClient = (
       const id = String(open.number);
       await patch(cwd, `pulls/${id}`, {
         base: baseBranch,
-        title: next.title,
+        ...(preserveTitle ? {} : { title: next.title }),
         ...bodyField(composed.body),
       });
       if (open.isDraft !== draft) {
         await gh(['pr', 'ready', id, ...(draft ? ['--undo'] : [])], cwd);
       }
+      const labelWarnings = [
+        ...(await applyPrLabels(cwd, id, labels)),
+        ...(await removePrLabels(cwd, id, removeLabels)),
+      ];
       return {
         url: open.url,
         number: open.number,
-        warnings: composed.warnings,
+        warnings: [...composed.warnings, ...labelWarnings],
       };
     },
     upsertIssue: async ({
