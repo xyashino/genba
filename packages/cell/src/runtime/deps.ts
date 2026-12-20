@@ -22,6 +22,7 @@ export type CellWiring = Pick<
   Partial<
     Pick<
       LoopDeps,
+      | 'resources'
       | 'deliver'
       | 'baseRef'
       | 'branch'

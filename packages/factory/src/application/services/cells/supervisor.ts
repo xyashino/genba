@@ -5,8 +5,14 @@ import {
   CELLS_FILE,
   CELL_TOKEN_ENV,
   DAEMON_URL_ENV,
+  DB_NAME_ENV,
+  PORT_BASE_ENV,
   REPO_ROOT_ENV,
+  SLOT_ENV,
+  dbNameOf,
 } from '@repo/line/runtime-paths';
+import { createPortLeaseAllocator } from '@repo/host/process/port-lease';
+import type { PortLeaseAllocator } from '@repo/host/process/port-lease';
 import type { FsPort } from '@repo/host/ports/fs.port';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import type { CellHomes } from './cell-homes.ts';
@@ -33,6 +39,9 @@ const savedSchema = z.array(
     cellId: z.string(),
     pid: z.number().int().positive(),
     runner: runnerSchema.nullable(),
+    slotIndex: z.number().int().min(0).optional(),
+    portBase: z.number().int().positive().optional(),
+    dbName: z.string().min(1).optional(),
   }),
 );
 
@@ -57,6 +66,8 @@ export type SupervisorDeps = {
   cellCommand: readonly string[];
   newToken: () => string;
   homes: CellHomes;
+  project?: string;
+  portLease?: PortLeaseAllocator;
 };
 
 export type Supervisor = {
@@ -81,10 +92,15 @@ type Entry = {
   runner: RunnerProcess | null;
   startedAt: string;
   stopping: boolean;
+  slotIndex: number;
+  portBase: number;
+  dbName: string;
 };
 
 export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
   const { context, process: processes, fs, dataDir } = deps;
+  const project = deps.project ?? 'genba';
+  const portLease = deps.portLease ?? createPortLeaseAllocator();
   const cells = new Map<string, Entry>();
   const savedPath = join(dataDir, CELLS_FILE);
   let desired = 0;
@@ -107,11 +123,16 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
     await fs.writeText(
       savedPath,
       `${JSON.stringify(
-        [...cells.values()].map(({ cellId, pid, runner }) => ({
-          cellId,
-          pid,
-          runner,
-        })),
+        [...cells.values()].map(
+          ({ cellId, pid, runner, slotIndex, portBase, dbName }) => ({
+            cellId,
+            pid,
+            runner,
+            slotIndex,
+            portBase,
+            dbName,
+          }),
+        ),
       )}\n`,
       0o600,
     );
@@ -168,6 +189,7 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
     const job = jobOf(cellId);
     if (job !== undefined) requeueJob(context, job, refund);
     cells.delete(cellId);
+    portLease.release(cellId);
     await persist();
     changed();
   };
@@ -215,19 +237,34 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
         `cannot set up ${cellId}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+    const slotIndex = slotOf(cellId)! - 1;
+    const lease = await portLease.acquire(
+      cellId,
+      slotIndex,
+      dbNameOf(project, slotIndex),
+    );
     const token = deps.newToken();
     const [command = '', ...prefix] = deps.cellCommand;
-    const pid = await processes.spawnDetached({
-      command,
-      args: [...prefix, cellId],
-      env: {
-        [CELL_TOKEN_ENV]: token,
-        [DAEMON_URL_ENV]: deps.daemonUrl,
-        [REPO_ROOT_ENV]: deps.repoRoot,
-      },
-      cwd: deps.repoRoot,
-      logPath: join(dataDir, 'logs', `${cellId}.log`),
-    });
+    let pid: number;
+    try {
+      pid = await processes.spawnDetached({
+        command,
+        args: [...prefix, cellId],
+        env: {
+          [CELL_TOKEN_ENV]: token,
+          [DAEMON_URL_ENV]: deps.daemonUrl,
+          [REPO_ROOT_ENV]: deps.repoRoot,
+          [SLOT_ENV]: String(lease.slotIndex),
+          [PORT_BASE_ENV]: String(lease.portBase),
+          [DB_NAME_ENV]: lease.dbName,
+        },
+        cwd: deps.repoRoot,
+        logPath: join(dataDir, 'logs', `${cellId}.log`),
+      });
+    } catch (error) {
+      portLease.release(cellId);
+      throw error;
+    }
     cells.set(cellId, {
       cellId,
       token,
@@ -235,6 +272,9 @@ export const createSupervisor = (deps: SupervisorDeps): Supervisor => {
       runner: null,
       startedAt: nowOf(context),
       stopping: false,
+      slotIndex: lease.slotIndex,
+      portBase: lease.portBase,
+      dbName: lease.dbName,
     });
     crashed.delete(cellId);
     await homes.note(cellId, 'cell start', `pid ${pid}`);

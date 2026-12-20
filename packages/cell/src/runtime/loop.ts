@@ -13,7 +13,8 @@ import {
   runSummaryPathOf,
   timelinePathOf,
 } from '@repo/line/cells';
-import { CELL_DIR } from '@repo/line/runtime-paths';
+import { CELL_DIR, dbNameOf } from '@repo/line/runtime-paths';
+import { createPortLeaseAllocator } from '@repo/host/process/port-lease';
 import { timelineLineOf } from '@repo/line/timeline';
 import { redactSecrets, redactStrings } from '@repo/line/secrets';
 import { formatRunSummary } from '@repo/line/memory';
@@ -335,8 +336,16 @@ const runJob = async (
   let caughtError: unknown;
   try {
     const manifest = await loadManifest(deps.fs, deps.repoRoot);
+    const resources =
+      deps.resources ??
+      (await createPortLeaseAllocator().acquire(
+        deps.cellId,
+        0,
+        dbNameOf(manifest?.project ?? 'genba', 0),
+      ));
     run = await runStation({
       ...deps,
+      resources,
       note,
       assignment,
       manifest,

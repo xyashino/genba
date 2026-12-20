@@ -1,7 +1,13 @@
 import { join } from 'node:path';
 import type { InspectionStation } from '@repo/line/line';
 import type { JobContext, Workspace } from './context.ts';
-import { readIfPresent, runTracked, stationDirOf, tailOf } from './context.ts';
+import {
+  readIfPresent,
+  resourceEnvOf,
+  runTracked,
+  stationDirOf,
+  tailOf,
+} from './context.ts';
 import type { StationRun } from './station-operator.ts';
 
 const LOG_FILE = 'gate.log';
@@ -33,7 +39,7 @@ export const runInspectionStation = async (
           command: 'sh',
           args: ['-c', command],
           cwd: workspace.path,
-          env: {},
+          env: resourceEnvOf(job),
           inherit: job.manifest.envAllowlist,
           logPath,
         },
