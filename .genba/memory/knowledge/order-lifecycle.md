@@ -32,7 +32,8 @@ sources:
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-112216-genba-add-stats-cli-command.md
-verifiedAt: 7989f3e
+  - .genba/memory/decisions/20261220-114301-genba-fix-stacked-pr-sync.md
+verifiedAt: 3638dd1
 ---
 # Order Lifecycle and Factory
 
@@ -55,8 +56,8 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 
 ## After Delivery (`genba sync`, `genba checks`, `genba rebase`)
 
-- `genba sync` queries forge for `delivered` PRs and posts results to `POST /orders/sync-prs` (`delivered` -> `merged` or `closed`); Factory never calls the forge.
-- Pitfall: `merged` checks PR state only, not base branch (`packages/cell/src/adapters/forge/gh.ts`). A stacked child PR merged into its parent branch after the parent reached `main` reports `merged` even though its code is not on `main`.
+- `genba sync` calls `forge.getPrInfo` (not `getPrStatus`) for `delivered` PRs and posts results to `POST /orders/sync-prs` (`delivered` -> `merged` or `closed`); Factory never calls the forge.
+- PRs with `state === 'merged'` and `info.baseBranch !== manifest.git.baseBranch` stay `delivered`, are omitted from `POST /orders/sync-prs`, and report in `SyncReport.stacked` (`{ slug, baseBranch }[]` in JSON; `<slug>: merged into <target> (not <base>)` in text).
 - Failed forge lookup aborts `sync` before posting; endpoint skips orders no longer `delivered`.
 - `genba checks` reports CI per delivered PR (`passing`, `failing`, `pending`, `none`, `unknown`), leaves order status unchanged, and exits non-zero on `failing` or `unknown`.
 - `sync` and `checks` require a running daemon (do not auto-start one); `genba queue` makes zero forge calls.
