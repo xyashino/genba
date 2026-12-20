@@ -18,8 +18,8 @@ const BUILTIN_ROLES_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
   '../builtin/roles',
 );
-const readBuiltinRole = (name: string): string =>
-  readFileSync(join(BUILTIN_ROLES_DIR, name, 'ROLE.md'), 'utf8');
+const readBuiltinRole = (group: 'builtin' | 'suggest', name: string): string =>
+  readFileSync(join(BUILTIN_ROLES_DIR, group, name, 'ROLE.md'), 'utf8');
 
 const tempDirs: string[] = [];
 
@@ -62,7 +62,7 @@ describe('memory guidance and kaizen role guards', () => {
           memory: { dir: '.genba/memory', pages },
           fallback: [],
         },
-        role: parseRole(readBuiltinRole('builder')),
+        role: parseRole(readBuiltinRole('suggest', 'builder')),
         workspace: {
           path: repo,
           branch: 'genba/test',
@@ -85,7 +85,7 @@ describe('memory guidance and kaizen role guards', () => {
   });
 
   it('rejects edits outside .genba/memory/** for the built-in kaizen role', () => {
-    const kaizen = parseRole(readBuiltinRole('kaizen'));
+    const kaizen = parseRole(readBuiltinRole('builtin', 'kaizen'));
 
     const violations = validateRoleGuards(
       kaizen,

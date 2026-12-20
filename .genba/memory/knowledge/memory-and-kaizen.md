@@ -6,7 +6,7 @@ paths:
   - packages/line/src/manifest.ts
   - packages/cell/src/domain/memory.ts
   - packages/cell/src/domain/guidance.ts
-  - packages/cell/src/builtin/roles/kaizen/**
+  - packages/cell/src/builtin/roles/builtin/kaizen/**
   - packages/cell/src/runtime/station-memory.ts
   - packages/cell/src/runtime/station-deliver.ts
   - packages/cell/src/runtime/station-operator.ts
@@ -17,7 +17,7 @@ sources:
   - packages/line/src/manifest.ts
   - packages/cell/src/domain/memory.ts
   - packages/cell/src/domain/guidance.ts
-  - packages/cell/src/builtin/roles/kaizen/ROLE.md
+  - packages/cell/src/builtin/roles/builtin/kaizen/ROLE.md
   - packages/cell/src/runtime/station-memory.ts
   - packages/cell/src/runtime/station-deliver.ts
   - packages/cell/src/runtime/station-operator.ts
@@ -58,7 +58,7 @@ See [Index](./index.md) and [Lines, Roles, and Cell Runtime](./lines-and-roles.m
 
 - `runMemoryAutoUpdate` (`station-memory.ts`) runs the `kaizen` operator (`manifest.operators.kaizen ?? DEFAULT_OPERATORS.kaizen`) in the order worktree during `runDeliverStation` only when `deliversOf(job)` is `true` and `deliver.to === 'new-pr'`, after template validation, initial outgoing secret scan, and order file removal.
 - Inputs: order title/body, changed paths, `failures.log` entries, potentially stale memory pages (`matchingMemoryPages`), and full diff since `workspace.baseSha`.
-- Built-in `kaizen` (`packages/cell/src/builtin/roles/kaizen/ROLE.md`) sets `requireDiff: false` and `allowPaths: ['.genba/memory/**']` — trivial changes finish without edits.
+- Built-in `kaizen` (`packages/cell/src/builtin/roles/builtin/kaizen/ROLE.md`) sets `requireDiff: false` and `allowPaths: ['.genba/memory/**']` — trivial changes finish without edits.
 - Edits are committed on the same order branch (`docs(memory): update repo memory`). If `kaizen` blocks, fails, or hits `env_error`, `runMemoryAutoUpdate` resets the worktree to `beforeSha`, discards changes, and delivers the PR with a warning.
 - `runDeliverStation` records `beforeMemorySha`, re-runs `outgoingFindings` on commits added by `kaizen` before `pushBranch`, and rolls back (`resetHard` + `discardChanges`) to `beforeMemorySha` if that scan, `pushBranch`, or `publishPr` fails (only when `kaizen` produced a commit).
 
