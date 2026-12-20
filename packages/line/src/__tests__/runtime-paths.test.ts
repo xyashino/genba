@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isEscapingPath, toPosixPath } from '../runtime-paths.ts';
+import {
+  ADDR_FILE,
+  isEscapingPath,
+  portOf,
+  toPosixPath,
+} from '../runtime-paths.ts';
 
 describe('Runtime path helpers', () => {
   it('renders backslash separators as forward slashes', () => {
@@ -25,5 +30,14 @@ describe('Runtime path helpers', () => {
     for (const path of ['docs/rules', 'docs\\rules', '.agents/skills']) {
       expect(isEscapingPath(path)).toBe(false);
     }
+  });
+
+  it('returns null when port env is unset and validates explicit values', () => {
+    expect(ADDR_FILE).toBe('addr');
+    expect(portOf(undefined)).toBeNull();
+    expect(portOf('7072')).toBe(7072);
+    expect(() => portOf('0')).toThrow();
+    expect(() => portOf('70000')).toThrow();
+    expect(() => portOf('abc')).toThrow();
   });
 });
