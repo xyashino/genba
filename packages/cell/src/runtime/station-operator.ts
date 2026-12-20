@@ -24,6 +24,7 @@ import {
   tailOf,
 } from './context.ts';
 import {
+  guardCheckViolations,
   guardViolations,
   readOutputs,
   restoreWorktree,
@@ -348,6 +349,8 @@ export const runAgent = async (
     if (outcome.kind !== 'blocked') {
       const violations = await guardViolations(job, target);
       if (violations.length > 0) return guardFailed(violations);
+      const checkViolations = await guardCheckViolations(job, target);
+      if (checkViolations.length > 0) return guardFailed(checkViolations);
     }
     accepted = outcome;
     setTimeout(() => reported.resolve(outcome), EXIT_GRACE_MS).unref();

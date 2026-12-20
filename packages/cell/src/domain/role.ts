@@ -12,6 +12,13 @@ const CONVENTIONAL_SUBJECT =
   /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)\([^()\s]+\)!?: \S.*$/;
 const BUILTIN_EXTENDS = /^builtin:([a-z0-9][a-z0-9_-]*)$/i;
 const GLOB_CHARS = /[*?]/;
+const DEFAULT_CHECK_TIMEOUT = '30s';
+const DURATION = /^([1-9]\d*)(s|m|h)$/;
+const MS_PER_UNIT: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+};
 
 const outputSpecSchema = z.object({
   file: z.string().min(1),
@@ -49,11 +56,28 @@ const skillNames = z
   )
   .default([]);
 
+const checkTimeoutMs = z
+  .string()
+  .regex(DURATION, 'use a duration such as 30s, 40m or 1h')
+  .default(DEFAULT_CHECK_TIMEOUT)
+  .transform((value) => {
+    const [, amount, unit = ''] = DURATION.exec(value)!;
+    return Number(amount) * (MS_PER_UNIT[unit] ?? 0);
+  });
+
+const guardCheckSchema = z
+  .strictObject({
+    exec: z.string().trim().min(1),
+    timeout: checkTimeoutMs,
+  })
+  .transform(({ exec, timeout }) => ({ exec, timeoutMs: timeout }));
+
 const guardsSchema = z.object({
   requireDiff: z.boolean().default(false),
   preserveCommits: z.boolean().default(false),
   forbidPaths: z.array(z.string().min(1)).default([]),
   allowPaths: z.array(z.string().min(1)).default([]),
+  checks: z.array(guardCheckSchema).default([]),
 });
 
 const roleConfigSchema = z.object({
@@ -69,9 +93,11 @@ const roleConfigSchema = z.object({
     preserveCommits: false,
     forbidPaths: [],
     allowPaths: [],
+    checks: [],
   }),
 });
 
+export type RoleGuardCheck = z.infer<typeof guardCheckSchema>;
 export type RoleOutputSpec = z.infer<typeof outputSpecSchema>;
 export type RoleConfig = z.infer<typeof roleConfigSchema>;
 
@@ -148,6 +174,10 @@ const mergeExtendedRole = (
           'allowPaths' in rawGuards
             ? childConfig.guards.allowPaths
             : base.config.guards.allowPaths,
+        checks:
+          'checks' in rawGuards
+            ? childConfig.guards.checks
+            : base.config.guards.checks,
       },
     },
   };
