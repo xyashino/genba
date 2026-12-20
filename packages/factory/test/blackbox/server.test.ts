@@ -699,7 +699,91 @@ describe('factory server', () => {
     stop.abort();
 
     expect(greeting).toBe(': connected\n\n');
-    expect(event).toMatch(/^event: order\ndata: \{.*"add-login".*\}\n\n$/);
+    expect(event).toMatch(
+      /^event: order\ndata: \{.*"add-login".*\}\nid: 1\n\n$/,
+    );
+  });
+
+  it('replays missed events from ?since=<seq> and hands off to live without duplicates', async () => {
+    const { call, events } = createTestApp();
+    const at = '2026-11-27T10:00:00.000Z';
+    events.publish({ type: 'order', at, order: 'first' });
+    events.publish({ type: 'order', at, order: 'second' });
+    events.publish({ type: 'order', at, order: 'third' });
+    const stop = new AbortController();
+
+    const stream = await call('GET', '/events?since=1', {
+      signal: stop.signal,
+    });
+    const reader = stream.body!.getReader();
+    const decoder = new TextDecoder();
+    const readIds = async (target: number): Promise<string> => {
+      let out = '';
+      while ([...out.matchAll(/^id: \d+$/gm)].length < target) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        out += decoder.decode(chunk.value);
+      }
+      return out;
+    };
+
+    const replayed = await readIds(2);
+    events.publish({ type: 'order', at, order: 'fourth' });
+    const live = await readIds(1);
+    stop.abort();
+
+    const combined = `${replayed}${live}`;
+    const ids = [...combined.matchAll(/^id: (\d+)$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(['2', '3', '4']);
+    expect(combined).not.toContain('"first"');
+    expect(combined).toContain('"second"');
+    expect(combined).toContain('"third"');
+    expect(combined).toContain('"fourth"');
+  });
+
+  it('replays from Last-Event-ID and lets a valid header override ?since=', async () => {
+    const { call, events } = createTestApp();
+    const at = '2026-11-27T10:00:00.000Z';
+    events.publish({ type: 'order', at, order: 'first' });
+    events.publish({ type: 'order', at, order: 'second' });
+    events.publish({ type: 'order', at, order: 'third' });
+    const stop = new AbortController();
+
+    const stream = await call('GET', '/events?since=0', {
+      headers: { 'Last-Event-ID': '2' },
+      signal: stop.signal,
+    });
+    const reader = stream.body!.getReader();
+    const chunk = new TextDecoder().decode((await reader.read()).value);
+    stop.abort();
+
+    const ids = [...chunk.matchAll(/^id: (\d+)$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(['3']);
+    expect(chunk).toContain('"third"');
+    expect(chunk).not.toContain('"first"');
+    expect(chunk).not.toContain('"second"');
+  });
+
+  it('rejects invalid ?since= with 400 and ignores malformed Last-Event-ID', async () => {
+    const { call } = createTestApp();
+
+    const badQuery = await replyOf(call('GET', '/events?since=-1'));
+    expect(badQuery.status).toBe(400);
+
+    const badAlpha = await replyOf(call('GET', '/events?since=abc'));
+    expect(badAlpha.status).toBe(400);
+
+    const stop = new AbortController();
+    const stream = await call('GET', '/events', {
+      headers: { 'Last-Event-ID': 'not-a-seq' },
+      signal: stop.signal,
+    });
+    const reader = stream.body!.getReader();
+    const greeting = new TextDecoder().decode((await reader.read()).value);
+    stop.abort();
+
+    expect(stream.status).toBe(200);
+    expect(greeting).toBe(': connected\n\n');
   });
 
   it('stacks a child order on the parent conventional branch when parent has a type', async () => {

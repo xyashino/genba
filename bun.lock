@@ -131,11 +131,13 @@
       "dependencies": {
         "@repo/contract-kit": "workspace:*",
         "@repo/contracts": "workspace:*",
+        "@repo/eda": "workspace:*",
         "@repo/host": "workspace:*",
         "@repo/line": "workspace:*",
         "@repo/sqlite-kit": "workspace:*",
         "drizzle-orm": "catalog:",
         "hono": "catalog:",
+        "rxjs": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {

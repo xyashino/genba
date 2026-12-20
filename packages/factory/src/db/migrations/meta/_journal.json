@@ -36,6 +36,13 @@
       "when": 1795737840000,
       "tag": "0005_order_type",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795737900000,
+      "tag": "0006_events_outbox",
+      "breakpoints": true
     }
   ]
 }

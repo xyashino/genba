@@ -125,4 +125,18 @@ export const incidents = sqliteTable(
   (table) => [index('incidents_order_index').on(table.orderId)],
 );
 
-export const schema = { orders, orderSteps, jobs, incidents };
+export const events = sqliteTable(
+  'events',
+  {
+    seq: integer('seq').primaryKey({ autoIncrement: true }),
+    id: text('id').notNull(),
+    type: text('type').notNull(),
+    payload: text('payload', { mode: 'json' })
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    occurredAt: text('occurred_at').notNull(),
+  },
+  (table) => [uniqueIndex('events_id_unique').on(table.id)],
+);
+
+export const schema = { orders, orderSteps, jobs, incidents, events };

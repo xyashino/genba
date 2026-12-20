@@ -1,9 +1,18 @@
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import type { StorePort } from '#application/ports/store.port.ts';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { FactoryEvent } from '#application/core/context.ts';
+import type { StoredEvent, StorePort } from '#application/ports/store.port.ts';
 import { openGenbaDb } from '#db/client.ts';
-import { incidents, jobs, orderSteps, orders } from '#db/schema.ts';
+import { events, incidents, jobs, orderSteps, orders } from '#db/schema.ts';
 
 const ACTIVE = ['claimed', 'running'] as const;
+
+const toStoredEvent = (row: typeof events.$inferSelect): StoredEvent => ({
+  seq: row.seq,
+  id: row.id,
+  type: row.type as FactoryEvent['type'],
+  payload: row.payload as FactoryEvent,
+  occurredAt: row.occurredAt,
+});
 
 export const createSqliteStore = (sqlitePath: string): StorePort => {
   const db = openGenbaDb(sqlitePath);
@@ -77,6 +86,28 @@ export const createSqliteStore = (sqlitePath: string): StorePort => {
     },
     updateIncident: (id, patch) => {
       db.update(incidents).set(patch).where(eq(incidents.id, id)).run();
+    },
+    appendEvent: (event) => {
+      const row = db
+        .insert(events)
+        .values({
+          id: event.id,
+          type: event.type,
+          payload: event.payload,
+          occurredAt: event.occurredAt,
+        })
+        .returning()
+        .get();
+      return toStoredEvent(row);
+    },
+    eventsSince: (sinceSeq, limit) => {
+      const query = db
+        .select()
+        .from(events)
+        .where(gt(events.seq, sinceSeq))
+        .orderBy(asc(events.seq));
+      const rows = limit === undefined ? query.all() : query.limit(limit).all();
+      return rows.map(toStoredEvent);
     },
     close: () => {
       db.$client.close();

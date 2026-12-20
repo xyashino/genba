@@ -36,7 +36,11 @@ sources:
   - .genba/memory/decisions/20261220-114301-genba-fix-stacked-pr-sync.md
   - .genba/memory/decisions/20261220-132127-genba-add-inspection-flaky-retries.md
   - .genba/memory/decisions/20261220-143700-genba-add-rebase-pr-label.md
-verifiedAt: b637068
+  - .genba/memory/decisions/20261220-213800-genba-add-factory-events-outbox.md
+  - packages/factory/src/db/schema.ts
+  - packages/factory/src/adapters/eda/event-bus.adapter.ts
+  - packages/factory/src/adapters/hono/routes/events.route.ts
+verifiedAt: 5d54aa0
 ---
 # Order Lifecycle and Factory
 
@@ -78,3 +82,11 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - `env_error` is not a distinct `jobs.status`: `computeStats` splits `failed` jobs into `envErrorJobs` vs `failedJobs` by matching `env_error` incidents on `(orderId, stepId)` with `incident.createdAt` within `[finishedAt, finishedAt + 1000ms]`.
 - `durationMs`, `costUsd`, and token `usage` use null-safe sums while counting `missingCostJobs` and `missingUsageJobs`; retries count jobs with `attempt > 1`; `topOrders` caps at 10 sorted by cost then duration.
 - `genba stats [--json] [--line <name>] [--since <iso|duration>]` requires a running daemon (no auto-start), makes zero forge calls, and emits the contract body without `code` under `--json`.
+
+## Events Outbox & SSE Replay
+
+- `events` table (`packages/factory/src/db/schema.ts`, migration `0006_events_outbox`) stores `seq` (autoincrement PK), unique `id`, `type`, JSON `payload`, and `occurred_at`.
+- `StorePort` exposes `appendEvent(event)` returning the assigned `seq` and `eventsSince(sinceSeq, limit?)` ordered ascending.
+- `createEdaEventBus` (`packages/factory/src/adapters/eda/event-bus.adapter.ts`) backs `EventBus` via `@repo/eda/eda` and `rxjs`: persists each event before emitting with its `seq`, and isolates throwing subscribers through `onError(error, streamIndex)` (default `console.error`).
+- `GET /events` emits `id: <seq>` on each frame, prefers valid `Last-Event-ID` over `?since=<seq>` (invalid `?since=` returns `400`; malformed `Last-Event-ID` falls back to live-only), and logs write errors via `onStreamError`.
+- Reconnect handoff subscribes before replay or `: connected\n\n`, buffers live events during `SSE_REPLAY_LIMIT` (`500`) chunked reads, and deduplicates with `seq > lastSeq`.

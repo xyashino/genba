@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createSystemClock } from '@repo/host/process/system-clock';
-import { createEventBus } from '../adapters/memory/event-bus.adapter.ts';
+import { createEdaEventBus } from '../adapters/eda/event-bus.adapter.ts';
 import { createSqliteStore } from '../adapters/sqlite/store.ts';
 import type { CreateTransport } from '../adapters/hono/types.ts';
 import type { FactoryContext } from '../application/core/context.ts';
@@ -24,7 +24,7 @@ export const createFactoryCore = ({
   readRepo,
 }: FactoryRuntimeOptions) => {
   const store = createSqliteStore(dbPath);
-  const events = createEventBus();
+  const events = createEdaEventBus(store);
   const context: FactoryContext = {
     store,
     clock: createSystemClock(),

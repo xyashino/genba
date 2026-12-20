@@ -16,6 +16,12 @@ const GENBA = {
   message: 'The factory never imports the app that hosts it.',
 };
 
+const REACTIVE = {
+  group: ['rxjs', 'rxjs/*', '@repo/eda', '@repo/eda/*'],
+  message:
+    'RxJS and @repo/eda stay in adapters, outside domain and application.',
+};
+
 const restricted = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
 });
@@ -30,6 +36,7 @@ export default [
       GENBA,
       HTTP,
       ADAPTERS,
+      REACTIVE,
       {
         group: [
           'drizzle-orm',
@@ -48,7 +55,7 @@ export default [
   },
   {
     files: ['src/application/**/*.ts'],
-    rules: restricted([GENBA, HTTP, ADAPTERS]),
+    rules: restricted([GENBA, HTTP, ADAPTERS, REACTIVE]),
   },
   {
     files: ['src/application/core/procedure.ts'],
@@ -56,6 +63,7 @@ export default [
       GENBA,
       HTTP,
       ADAPTERS,
+      REACTIVE,
       {
         group: ['zod', 'zod/*', './schema/**', '\\#application/core/schema/**'],
         message:
@@ -69,6 +77,7 @@ export default [
       GENBA,
       HTTP,
       ADAPTERS,
+      REACTIVE,
       {
         group: ['**/application/**', '\\#application/**'],
         message: 'The database never calls procedures.',

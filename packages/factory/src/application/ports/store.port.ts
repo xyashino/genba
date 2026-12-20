@@ -5,6 +5,7 @@ import type {
   OrderStep,
   WorkOrder,
 } from '@repo/contracts/orders.contract';
+import type { FactoryEvent } from '../core/context.ts';
 
 export type StoredOrder = WorkOrder & { resetWorktree: boolean };
 
@@ -15,6 +16,16 @@ export type StoredStep = OrderStep & {
 };
 
 export type StoredJob = Job & { summary: string | null };
+
+export type StoredEvent = {
+  seq: number;
+  id: string;
+  type: FactoryEvent['type'];
+  payload: FactoryEvent;
+  occurredAt: string;
+};
+
+export type NewEvent = Omit<StoredEvent, 'seq'>;
 
 export type StorePort = {
   /** all-or-nothing: a throw rolls back every write made inside */
@@ -41,5 +52,7 @@ export type StorePort = {
   openIncidentOf(orderId: string): Incident | undefined;
   insertIncident(incident: Incident): void;
   updateIncident(id: string, patch: Partial<Incident>): void;
+  appendEvent(event: NewEvent): StoredEvent;
+  eventsSince(sinceSeq: number, limit?: number): StoredEvent[];
   close(): void;
 };
