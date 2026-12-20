@@ -16,6 +16,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64 | Linux-amd64) target=linux-x64 ;;
   Linux-aarch64 | Linux-arm64) target=linux-arm64 ;;
   Darwin-arm64) target=darwin-arm64 ;;
+  Darwin-x86_64) target=darwin-x64 ;;
   *)
     echo "unsupported platform: $(uname -s) $(uname -m)" >&2
     exit 1
