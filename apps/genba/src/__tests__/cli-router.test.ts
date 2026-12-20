@@ -46,6 +46,7 @@ describe('cli router', () => {
     expect(code).toBe(EXIT.ok);
     expect(out.join('\n')).toContain('usage: genba <command>');
     expect(out.join('\n')).toContain('rebase [slug|pr]');
+    expect(out.join('\n')).toContain('stats [--json]');
     expect(err).toEqual([]);
   });
 
@@ -57,6 +58,8 @@ describe('cli router', () => {
     ['watch', '--clear'],
     ['rebase', 'a', 'b'],
     ['rebase', '--unknown'],
+    ['stats', 'extra'],
+    ['stats', '--unknown'],
   ])('rejects invalid flag combination %s %s', async (...argv) => {
     const out: string[] = [];
     const err: string[] = [];

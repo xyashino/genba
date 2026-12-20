@@ -759,4 +759,135 @@ describe('factory server', () => {
 
     expect(imported.status).toBe(400);
   });
+
+  it('returns zeroed stats for an empty database', async () => {
+    const { call } = createTestApp();
+
+    const reply = await replyOf(call('GET', '/stats'));
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({
+      code: 200,
+      filters: { line: null, since: null, sinceIso: null },
+      totals: {
+        orders: 0,
+        jobs: 0,
+        passedJobs: 0,
+        failedJobs: 0,
+        envErrorJobs: 0,
+        retries: 0,
+        durationMs: 0,
+        costUsd: 0,
+        missingCostJobs: 0,
+        missingUsageJobs: 0,
+      },
+      byLine: [],
+      byRunnerModel: [],
+      topOrders: [],
+    });
+  });
+
+  it('aggregates job metrics, retries, env_error, and filters on GET /stats', async () => {
+    const { call } = createTestApp();
+    await call('POST', '/orders/import', {
+      body: {
+        orders: [
+          { ...ORDER, slug: 'fast-order', line: 'fast' },
+          { ...ORDER, slug: 'std-order', line: 'standard' },
+        ],
+      },
+    });
+
+    const claim1 = await claim(call);
+    const job1 = (claim1.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    await call('POST', `/jobs/${job1}/complete`, {
+      token: CELL_TOKEN,
+      body: {
+        cellId: 'cell-1',
+        durationMs: 1200,
+        runner: 'claude',
+        model: 'sonnet',
+        costUsd: 0.4,
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadTokens: 10,
+          cacheWriteTokens: 5,
+        },
+        outcome: { kind: 'failed', feedback: 'retry once' },
+      },
+    });
+
+    const claim2 = await claim(call);
+    const job2 = (claim2.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    await call('POST', `/jobs/${job2}/complete`, {
+      token: CELL_TOKEN,
+      body: {
+        cellId: 'cell-1',
+        durationMs: 2500,
+        runner: 'claude',
+        model: 'sonnet',
+        outcome: { kind: 'passed', summary: 'built' },
+      },
+    });
+
+    const claim3 = await claim(call);
+    const job3 = (claim3.body as { assignment: { job: { id: string } } })
+      .assignment.job.id;
+    await call('POST', `/jobs/${job3}/complete`, {
+      token: CELL_TOKEN,
+      body: {
+        cellId: 'cell-1',
+        durationMs: 800,
+        runner: 'codex',
+        model: 'o3',
+        costUsd: 0.2,
+        outcome: { kind: 'env_error', detail: 'disk full' },
+      },
+    });
+
+    const allStats = await replyOf(call('GET', '/stats'));
+    expect(allStats.status).toBe(200);
+    expect(allStats.body).toMatchObject({
+      code: 200,
+      totals: {
+        orders: 2,
+        jobs: 3,
+        passedJobs: 1,
+        failedJobs: 1,
+        envErrorJobs: 1,
+        retries: 1,
+        durationMs: 4500,
+        costUsd: 0.6,
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadTokens: 10,
+          cacheWriteTokens: 5,
+        },
+        missingCostJobs: 1,
+        missingUsageJobs: 2,
+      },
+    });
+
+    const filtered = await replyOf(call('GET', '/stats?line=fast&since=1h'));
+    expect(filtered.status).toBe(200);
+    expect(filtered.body).toMatchObject({
+      filters: { line: 'fast', since: '1h' },
+      totals: {
+        orders: 1,
+        jobs: 3,
+      },
+    });
+  });
+
+  it('rejects an invalid since query on GET /stats', async () => {
+    const { call } = createTestApp();
+
+    const reply = await replyOf(call('GET', '/stats?since=not-a-date'));
+
+    expect(reply.status).toBe(400);
+  });
 });

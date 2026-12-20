@@ -1,5 +1,7 @@
 import { parseReply } from '@repo/contract-kit/reply';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { statsContract } from '../factory.contract.ts';
+import type { StatsBody } from '../factory.contract.ts';
 import {
   incidentSchema,
   resolveIncidentContract,
@@ -178,5 +180,122 @@ describe('operator request', () => {
     ]) {
       expect(operatorRequestSchema.safeParse(request).success).toBe(true);
     }
+  });
+});
+
+describe('stats contract', () => {
+  it('validates optional line and since filters and typed stats replies', () => {
+    const query = statsContract.in.query.parse({ line: 'fast', since: '7d' });
+    expect(query).toEqual({ line: 'fast', since: '7d' });
+    expect(statsContract.in.query.parse({})).toEqual({});
+
+    const payload: StatsBody = {
+      filters: {
+        line: 'fast',
+        since: '7d',
+        sinceIso: '2026-12-13T10:00:00.000Z',
+      },
+      totals: {
+        orders: 1,
+        ordersByStatus: {
+          queued: 0,
+          running: 0,
+          blocked: 0,
+          delivered: 1,
+          merged: 0,
+          closed: 0,
+          cancelled: 0,
+        },
+        jobs: 2,
+        passedJobs: 1,
+        failedJobs: 1,
+        envErrorJobs: 0,
+        retries: 1,
+        durationMs: 12000,
+        costUsd: 0.42,
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadTokens: 20,
+          cacheWriteTokens: 5,
+        },
+        missingCostJobs: 1,
+        missingUsageJobs: 1,
+      },
+      byLine: [
+        {
+          line: 'fast',
+          orders: 1,
+          delivered: 1,
+          merged: 0,
+          closed: 0,
+          blocked: 0,
+          jobs: 2,
+          passedJobs: 1,
+          failedJobs: 1,
+          envErrorJobs: 0,
+          passRate: 0.5,
+          retries: 1,
+          durationMs: 12000,
+          costUsd: 0.42,
+          usage: {
+            inputTokens: 100,
+            outputTokens: 50,
+            cacheReadTokens: 20,
+            cacheWriteTokens: 5,
+          },
+          missingCostJobs: 1,
+          missingUsageJobs: 1,
+        },
+      ],
+      byRunnerModel: [
+        {
+          runner: 'claude',
+          model: 'sonnet',
+          jobs: 2,
+          failures: 1,
+          envErrorJobs: 0,
+          durationMs: 12000,
+          costUsd: 0.42,
+          usage: {
+            inputTokens: 100,
+            outputTokens: 50,
+            cacheReadTokens: 20,
+            cacheWriteTokens: 5,
+          },
+          missingCostJobs: 1,
+          missingUsageJobs: 1,
+        },
+      ],
+      topOrders: [
+        {
+          slug: 'add-login',
+          title: 'Add login',
+          line: 'fast',
+          status: 'delivered',
+          jobs: 2,
+          retries: 1,
+          durationMs: 12000,
+          costUsd: 0.42,
+          usage: {
+            inputTokens: 100,
+            outputTokens: 50,
+            cacheReadTokens: 20,
+            cacheWriteTokens: 5,
+          },
+        },
+      ],
+    };
+
+    const reply = parseReply(statsContract, 200, { code: 200, ...payload });
+    expect(reply.ok).toBe(true);
+    expectTypeOf(payload.totals.costUsd).toEqualTypeOf<number>();
+
+    const invalid = parseReply(statsContract, 400, {
+      code: 400,
+      type: 'invalid',
+      message: 'bad since',
+    });
+    expect(invalid.ok).toBe(true);
   });
 });

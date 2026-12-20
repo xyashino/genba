@@ -29,6 +29,7 @@ import {
   runRun,
 } from './commands/orders.ts';
 import { runSync } from './commands/sync.ts';
+import { runStats } from './commands/stats.ts';
 import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
 import { runWatchFull } from './commands/watch-full.ts';
@@ -53,6 +54,8 @@ const USAGE = `usage: genba <command>
   rebase [slug|pr] [--line <name>] [--dry-run] [--json]
                                rebase conflicting or behind delivered PRs
   checks [--json]              CI result of each delivered PR
+  stats [--json] [--line <name>] [--since <iso|duration>]
+                               aggregate job cost, token, duration, and retry stats
   order <slug> [--json]        show one order
   order cancel <slug>          cancel an order
   incident [--all] [--json]    list open incidents
@@ -210,6 +213,22 @@ const COMMANDS: readonly CommandEntry[] = [
     (deps, { values, positionals }) =>
       positionals.length === 0
         ? runChecks(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['stats'],
+    {
+      json: { type: 'boolean', default: false },
+      line: { type: 'string' },
+      since: { type: 'string' },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runStats(deps, {
+            json: Boolean(values.json),
+            line: values.line as string | undefined,
+            since: values.since as string | undefined,
+          })
         : null,
   ),
   defineCommand(['order', 'cancel'], {}, (deps, { positionals }) => {
