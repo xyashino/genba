@@ -7,7 +7,7 @@ import type {
 } from '@repo/contracts/factory.contract';
 import type { Incident } from '@repo/contracts/incidents.contract';
 import type { Job, JobTokenUsage } from '@repo/contracts/jobs.contract';
-import type { WorkOrder } from '@repo/contracts/orders.contract';
+import type { Evidence, WorkOrder } from '@repo/contracts/orders.contract';
 
 const TOP_ORDERS_LIMIT = 10;
 const ENV_ERROR_MATCH_WINDOW_MS = 1000;
@@ -40,6 +40,7 @@ type LineBucket = JobMetrics & {
   merged: number;
   closed: number;
   blocked: number;
+  flakyChecks: number;
 };
 
 type RunnerModelBucket = JobMetrics & {
@@ -59,10 +60,16 @@ type OrderBucket = {
   usage: JobTokenUsage;
 };
 
+export type StatsStep = {
+  orderId: string;
+  evidence: readonly Evidence[] | null;
+};
+
 export type StatsInput = {
   orders: readonly WorkOrder[];
   jobs: readonly Job[];
   incidents: readonly Incident[];
+  steps?: readonly StatsStep[];
   line?: string;
   since?: string;
   sinceIso?: string | null;
@@ -224,6 +231,7 @@ export const computeStats = (input: StatsInput): StatsBody => {
         );
 
   const totalsMetrics = emptyMetrics();
+  let flakyChecks = 0;
   const ordersByStatus = emptyOrdersByStatus();
   const lineBuckets = new Map<string, LineBucket>();
   const runnerBuckets = new Map<string, RunnerModelBucket>();
@@ -239,6 +247,7 @@ export const computeStats = (input: StatsInput): StatsBody => {
       merged: 0,
       closed: 0,
       blocked: 0,
+      flakyChecks: 0,
       ...emptyMetrics(),
     };
     lineBuckets.set(line, created);
@@ -300,6 +309,15 @@ export const computeStats = (input: StatsInput): StatsBody => {
     if (job.usage !== null) addUsage(orderBucket.usage, job.usage);
   }
 
+  for (const step of input.steps ?? []) {
+    const orderBucket = orderBuckets.get(step.orderId);
+    if (orderBucket === undefined || step.evidence === null) continue;
+    const flaky = step.evidence.filter((entry) => entry.flaky === true).length;
+    if (flaky === 0) continue;
+    flakyChecks += flaky;
+    ensureLine(orderBucket.line).flakyChecks += flaky;
+  }
+
   const byLine: LineStats[] = [...lineBuckets.values()]
     .map((bucket) => {
       const terminal =
@@ -351,6 +369,7 @@ export const computeStats = (input: StatsInput): StatsBody => {
       orders: matchedOrders.length,
       ordersByStatus,
       ...totalsMetrics,
+      flakyChecks,
       costUsd: roundUsd(totalsMetrics.costUsd),
     },
     byLine,

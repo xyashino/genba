@@ -84,6 +84,7 @@ const inspectionStationSchema = z
     kind: z.literal('inspection'),
     timeout: timeoutMs,
     exec: z.array(text).default([]),
+    flakyRetries: z.number().int().min(0).default(0),
     onFail: onFailSchema.optional(),
   })
   .transform(({ timeout, ...station }) => ({

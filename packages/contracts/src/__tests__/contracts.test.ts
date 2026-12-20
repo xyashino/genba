@@ -211,6 +211,7 @@ describe('stats contract', () => {
         failedJobs: 1,
         envErrorJobs: 0,
         retries: 1,
+        flakyChecks: 0,
         durationMs: 12000,
         costUsd: 0.42,
         usage: {
@@ -236,6 +237,7 @@ describe('stats contract', () => {
           envErrorJobs: 0,
           passRate: 0.5,
           retries: 1,
+          flakyChecks: 0,
           durationMs: 12000,
           costUsd: 0.42,
           usage: {

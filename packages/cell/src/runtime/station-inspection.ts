@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { Evidence } from '@repo/contracts/orders.contract';
 import type { InspectionStation } from '@repo/line/line';
 import type { JobContext, Workspace } from './context.ts';
 import { readIfPresent, runTracked, stationDirOf, tailOf } from './context.ts';
@@ -23,31 +24,58 @@ export const runInspectionStation = async (
   }
   const commands = station.exec;
   const tested = await job.git.headSha(workspace.path);
+  const evidence: Evidence[] = [];
   try {
     for (const command of commands) {
-      await job.fs.appendText(logPath, `$ ${command}\n`);
-      await job.note('gate start', command);
-      const end = await runTracked(
-        job,
-        {
-          command: 'sh',
-          args: ['-c', command],
-          cwd: workspace.path,
-          env: {},
-          inherit: job.manifest.envAllowlist,
-          logPath,
-        },
-        station.timeoutMs,
-      );
-      if (end.kind !== 'exited' || end.exitCode !== 0) {
-        const cause =
-          end.kind === 'exited' ? `exited ${end.exitCode}` : 'timed out';
-        return {
-          outcome: {
-            kind: 'failed',
-            feedback: `check \`${command}\` ${cause}\n${tailOf(await readLog())}`,
+      let retries = 0;
+      for (;;) {
+        if (retries > 0) {
+          await job.git.discardChanges(workspace.path);
+          await job.fs.appendText(
+            logPath,
+            `--- retry ${retries}/${station.flakyRetries}: ${command} ---\n`,
+          );
+          await job.note('gate retry', command);
+        }
+        await job.fs.appendText(logPath, `$ ${command}\n`);
+        await job.note('gate start', command);
+        const end = await runTracked(
+          job,
+          {
+            command: 'sh',
+            args: ['-c', command],
+            cwd: workspace.path,
+            env: {},
+            inherit: job.manifest.envAllowlist,
+            logPath,
           },
-        };
+          station.timeoutMs,
+        );
+        if (end.kind === 'exited' && end.exitCode === 0) {
+          evidence.push({
+            kind: 'check',
+            name: command,
+            commit: tested,
+            ...(retries > 0 ? { flaky: true, retries } : {}),
+          });
+          break;
+        }
+        const canRetry =
+          end.kind === 'exited' &&
+          end.exitCode !== 0 &&
+          !job.signal.aborted &&
+          retries < station.flakyRetries;
+        if (!canRetry) {
+          const cause =
+            end.kind === 'exited' ? `exited ${end.exitCode}` : 'timed out';
+          return {
+            outcome: {
+              kind: 'failed',
+              feedback: `check \`${command}\` ${cause}\n${tailOf(await readLog())}`,
+            },
+          };
+        }
+        retries += 1;
       }
     }
     return {
@@ -57,11 +85,7 @@ export const runInspectionStation = async (
           commands.length === 0
             ? 'no checks configured'
             : `${commands.length} check(s) passed`,
-        evidence: commands.map((name) => ({
-          kind: 'check' as const,
-          name,
-          commit: tested,
-        })),
+        evidence,
       },
     };
   } finally {

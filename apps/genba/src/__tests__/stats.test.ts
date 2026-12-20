@@ -52,6 +52,7 @@ const EMPTY_STATS: StatsBody = {
     failedJobs: 0,
     envErrorJobs: 0,
     retries: 0,
+    flakyChecks: 0,
     durationMs: 0,
     costUsd: 0,
     usage: {
@@ -90,6 +91,7 @@ const POPULATED_STATS: StatsBody = {
     failedJobs: 1,
     envErrorJobs: 1,
     retries: 1,
+    flakyChecks: 0,
     durationMs: 75000,
     costUsd: 1.25,
     usage: {
@@ -115,6 +117,7 @@ const POPULATED_STATS: StatsBody = {
       envErrorJobs: 1,
       passRate: 1 / 3,
       retries: 1,
+      flakyChecks: 0,
       durationMs: 75000,
       costUsd: 1.25,
       usage: {
