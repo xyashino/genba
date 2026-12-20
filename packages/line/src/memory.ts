@@ -49,7 +49,12 @@ const parseFrontmatter = (
 ): { data: Record<string, unknown>; body: string } | null => {
   const match = FRONTMATTER.exec(markdown);
   if (match === null) return null;
-  const parsed: unknown = parse(match[1] ?? '', { schema });
+  let parsed: unknown;
+  try {
+    parsed = parse(match[1] ?? '', { schema });
+  } catch {
+    return null;
+  }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return null;
   }
