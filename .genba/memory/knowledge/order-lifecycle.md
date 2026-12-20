@@ -1,18 +1,21 @@
 ---
 title: Order Lifecycle and Factory
-summary: Parent gating, cascade cancel, incident rerun feedback, retries, PR outcome sync, CI checks, and rebase
+summary: Parent gating, cascade cancel, incident rerun feedback, retries, PR outcome sync, CI checks, rebase, and stats
 paths:
   - packages/factory/**
   - packages/contracts/**
   - packages/cell/src/domain/ci.ts
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
+  - apps/genba/src/cli/commands/stats.ts
   - apps/genba/src/standalone/rebase.ts
 sources:
   - packages/contracts/src/enums.ts
+  - packages/contracts/src/factory.contract.ts
   - packages/line/src/branch.ts
   - packages/line/src/order.ts
   - packages/factory/src/domain/schedule.ts
+  - packages/factory/src/domain/stats.ts
   - packages/factory/src/application/procedures/cells/claim-job.procedure.ts
   - packages/factory/src/application/services/orders/cancel-queued-descendants.ts
   - packages/factory/src/domain/waiting-on.ts
@@ -20,6 +23,7 @@ sources:
   - packages/forge/src/gh.ts
   - apps/genba/src/cli/commands/sync.ts
   - apps/genba/src/cli/commands/checks.ts
+  - apps/genba/src/cli/commands/stats.ts
   - apps/genba/src/standalone/rebase.ts
   - .genba/memory/decisions/20261129-215618-genba-add-cascade-cancel-wait-reason.md
   - .genba/memory/decisions/20261130-012934-genba-add-sync-command.md
@@ -27,7 +31,8 @@ sources:
   - .genba/memory/decisions/20261130-101820-genba-add-checks-command.md
   - .genba/memory/decisions/20261218-232530-genba-add-rebase-command.md
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
-verifiedAt: ce4a344
+  - .genba/memory/decisions/20261220-112216-genba-add-stats-cli-command.md
+verifiedAt: 7989f3e
 ---
 # Order Lifecycle and Factory
 
@@ -59,3 +64,12 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
   - Numeric `<pr>` queries `forge.getPrInfo` directly with no daemon; `<slug>` or no-arg queries delivered orders from the running daemon (no-arg rebases conflicting PRs only; explicit target also rebases behind branches).
   - Clean fast-path fetches origin into `.worktrees/rebase-pr-<n>`, runs `changeover.worktree`, `quality-gate`, and `outgoingFindings` secret scan, then force-pushes with lease (`replacesSha = origin/<headBranch>`) at zero LLM cost; failure aborts without pushing.
   - Conflict path leaves worktree conflicted, probes `herdr status server` (`herdrCheck`) for `herdr` vs headless fallback, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`.
+
+## Stats & Metrics (`genba stats`)
+
+- `GET /stats` (`statsContract` in `packages/contracts/src/factory.contract.ts`, `statsProcedure`) reads orders, `store.listJobs()`, and incidents, then aggregates via pure `computeStats` (`packages/factory/src/domain/stats.ts`).
+- Optional query filters: `line` and `since` (`parseSince` accepts `<n>m|h|d|w` or ISO date/datetime; invalid values return `400` `invalid`).
+- `since` filters jobs by `job.startedAt >= sinceIso`, and includes orders created at/after `sinceIso` or having any matched job.
+- `env_error` is not a distinct `jobs.status`: `computeStats` splits `failed` jobs into `envErrorJobs` vs `failedJobs` by matching `env_error` incidents on `(orderId, stepId)` with `incident.createdAt` within `[finishedAt, finishedAt + 1000ms]`.
+- `durationMs`, `costUsd`, and token `usage` use null-safe sums while counting `missingCostJobs` and `missingUsageJobs`; retries count jobs with `attempt > 1`; `topOrders` caps at 10 sorted by cost then duration.
+- `genba stats [--json] [--line <name>] [--since <iso|duration>]` requires a running daemon (no auto-start), makes zero forge calls, and emits the contract body without `code` under `--json`.
