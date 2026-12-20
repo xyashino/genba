@@ -32,6 +32,7 @@ export const createSqliteStore = (sqlitePath: string): StorePort => {
         .where(eq(orderSteps.orderId, orderId))
         .orderBy(inserted)
         .all(),
+    listSteps: () => db.select().from(orderSteps).orderBy(inserted).all(),
     insertStep: (step) => {
       db.insert(orderSteps).values(step).run();
     },

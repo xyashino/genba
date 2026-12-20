@@ -25,6 +25,7 @@ export type StorePort = {
   insertOrder(order: StoredOrder, steps: readonly StoredStep[]): void;
   updateOrder(id: string, patch: Partial<StoredOrder>): void;
   stepsOf(orderId: string): StoredStep[];
+  listSteps(): StoredStep[];
   insertStep(step: StoredStep): void;
   updateStep(id: string, patch: Partial<StoredStep>): void;
   jobsOf(orderId: string): StoredJob[];

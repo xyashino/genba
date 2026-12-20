@@ -22,6 +22,8 @@ export const evidenceSchema = z.object({
   kind: evidenceKindSchema,
   name: z.string().min(1),
   commit: z.string().min(1),
+  flaky: z.boolean().optional(),
+  retries: z.number().int().min(0).optional(),
 });
 
 export const orderStepSchema = z.object({

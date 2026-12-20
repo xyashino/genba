@@ -112,6 +112,7 @@ describe('computeStats', () => {
       failedJobs: 0,
       envErrorJobs: 0,
       retries: 0,
+      flakyChecks: 0,
       durationMs: 0,
       costUsd: 0,
       usage: {
@@ -207,6 +208,7 @@ describe('computeStats', () => {
       failedJobs: 1,
       envErrorJobs: 1,
       retries: 1,
+      flakyChecks: 0,
       durationMs: 5000,
       costUsd: 0.75,
       usage: {
@@ -341,5 +343,93 @@ describe('computeStats', () => {
     expect(result.topOrders).toHaveLength(10);
     expect(result.topOrders[0]?.slug).toBe('o-12');
     expect(result.topOrders[9]?.slug).toBe('o-3');
+  });
+
+  it('counts flaky check pass events in totals and byLine and respects filters', () => {
+    const orders = [
+      orderOf({ id: 'o1', line: 'fast' }),
+      orderOf({ id: 'o2', line: 'standard' }),
+      orderOf({
+        id: 'o-old',
+        line: 'fast',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      }),
+    ];
+    const jobs = [
+      jobOf({ id: 'j1', orderId: 'o1' }),
+      jobOf({ id: 'j2', orderId: 'o2' }),
+    ];
+    const steps = [
+      {
+        orderId: 'o1',
+        evidence: [
+          {
+            kind: 'check' as const,
+            name: 'bun test',
+            commit: 'abc',
+            flaky: true,
+            retries: 1,
+          },
+          { kind: 'check' as const, name: 'bun lint', commit: 'abc' },
+        ],
+      },
+      {
+        orderId: 'o1',
+        evidence: [
+          {
+            kind: 'check' as const,
+            name: 'bun test',
+            commit: 'def',
+            flaky: true,
+            retries: 2,
+          },
+        ],
+      },
+      {
+        orderId: 'o2',
+        evidence: [
+          {
+            kind: 'check' as const,
+            name: 'bun test',
+            commit: 'ghi',
+            flaky: true,
+            retries: 1,
+          },
+        ],
+      },
+      {
+        orderId: 'o-old',
+        evidence: [
+          {
+            kind: 'check' as const,
+            name: 'bun test',
+            commit: 'old',
+            flaky: true,
+            retries: 1,
+          },
+        ],
+      },
+      { orderId: 'o2', evidence: null },
+    ];
+
+    const all = computeStats({ orders, jobs, incidents: [], steps });
+    expect(all.totals.flakyChecks).toBe(4);
+    expect(all.byLine.find((row) => row.line === 'fast')?.flakyChecks).toBe(3);
+    expect(all.byLine.find((row) => row.line === 'standard')?.flakyChecks).toBe(
+      1,
+    );
+
+    const filtered = computeStats({
+      orders,
+      jobs,
+      incidents: [],
+      steps,
+      line: 'fast',
+      since: '2d',
+      sinceIso: '2026-12-18T12:00:00.000Z',
+    });
+    expect(filtered.totals.flakyChecks).toBe(2);
+    expect(filtered.byLine).toHaveLength(1);
+    expect(filtered.byLine[0]?.flakyChecks).toBe(2);
   });
 });

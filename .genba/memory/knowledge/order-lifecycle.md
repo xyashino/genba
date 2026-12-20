@@ -12,6 +12,7 @@ paths:
 sources:
   - packages/contracts/src/enums.ts
   - packages/contracts/src/factory.contract.ts
+  - packages/contracts/src/orders.contract.ts
   - packages/line/src/branch.ts
   - packages/line/src/order.ts
   - packages/factory/src/domain/schedule.ts
@@ -33,6 +34,7 @@ sources:
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-112216-genba-add-stats-cli-command.md
   - .genba/memory/decisions/20261220-114301-genba-fix-stacked-pr-sync.md
+  - .genba/memory/decisions/20261220-132127-genba-add-inspection-flaky-retries.md
   - .genba/memory/decisions/20261220-143700-genba-add-rebase-pr-label.md
 verifiedAt: b637068
 ---
@@ -69,7 +71,8 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 
 ## Stats & Metrics (`genba stats`)
 
-- `GET /stats` (`statsContract` in `packages/contracts/src/factory.contract.ts`, `statsProcedure`) reads orders, `store.listJobs()`, and incidents, then aggregates via pure `computeStats` (`packages/factory/src/domain/stats.ts`).
+- `GET /stats` (`statsContract` in `packages/contracts/src/factory.contract.ts`, `statsProcedure`) reads orders, `store.listJobs()`, incidents, and `store.listSteps()`, then aggregates via pure `computeStats` (`packages/factory/src/domain/stats.ts`).
+- `flakyChecks` in `totals` and `byLine` counts total flaky pass events (`evidence.flaky === true`) from `order_steps.evidence` (no DB migration), respecting `line` and `since` filters via each step's order bucket.
 - Optional query filters: `line` and `since` (`parseSince` accepts `<n>m|h|d|w` or ISO date/datetime; invalid values return `400` `invalid`).
 - `since` filters jobs by `job.startedAt >= sinceIso`, and includes orders created at/after `sinceIso` or having any matched job.
 - `env_error` is not a distinct `jobs.status`: `computeStats` splits `failed` jobs into `envErrorJobs` vs `failedJobs` by matching `env_error` incidents on `(orderId, stepId)` with `incident.createdAt` within `[finishedAt, finishedAt + 1000ms]`.

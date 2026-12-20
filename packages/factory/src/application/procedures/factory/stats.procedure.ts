@@ -22,6 +22,7 @@ export const statsProcedure = cliProcedure({
       orders: ctx.store.listOrders(),
       jobs: ctx.store.listJobs(),
       incidents: ctx.store.listIncidents(),
+      steps: ctx.store.listSteps(),
       line: query.line,
       since: query.since,
       sinceIso,

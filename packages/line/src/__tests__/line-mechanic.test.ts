@@ -123,3 +123,50 @@ describe('Line repo-wide operator inheritance', () => {
     ).toThrow('missing required field');
   });
 });
+
+const inspectionLine = (extra = ''): string => `name: standard
+description: Inspection retries
+operators:
+  builder:
+    profile: builder
+    runner: claude
+    timeout: 60m
+    permission: write
+stations:
+  - id: build
+    kind: operator
+    operator: builder
+  - id: gate
+    kind: inspection
+    timeout: 5m
+    exec:
+      - bun test
+${extra}deliver:
+  commit: build.commit
+  report: build.report
+`;
+
+describe('Inspection flakyRetries', () => {
+  it('defaults flakyRetries to 0 when omitted', () => {
+    const line = parseLine(inspectionLine());
+    const gate = line.stations[1];
+
+    expect(gate?.kind).toBe('inspection');
+    if (gate?.kind === 'inspection') expect(gate.flakyRetries).toBe(0);
+  });
+
+  it('accepts non-negative integer flakyRetries', () => {
+    const line = parseLine(inspectionLine('    flakyRetries: 1\n'));
+    const gate = line.stations[1];
+
+    expect(gate?.kind).toBe('inspection');
+    if (gate?.kind === 'inspection') expect(gate.flakyRetries).toBe(1);
+  });
+
+  it('rejects negative and non-integer flakyRetries', () => {
+    expect(() => parseLine(inspectionLine('    flakyRetries: -1\n'))).toThrow();
+    expect(() =>
+      parseLine(inspectionLine('    flakyRetries: 1.5\n')),
+    ).toThrow();
+  });
+});
