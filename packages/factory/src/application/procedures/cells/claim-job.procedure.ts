@@ -2,13 +2,13 @@ import { claimJobContract } from '@repo/contracts/jobs.contract';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import { orderBranchOf } from '@repo/line/branch';
 import { MECHANIC_STATION, isSideStation } from '@repo/line/stations';
-import { nextStationId, rankCandidates } from '../../../domain/schedule.ts';
-import type { StoredOrder } from '../../ports/store.port.ts';
-import type { FactoryContext } from '../../core/context.ts';
-import { Forbidden } from '../../core/error-handling.ts';
-import { cellProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
-import { nowOf } from '../../core/context.ts';
+import { nextStationId, rankCandidates } from '#domain/schedule.ts';
+import type { StoredOrder } from '#application/ports/store.port.ts';
+import type { FactoryContext } from '#application/core/context.ts';
+import { Forbidden } from '#application/core/error-handling.ts';
+import { cellProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
+import { nowOf } from '#application/core/context.ts';
 
 const runnableOf = (
   context: FactoryContext,

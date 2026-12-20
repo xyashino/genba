@@ -1,9 +1,9 @@
 import { statsContract } from '@repo/contracts/factory.contract';
-import { computeStats, parseSince } from '../../../domain/stats.ts';
-import { nowOf } from '../../core/context.ts';
-import { BadRequest } from '../../core/error-handling.ts';
-import { cliProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
+import { computeStats, parseSince } from '#domain/stats.ts';
+import { nowOf } from '#application/core/context.ts';
+import { BadRequest } from '#application/core/error-handling.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 export const statsProcedure = cliProcedure({
   schema: withZodSchema(statsContract),

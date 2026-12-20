@@ -1,6 +1,6 @@
 import { scaleCellsContract } from '@repo/contracts/factory.contract';
-import { cliProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 export const scaleCellsProcedure = cliProcedure({
   schema: withZodSchema(scaleCellsContract),

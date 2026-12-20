@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError, manifestOf, onSignalOf, repoRootOf } from '../context.ts';
 import { ensureDaemon, findDaemon, requireDaemon } from '../daemon-link.ts';

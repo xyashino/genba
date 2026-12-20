@@ -1,6 +1,6 @@
 import { trackRunnerContract } from '@repo/contracts/factory.contract';
-import { cellProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
+import { cellProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 export const trackRunnerProcedure = cellProcedure({
   schema: withZodSchema(trackRunnerContract),

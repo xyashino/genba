@@ -1,7 +1,7 @@
 import { join, sep } from 'node:path';
 import type { OrderBranch } from '@repo/line/branch';
 import { orderRunsDirOf } from '@repo/line/cells';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import {

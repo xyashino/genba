@@ -1,5 +1,5 @@
-import type { FactoryEvent } from '../../application/core/context.ts';
-import type { EventBus } from '../../application/ports/event-bus.port.ts';
+import type { FactoryEvent } from '#application/core/context.ts';
+import type { EventBus } from '#application/ports/event-bus.port.ts';
 
 export const createEventBus = (): EventBus => {
   const listeners = new Set<(event: FactoryEvent) => void>();

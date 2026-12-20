@@ -6,7 +6,8 @@ const HTTP = {
 };
 
 const ADAPTERS = {
-  group: ['**/adapters/**'],
+  // Leading `#` starts a comment in gitignore-style `group` patterns.
+  group: ['**/adapters/**', '\\#adapters/**'],
   message: 'Inner layers depend on ports, never on adapters.',
 };
 
@@ -37,7 +38,9 @@ export default [
           'node:*',
           '@repo/host/**',
           '**/db/**',
+          '\\#db/**',
           '**/application/**',
+          '\\#application/**',
         ],
         message: 'The domain is pure: no I/O, database, or application code.',
       },
@@ -54,7 +57,7 @@ export default [
       HTTP,
       ADAPTERS,
       {
-        group: ['zod', 'zod/*', './schema/**'],
+        group: ['zod', 'zod/*', './schema/**', '\\#application/core/schema/**'],
         message:
           'The procedure engine stays schema-agnostic; keep Zod in core/schema/.',
       },
@@ -67,7 +70,7 @@ export default [
       HTTP,
       ADAPTERS,
       {
-        group: ['**/application/**'],
+        group: ['**/application/**', '\\#application/**'],
         message: 'The database never calls procedures.',
       },
     ]),

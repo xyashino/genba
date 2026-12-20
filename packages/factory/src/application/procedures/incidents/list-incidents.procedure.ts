@@ -1,7 +1,7 @@
 import { listIncidentsContract } from '@repo/contracts/incidents.contract';
-import { pageOf } from '../../core/paginate.ts';
-import { cliProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
+import { pageOf } from '#application/core/paginate.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 export const listIncidentsProcedure = cliProcedure({
   schema: withZodSchema(listIncidentsContract),

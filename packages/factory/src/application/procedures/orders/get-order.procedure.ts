@@ -1,8 +1,8 @@
 import { getOrderContract } from '@repo/contracts/jobs.contract';
-import { NotFound } from '../../core/error-handling.ts';
-import { cliProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
-import { waitingOnOf } from '../../../domain/waiting-on.ts';
+import { NotFound } from '#application/core/error-handling.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
+import { waitingOnOf } from '#domain/waiting-on.ts';
 
 export const getOrderProcedure = cliProcedure({
   schema: withZodSchema(getOrderContract),

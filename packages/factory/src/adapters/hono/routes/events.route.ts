@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { authorize } from '../../../application/core/procedure.ts';
-import { SSE_KEEPALIVE_MS } from '../../../config.ts';
+import { authorize } from '#application/core/procedure.ts';
+import { SSE_KEEPALIVE_MS } from '#config.ts';
 import type { AppEnv } from '../types.ts';
 
 const untilAborted = (signal: AbortSignal): Promise<void> =>

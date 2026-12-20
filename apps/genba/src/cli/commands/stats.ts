@@ -1,7 +1,7 @@
 import { statsContract } from '@repo/contracts/factory.contract';
 import type { StatsBody } from '@repo/contracts/factory.contract';
 import type { JobTokenUsage } from '@repo/contracts/jobs.contract';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';
 import { table } from '../output.ts';

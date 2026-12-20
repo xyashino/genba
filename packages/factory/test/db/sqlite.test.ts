@@ -11,8 +11,8 @@ import {
 import type { OrderStep, WorkOrder } from '@repo/contracts/orders.contract';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { openGenbaDb } from '../../src/db/client.ts';
-import { incidents, jobs, orderSteps, orders } from '../../src/db/schema.ts';
+import { openGenbaDb } from '#db/client.ts';
+import { incidents, jobs, orderSteps, orders } from '#db/schema.ts';
 import { tempDir } from '../support/temp-dir.ts';
 
 const AT = '2026-11-27T10:00:00.000Z';

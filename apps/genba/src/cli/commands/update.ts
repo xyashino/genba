@@ -1,6 +1,6 @@
 import { chmod, copyFile, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError } from '../context.ts';
 import { ensureDaemon, findDaemon } from '../daemon-link.ts';

@@ -1,7 +1,7 @@
 import { describeFindings, findSecrets } from '@repo/line/secrets';
 import type { SecretFinding } from '@repo/line/secrets';
-import type { ForgePort } from '../../ports/forge.port.ts';
-import { ForgeError } from '../../ports/forge.port.ts';
+import type { ForgePort } from '#ports/forge.port.ts';
+import { ForgeError } from '#ports/forge.port.ts';
 
 const refuse = (findings: readonly SecretFinding[]): void => {
   if (findings.length === 0) return;

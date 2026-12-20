@@ -1,11 +1,11 @@
 import { createSystemClock } from '@repo/host/process/system-clock';
-import { createEventBus } from '../../src/adapters/memory/event-bus.adapter.ts';
-import { createTokenAuth } from '../../src/adapters/auth/token-auth.adapter.ts';
-import { createSqliteStore } from '../../src/adapters/sqlite/store.ts';
-import { createApp } from '../../src/app.ts';
-import { createTransport } from '../../src/bootstrap/transport.ts';
-import type { Supervisor } from '../../src/application/services/cells/supervisor.ts';
-import { createLineLoader } from '../../src/application/core/lines.ts';
+import { createEventBus } from '#adapters/memory/event-bus.adapter.ts';
+import { createTokenAuth } from '#adapters/auth/token-auth.adapter.ts';
+import { createSqliteStore } from '#adapters/sqlite/store.ts';
+import { createApp } from '#app.ts';
+import { createTransport } from '#bootstrap/transport.ts';
+import type { Supervisor } from '#application/services/cells/supervisor.ts';
+import { createLineLoader } from '#application/core/lines.ts';
 import { STANDARD_LINE } from './standard-line.ts';
 
 export const PORT = 7072;
