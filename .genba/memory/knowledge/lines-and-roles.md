@@ -47,7 +47,8 @@ sources:
   - .genba/memory/decisions/20261220-113456-genba-harden-crash-log-archiving.md
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
-verifiedAt: fa6c61e
+  - .genba/memory/decisions/20261220-145233-genba-move-builtin-roles.md
+verifiedAt: 9921e73
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -61,15 +62,15 @@ Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/rol
 - `configVersion`: integer (`CONFIG_VERSION = 1`, `MIN_SUPPORTED_CONFIG_VERSION = 0`). Missing field counts as legacy `0` and migrates in memory via `migrateManifestConfig` (`0 -> 1` sets `configVersion: 1` and normalizes string `memory: "<dir>"` to `{ enabled: true, dir, autoUpdate: false }`). Future `> CONFIG_VERSION` or `< MIN_SUPPORTED_CONFIG_VERSION` fails fast.
 - `minGenbaVersion`: optional `major.minor.patch` semver; `parseRepoManifest(raw, { cliVersion })` rejects when running CLI version is lower.
 - `memory`: string folder path (legacy, migrated in memory) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
-- `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
-- `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, `rebaser`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
+- `builtin`: required object with Genba-invoked roles `{ mechanic, kaizen, rebaser }` (`agentSchema` each, defaults in `DEFAULT_BUILTIN`, no legacy fallback). `genba init` emits `builtin` for the detected runner.
+- `operators`: repo-wide operators (`planner`, `builder`, `doctor`, or custom) inherited by every line. `operatorsOf(manifest)` merges `manifest.builtin` and `manifest.operators` for `parseLine`. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
 - `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<station>:<order>`; gates/hooks stay headless). `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`).
 - `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
 - `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
 
 CLI versioning & migration:
 - `genba --version` / `-v`: prints `GENBA_VERSION` (embedded from `apps/genba/package.json` at build time, `dev` in source mode) plus 7-char `GENBA_BUILD_COMMIT` when built.
-- `genba doctor`: reports `version` check and `config` check; warns when raw `.genba/config.json` has `configVersion < CONFIG_VERSION` with `genba config migrate` hint.
+- `genba doctor`: reports `version` check and `config` check; warns when raw `.genba/config.json` has `configVersion < CONFIG_VERSION` with `genba config migrate` hint. Probes all `manifest.builtin` roles alongside line agents and `manifest.operators`.
 - `genba config migrate [--dry-run] [--json]`: runs `migrateManifestConfig` + `parseRepoManifest` and rewrites `.genba/config.json` idempotently when outdated.
 
 ## Template Lines & Line Format
@@ -118,7 +119,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 
 ## Mechanic, Logs, and Run Archiving
 
-- Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
+- Mechanic agent: `job.line.mechanic ?? job.manifest.builtin.mechanic` (`mechanic-agent.ts`).
 - Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
 - `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted, mode `0o600`) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` best-effort per directory and per file before reporting or aborting (`loop.ts`). Missing `step.log` and `gate.log` are skipped silently; other read/write errors record an `archive failed` timeline note and continue. Unexpected errors and aborts (`CellStopped` or aborted signal) with a non-empty message also write redacted `error.txt` (`0o600`).
