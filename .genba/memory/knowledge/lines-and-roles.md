@@ -11,6 +11,9 @@ paths:
   - packages/cell/src/domain/guidance.ts
   - apps/genba/src/builtin/**
   - apps/genba/src/cli/commands/clean.ts
+  - apps/genba/src/cli/commands/config.ts
+  - apps/genba/src/cli/commands/doctor.ts
+  - apps/genba/src/cli/main.ts
   - apps/genba/src/cli/services/cleaner.ts
 sources:
   - packages/line/src/manifest.ts
@@ -26,6 +29,9 @@ sources:
   - packages/cell/src/runtime/mechanic-agent.ts
   - packages/cell/src/runtime/loop.ts
   - apps/genba/src/cli/commands/clean.ts
+  - apps/genba/src/cli/commands/config.ts
+  - apps/genba/src/cli/commands/doctor.ts
+  - apps/genba/src/cli/main.ts
   - apps/genba/src/cli/services/cleaner.ts
   - apps/genba/src/standalone/main.ts
   - apps/genba/src/standalone/rebase.ts
@@ -39,8 +45,9 @@ sources:
   - .genba/memory/decisions/20261219-213912-runners-clean-herdr-pane.md
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-113456-genba-harden-crash-log-archiving.md
+  - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
-verifiedAt: c20b297
+verifiedAt: fa6c61e
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -50,13 +57,20 @@ See [Index](./index.md), [Forge Delivery and Safety](./forge-delivery-and-safety
 
 Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/roles/<name>.md` is optional. Runtime reads repo files from repo root (never order worktrees), falling back to built-in roles (`planner`, `builder`, `doctor`, `mechanic`, `kaizen`, `rebaser`). A repo role may set `extends: builtin:<name>` to inherit and override frontmatter or append notes. Lines have no built-in fallback on disk, though `CellDeps.fallbackLine` supplies an in-memory fallback (used by `genba rebase` when `.genba/lines/rebase.yml` is absent).
 
-`genba init [--force]` auto-detects stack, verify checks, runners, and `origin` URL:
-- `memory`: string folder path (legacy) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
+`genba init [--force]` auto-detects stack, verify checks, runners, and `origin` URL and writes `configVersion: 1`:
+- `configVersion`: integer (`CONFIG_VERSION = 1`, `MIN_SUPPORTED_CONFIG_VERSION = 0`). Missing field counts as legacy `0` and migrates in memory via `migrateManifestConfig` (`0 -> 1` sets `configVersion: 1` and normalizes string `memory: "<dir>"` to `{ enabled: true, dir, autoUpdate: false }`). Future `> CONFIG_VERSION` or `< MIN_SUPPORTED_CONFIG_VERSION` fails fast.
+- `minGenbaVersion`: optional `major.minor.patch` semver; `parseRepoManifest(raw, { cliVersion })` rejects when running CLI version is lower.
+- `memory`: string folder path (legacy, migrated in memory) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
 - `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
 - `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, `rebaser`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
 - `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<station>:<order>`; gates/hooks stay headless). `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`).
 - `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
 - `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
+
+CLI versioning & migration:
+- `genba --version` / `-v`: prints `GENBA_VERSION` (embedded from `apps/genba/package.json` at build time, `dev` in source mode) plus 7-char `GENBA_BUILD_COMMIT` when built.
+- `genba doctor`: reports `version` check and `config` check; warns when raw `.genba/config.json` has `configVersion < CONFIG_VERSION` with `genba config migrate` hint.
+- `genba config migrate [--dry-run] [--json]`: runs `migrateManifestConfig` + `parseRepoManifest` and rewrites `.genba/config.json` idempotently when outdated.
 
 ## Template Lines & Line Format
 

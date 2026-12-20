@@ -25,7 +25,8 @@ sources:
   - apps/genba/src/cli/services/doctor-probes.ts
   - .genba/memory/decisions/20261214-200833-genba-replace-dream-with-memory-flags.md
   - .genba/memory/decisions/20261219-231635-genba-run-kaizen-before-pr-create.md
-verifiedAt: 1a06e12
+  - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
+verifiedAt: fa6c61e
 ---
 # Memory and Kaizen
 
@@ -42,7 +43,7 @@ See [Index](./index.md) and [Lines, Roles, and Cell Runtime](./lines-and-roles.m
 
 ## Config Flags (`manifest.memory`)
 
-`.genba/config.json` accepts `"memory": ".genba/memory"` (string shorthand: `enabled: true, autoUpdate: false`) or `{ enabled, dir, autoUpdate }` (`packages/line/src/manifest.ts`).
+`.genba/config.json` accepts `"memory": ".genba/memory"` (legacy string shorthand; `migrateManifestConfig` `0 -> 1` normalizes to `{ enabled: true, dir, autoUpdate: false }` in memory or on `genba config migrate`) or `{ enabled, dir, autoUpdate }` (`packages/line/src/manifest.ts`).
 
 - When `memory.enabled` is `false`: skips `## Memory` prompt injection, live memory guards, pre-deliver updates, and `doctor` memory checks (`memory: disabled`).
 - When `memory.enabled` and `memory.autoUpdate` are `true`: `station-deliver.ts` runs `runMemoryAutoUpdate` (`station-memory.ts`) only for `deliversOf(job)` with `deliver.to === 'new-pr'`, right before `pushBranch` and `publishPr`.
