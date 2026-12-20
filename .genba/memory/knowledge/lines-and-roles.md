@@ -47,7 +47,8 @@ sources:
   - .genba/memory/decisions/20261220-113456-genba-harden-crash-log-archiving.md
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
-verifiedAt: fa6c61e
+  - .genba/memory/decisions/20261220-134309-genba-add-station-locks.md
+verifiedAt: 3c42bfb
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -85,7 +86,7 @@ Line YAML (`packages/line/src/line.ts`):
 - `changeover.root`: runs in main checkout before worktree creation, serialized across Cells; never resets uncommitted work.
 - `changeover.worktree`: runs once per worktree before first station; discards changes if worktree started clean. Both rerun on recreated worktree or failure; Mechanic and escalation skip them.
 - Worktrees start from `origin/<base>` when present, else local `<base>`.
-- `stations`: `kind: operator` (`operator: <name>`) or `kind: inspection` (`exec: [...]`, `onFail: { retry, max }`).
+- `stations`: `kind: operator` (`operator: <name>`) or `kind: inspection` (`exec: [...]`, `onFail: { retry, max }`). Both accept optional `locks: string[]` (default `[]`, non-empty names, repo-wide across lines) and `maxConcurrency: int >= 1` (per `line:stationId`).
 - `deliver`: `{ commit?, report, to: 'new-pr' | 'branch', requireAdr }`. `requireAdr: true` requires one new `<memory>/decisions/` file. `to: 'branch'` pushes the branch without opening/updating a PR and skips `orders/<slug>.md` removal.
 - Unknown keys rejected; `timeout` uses `s`, `m`, `h` (default `30m`).
 - Read-mode support per runner: `claude` denies edit tools (shell can write); `codex` `workspace-write` with loopback (edits caught by guard + restore); `opencode` / `antigravity` have no read mode; `cursor` / `copilot` untested.

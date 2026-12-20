@@ -164,6 +164,7 @@ const rebaseLine: LineDefinition = {
       kind: 'operator',
       operator: 'rebaser',
       inputs: [],
+      locks: [],
     },
   ],
   deliver: {

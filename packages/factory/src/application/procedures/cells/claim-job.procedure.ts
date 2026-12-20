@@ -1,6 +1,7 @@
 import { claimJobContract } from '@repo/contracts/jobs.contract';
 import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import { orderBranchOf } from '@repo/line/branch';
+import type { LineDefinition, StationDefinition } from '@repo/line/line';
 import { MECHANIC_STATION, isSideStation } from '@repo/line/stations';
 import { nextStationId, rankCandidates } from '../../../domain/schedule.ts';
 import type { StoredOrder } from '../../ports/store.port.ts';
@@ -10,12 +11,49 @@ import { cellProcedure } from '../../core/procedure.ts';
 import { withZodSchema } from '../../core/schema/zod.ts';
 import { nowOf } from '../../core/context.ts';
 
+const stationKey = (line: string, stationId: string): string =>
+  `${line}:${stationId}`;
+
+const stationOf = (
+  line: LineDefinition,
+  stationId: string,
+): StationDefinition | undefined =>
+  line.stations.find((station) => station.id === stationId);
+
+const isStationBlocked = (
+  station: StationDefinition,
+  lineName: string,
+  heldLocks: ReadonlySet<string>,
+  runningByStation: ReadonlyMap<string, number>,
+): boolean => {
+  if (station.locks.some((lock) => heldLocks.has(lock))) return true;
+  if (station.maxConcurrency === undefined) return false;
+  return (
+    (runningByStation.get(stationKey(lineName, station.id)) ?? 0) >=
+    station.maxConcurrency
+  );
+};
+
 const runnableOf = (
   context: FactoryContext,
 ): { order: StoredOrder; stationId: string } | undefined => {
   const orders = context.store.listOrders();
   const bySlug = new Map(orders.map((order) => [order.slug, order]));
-  const busy = new Set(context.store.activeJobs().map((job) => job.orderId));
+  const byId = new Map(orders.map((order) => [order.id, order]));
+  const activeJobs = context.store.activeJobs();
+  const busy = new Set(activeJobs.map((job) => job.orderId));
+  const heldLocks = new Set<string>();
+  const runningByStation = new Map<string, number>();
+  for (const job of activeJobs) {
+    const order = byId.get(job.orderId);
+    if (order === undefined) continue;
+    const key = stationKey(order.line, job.stationId);
+    runningByStation.set(key, (runningByStation.get(key) ?? 0) + 1);
+    const station = stationOf(context.lineOf(order.line), job.stationId);
+    if (station !== undefined) {
+      for (const lock of station.locks) heldLocks.add(lock);
+    }
+  }
   const ranked = rankCandidates(
     orders
       .filter((order) => !busy.has(order.id))
@@ -28,13 +66,17 @@ const runnableOf = (
       })),
   );
   for (const candidate of ranked) {
-    const stationId = nextStationId(
-      context.lineOf(candidate.line),
-      context.store.stepsOf(candidate.id),
-    );
-    if (stationId !== null) {
-      return { order: bySlug.get(candidate.slug)!, stationId };
+    const line = context.lineOf(candidate.line);
+    const stationId = nextStationId(line, context.store.stepsOf(candidate.id));
+    if (stationId === null) continue;
+    const station = stationOf(line, stationId);
+    if (
+      station !== undefined &&
+      isStationBlocked(station, candidate.line, heldLocks, runningByStation)
+    ) {
+      continue;
     }
+    return { order: bySlug.get(candidate.slug)!, stationId };
   }
   return undefined;
 };

@@ -75,6 +75,8 @@ const operatorStationSchema = z.strictObject({
   kind: z.literal('operator'),
   operator: text,
   inputs: z.array(text).default([]),
+  locks: z.array(text).default([]),
+  maxConcurrency: z.number().int().min(1).optional(),
   onFail: onFailSchema.optional(),
 });
 
@@ -84,6 +86,8 @@ const inspectionStationSchema = z
     kind: z.literal('inspection'),
     timeout: timeoutMs,
     exec: z.array(text).default([]),
+    locks: z.array(text).default([]),
+    maxConcurrency: z.number().int().min(1).optional(),
     onFail: onFailSchema.optional(),
   })
   .transform(({ timeout, ...station }) => ({

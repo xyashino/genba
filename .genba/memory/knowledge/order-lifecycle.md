@@ -33,7 +33,8 @@ sources:
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-112216-genba-add-stats-cli-command.md
   - .genba/memory/decisions/20261220-114301-genba-fix-stacked-pr-sync.md
-verifiedAt: 3638dd1
+  - .genba/memory/decisions/20261220-134309-genba-add-station-locks.md
+verifiedAt: 3c42bfb
 ---
 # Order Lifecycle and Factory
 
@@ -46,6 +47,7 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - Child stacks on parent branch resolved via `parentBranchOf` using `parent.type` (`<type>/<parent-slug>` or `genba/<parent-slug>`) until parent merges (falling back to `baseBranch` if merged parent branch was deleted).
 - `order cancel` and `incident resolve ... cancel` cancel queued descendants at any depth (`cancel-queued-descendants.ts`). Children of a `blocked` parent stay queued.
 - List and get responses derive `waitingOn: { slug, status } | null` (`waiting-on.ts`).
+- `runnableOf` in `claim-job.procedure.ts` reads `context.store.activeJobs()` inside the claim transaction to derive `heldLocks` (repo-wide across lines) and `runningByStation` (per `${order.line}:${job.stationId}`). Candidates whose next station shares a held lock or hits `maxConcurrency` are skipped while scanning continues for unblocked orders. Side stations (`mechanic`, `escalate`) and `deliver` are absent from `line.stations`, so they hold no locks and are never blocked; jobs release locks automatically when leaving `activeJobs()` on complete, fail, or requeue.
 
 ## Retries & Incident Resolution Feedback
 
