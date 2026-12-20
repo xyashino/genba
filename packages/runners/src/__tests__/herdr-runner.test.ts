@@ -11,6 +11,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { antigravityRunner } from '../antigravity.ts';
 import { createHerdrRunner } from '../herdr.ts';
 import { CLEAR_SCREEN, runPaneSpec } from '../pane-exec.ts';
+import { createRoutingRunner } from '../routing.ts';
+import type { RunnerPort } from '../runner.port.ts';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 
@@ -530,5 +532,106 @@ describe('herdr runner', () => {
       expect(await runner.abort(handle)).toBe(true);
       expect(readFileSync(logPath, 'utf8')).toBe(`prior-snapshot-${index}\n`);
     }
+  });
+
+  it('keeps the finished tab open until closeFinished is called and only closes it once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-close-'));
+    const closedTabs: string[] = [];
+    const baseProcess = fakeHerdr([], (specPath) => {
+      void runPaneSpec(specPath);
+    });
+    const runner = createHerdrRunner({
+      process: {
+        ...baseProcess,
+        run: async (command, args, cwd) => {
+          if (args[0] === 'tab' && args[1] === 'close') {
+            closedTabs.push(args[2]!);
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          return baseProcess.run(command, args, cwd);
+        },
+      },
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'deliver', 'step.log'),
+      pane: { workspace: 'ws', tab: 'deliver', logsCommand: 'logs' },
+    });
+    await runner.wait(handle);
+    await runner.abort(handle);
+    expect(closedTabs).toEqual([]);
+
+    await runner.closeFinished?.();
+    await runner.closeFinished?.();
+
+    expect(closedTabs).toEqual(['tab-1']);
+  });
+
+  it('does not throw when closing the finished tab fails and clears it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-close-fail-'));
+    let closeAttempts = 0;
+    const baseProcess = fakeHerdr([], (specPath) => {
+      void runPaneSpec(specPath);
+    });
+    const runner = createHerdrRunner({
+      process: {
+        ...baseProcess,
+        run: async (command, args, cwd) => {
+          if (args[0] === 'tab' && args[1] === 'close') {
+            closeAttempts += 1;
+            throw new Error('herdr unreachable');
+          }
+          return baseProcess.run(command, args, cwd);
+        },
+      },
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'deliver', 'step.log'),
+      pane: { workspace: 'ws', tab: 'deliver', logsCommand: 'logs' },
+    });
+    await runner.wait(handle);
+    await runner.abort(handle);
+
+    await expect(runner.closeFinished?.()).resolves.toBeUndefined();
+    await expect(runner.closeFinished?.()).resolves.toBeUndefined();
+    expect(closeAttempts).toBe(1);
+  });
+
+  it('forwards closeFinished through the routing runner', async () => {
+    const closeHeadless = vi.fn(async () => undefined);
+    const closePane = vi.fn(async () => undefined);
+    const headless: RunnerPort = {
+      start: async () => ({ id: 'h-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      closeFinished: closeHeadless,
+    };
+    const pane: RunnerPort = {
+      start: async () => ({ id: 'p-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      closeFinished: closePane,
+    };
+    const routed = createRoutingRunner(headless, pane);
+
+    await routed.closeFinished?.();
+
+    expect(closeHeadless).toHaveBeenCalledTimes(1);
+    expect(closePane).toHaveBeenCalledTimes(1);
   });
 });

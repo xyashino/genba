@@ -370,6 +370,11 @@ const runJob = async (
   if (caughtError !== undefined) {
     await archiveError(deps, assignment, caughtError, note);
   }
+  if (job.stationId === DELIVER_STATION && run.outcome.kind === 'passed') {
+    await deps.runner
+      .closeFinished?.()
+      .catch((error: unknown) => note('tab close failed', String(error)));
+  }
   if (
     !deliversOf(deps) &&
     (job.stationId === DELIVER_STATION || job.stationId === ESCALATE_STATION)
