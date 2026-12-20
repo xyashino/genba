@@ -758,14 +758,14 @@ describe('standalone genba on a fresh non-Bun repo', () => {
 
       expect(order.status).toBe('delivered');
       const calls = readFileSync(herdrLog, 'utf8');
-      expect(calls).toContain('--label in-a-pane:build');
-      expect(calls).toContain('--label in-a-pane:audit');
+      expect(calls).toContain('--label build:in-a-pane');
+      expect(calls).toContain('--label audit:in-a-pane');
       // The last agent tab stays open, so only the first one was closed.
       expect(calls.match(/^tab close/gm)).toHaveLength(1);
       expect(calls).toMatch(
         /^workspace create --label genba:shop-\w{6}:cell-1 /m,
       );
-      expect(calls).not.toContain('--label in-a-pane:quality-gate');
+      expect(calls).not.toContain('--label quality-gate:in-a-pane');
       const starts = agentEvents().filter((e) => e['event'] === 'start');
       expect(starts.map((e) => e['interactive'])).toEqual([true, true]);
       expect(starts[0]!['genbaEnv']).toEqual([

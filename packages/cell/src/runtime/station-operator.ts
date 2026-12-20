@@ -394,7 +394,7 @@ export const runAgent = async (
                   job.repoRoot,
                   job.cellId,
                 ),
-                tab: `${job.assignment.order.slug}:${stationId}`,
+                tab: `${stationId}:${job.assignment.order.slug}`,
                 logsCommand: logsCommandOf(job.selfCommand, job.cellId),
               },
             }
