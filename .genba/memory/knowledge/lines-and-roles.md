@@ -47,7 +47,8 @@ sources:
   - .genba/memory/decisions/20261220-113456-genba-harden-crash-log-archiving.md
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
-verifiedAt: fa6c61e
+  - .genba/memory/decisions/20261220-133511-genba-add-role-guard-checks.md
+verifiedAt: a06d932
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -95,6 +96,7 @@ Line YAML (`packages/line/src/line.ts`):
 Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards` (`packages/cell/src/domain/role.ts`):
 - **Rules & skills**: `rules` accepts `"*"`, glob (`coding/**`), or exact `<name>` / `<name>.md` under `<config.rules>`; `skills` accepts `"*"` or exact `<name>` under `<config.skills>/*/SKILL.md`. Missing exact entries cause `env_error`; empty `rules` falls back to repo instruction files (`AGENTS.md`, `CLAUDE.md`, ...).
 - **Guards**: `requireDiff` checks changes since order base (`orderPaths`), so retries after edits still report. `preserveCommits` (used by `rebaser`) rejects `done` if `isRebaseInProgress` is true or the worktree is dirty (`!isClean`), and skips `checkpoint()` commits on write stations. `allowPaths` rejects changed files outside globs (`kaizen` locks to `.genba/memory/**`); `forbidPaths` blocks matching globs. Note: `changedPaths` uses git and misses ignored files or `.git/` writes.
+- **Guard checks (`guards.checks`)**: optional array of strict `{ exec, timeout? }` objects (default `[]`, default timeout `30s`, `s`/`m`/`h` > 0; rejects empty/whitespace `exec` and unknown keys). Child roles using `extends` replace base `checks` when declared (including `[]`) and inherit otherwise. `validateRoleGuards` stays pure. `guardCheckViolations` (`guard-validator.ts`) runs all checks sequentially in `workspace.path` via `runTracked` (`sh -c`, `env: {}`, `inherit: manifest.envAllowlist` so `GENBA_*` stays stripped, logged to `<stationDir>/guard.log`) and collects every failure (`exited <code>` or `timed out` + `tailOf(log)`). `station-operator.ts` runs it inside `handle()` only after structural `guardViolations` pass, returning `422 guard_failed`; skipped on `blocked` reports and post-exit checks.
 - **Memory check**: any change under `memory.dir` (when `memory.enabled`) triggers `memoryProblemsOf` live on `genba operator done` ([Memory and Kaizen](./memory-and-kaizen.md)).
 - **Runner quirks stay in adapters**: CLI differences live in `packages/runners/src/*.ts`, never in `ROLE.md`.
 - **Doctor rule**: audit role must report every blocking finding in one round and scan the rest of the diff for similar defects so retries are not wasted.
