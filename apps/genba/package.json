@@ -1,10 +1,10 @@
 {
   "name": "@repo/genba",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "bun build --compile --define GENBA_BUILD_COMMIT=\\\"$(git rev-parse HEAD)\\\" --define GENBA_SOURCE_DIR=\"\\\"$(git rev-parse --show-toplevel)\\\"\" src/bin.ts --outfile dist/genba",
+    "build": "bun build --compile --define GENBA_VERSION=\"\\\"$(bun -e 'console.log(JSON.parse(require(\"fs\").readFileSync(\"package.json\",\"utf8\")).version)')\\\"\" --define GENBA_BUILD_COMMIT=\\\"$(git rev-parse HEAD)\\\" --define GENBA_SOURCE_DIR=\"\\\"$(git rev-parse --show-toplevel)\\\"\" src/bin.ts --outfile dist/genba",
     "check-types": "tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
     "test": "bun --bun vitest run"
