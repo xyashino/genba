@@ -24,13 +24,18 @@ const TOKEN = 'cli-token';
 const tempDirs: string[] = [];
 const servers: Server[] = [];
 
-const makeRepo = (): string => {
+type PrFixture = { state: PrOutcome; baseBranch?: string };
+
+const makeRepo = (baseBranch?: string): string => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genba-sync-')));
   tempDirs.push(dir);
   mkdirSync(join(dir, '.genba'), { recursive: true });
   writeFileSync(
     join(dir, '.genba/config.json'),
-    JSON.stringify({ project: 'demo' }),
+    JSON.stringify({
+      project: 'demo',
+      ...(baseBranch === undefined ? {} : { git: { baseBranch } }),
+    }),
   );
   mkdirSync(stateDirOf(dir), { recursive: true });
   writeFileSync(join(stateDirOf(dir), CLI_TOKEN_FILE), TOKEN);
@@ -120,20 +125,29 @@ const startDaemon = async (
 };
 
 const forgeWith = (
-  prStates: Record<number, PrOutcome>,
+  prStates: Record<number, PrFixture>,
   asked: number[],
   failing: number[],
 ) => ({
   publishPr: vi.fn(),
   upsertAndonIssue: vi.fn(),
   checkAuth: async () => true,
-  getPrStatus: async (_cwd: string, prNumber: number) => {
+  getPrStatus: async () => {
+    throw new Error('not used by sync');
+  },
+  getPrInfo: async (_cwd: string, prNumber: number) => {
     asked.push(prNumber);
     if (failing.includes(prNumber)) throw new Error('gh pr view failed');
-    return prStates[prNumber] ?? 'open';
-  },
-  getPrInfo: async () => {
-    throw new Error('not used by sync');
+    const fixture = prStates[prNumber];
+    return {
+      number: prNumber,
+      url: `https://github.com/org/repo/pull/${prNumber}`,
+      state: fixture?.state ?? 'open',
+      headBranch: `feat/pr-${prNumber}`,
+      baseBranch: fixture?.baseBranch ?? 'main',
+      headSha: 'abc123',
+      mergeable: 'unknown' as const,
+    };
   },
   getPrChecks: async () => [],
 });
@@ -141,7 +155,7 @@ const forgeWith = (
 const depsOf = (
   repo: string,
   port: number,
-  prStates: Record<number, PrOutcome>,
+  prStates: Record<number, PrFixture>,
   asked: number[],
   outputs: string[],
   failing: number[] = [],
@@ -205,7 +219,17 @@ describe('genba sync', () => {
     const outputs: string[] = [];
 
     const code = await runSync(
-      depsOf(repo, port, { 7: 'merged', 8: 'closed', 9: 'open' }, [], outputs),
+      depsOf(
+        repo,
+        port,
+        {
+          7: { state: 'merged' },
+          8: { state: 'closed' },
+          9: { state: 'open' },
+        },
+        [],
+        outputs,
+      ),
       { json: true },
     );
 
@@ -224,8 +248,74 @@ describe('genba sync', () => {
         { slug: 'drop-login', status: 'closed' },
       ],
       open: ['wait-login'],
+      stacked: [],
       skipped: [],
     });
+  });
+
+  it('keeps stacked PRs merged into a parent branch delivered and reports them separately', async () => {
+    const repo = makeRepo();
+    const { port, posted } = await startDaemon(repo, [
+      orderOf('parent-task', 'delivered', 7),
+      orderOf('child-task', 'delivered', 8),
+    ]);
+    const outputs: string[] = [];
+
+    const code = await runSync(
+      depsOf(
+        repo,
+        port,
+        {
+          7: { state: 'merged', baseBranch: 'main' },
+          8: { state: 'merged', baseBranch: 'feat/parent-task' },
+        },
+        [],
+        outputs,
+      ),
+      { json: true },
+    );
+
+    expect(code).toBe(0);
+    expect(posted).toEqual([
+      { updates: [{ slug: 'parent-task', outcome: 'merged' }] },
+    ]);
+    expect(JSON.parse(outputs[0]!)).toEqual({
+      updated: [{ slug: 'parent-task', status: 'merged' }],
+      open: [],
+      stacked: [{ slug: 'child-task', baseBranch: 'feat/parent-task' }],
+      skipped: [],
+    });
+  });
+
+  it('compares merged PR base branch against the configured git.baseBranch', async () => {
+    const repo = makeRepo('develop');
+    const { port, posted } = await startDaemon(repo, [
+      orderOf('to-develop', 'delivered', 7),
+      orderOf('to-main', 'delivered', 8),
+    ]);
+    const outputs: string[] = [];
+
+    const code = await runSync(
+      depsOf(
+        repo,
+        port,
+        {
+          7: { state: 'merged', baseBranch: 'develop' },
+          8: { state: 'merged', baseBranch: 'main' },
+        },
+        [],
+        outputs,
+      ),
+      { json: false },
+    );
+
+    expect(code).toBe(0);
+    expect(posted).toEqual([
+      { updates: [{ slug: 'to-develop', outcome: 'merged' }] },
+    ]);
+    expect(outputs).toEqual([
+      'synced: 1 merged, 0 closed, 0 open, 1 stacked\nto-develop: merged\nto-main: merged into main (not develop)',
+    ]);
   });
 
   it('leaves orders that are not delivered or have no PR out of the check', async () => {
@@ -239,7 +329,7 @@ describe('genba sync', () => {
     const outputs: string[] = [];
 
     const code = await runSync(
-      depsOf(repo, port, { 10: 'closed' }, asked, outputs),
+      depsOf(repo, port, { 10: { state: 'closed' } }, asked, outputs),
       { json: true },
     );
 
@@ -249,6 +339,7 @@ describe('genba sync', () => {
     expect(JSON.parse(outputs[0]!)).toEqual({
       updated: [],
       open: [],
+      stacked: [],
       skipped: [],
     });
   });
@@ -263,7 +354,17 @@ describe('genba sync', () => {
     const outputs: string[] = [];
 
     await runSync(
-      depsOf(repo, port, { 7: 'merged', 8: 'closed', 9: 'open' }, [], outputs),
+      depsOf(
+        repo,
+        port,
+        {
+          7: { state: 'merged' },
+          8: { state: 'closed' },
+          9: { state: 'open' },
+        },
+        [],
+        outputs,
+      ),
       { json: false },
     );
 
@@ -279,10 +380,10 @@ describe('genba sync', () => {
       orderOf('drop-login', 'delivered', 8),
       orderOf('wait-login', 'delivered', 9),
     ]);
-    const prStates: Record<number, PrOutcome> = {
-      7: 'merged',
-      8: 'closed',
-      9: 'open',
+    const prStates: Record<number, PrFixture> = {
+      7: { state: 'merged' },
+      8: { state: 'closed' },
+      9: { state: 'open' },
     };
     const outputs: string[] = [];
 
@@ -311,6 +412,7 @@ describe('genba sync', () => {
         { slug: 'drop-login', status: 'closed' },
       ],
       open: ['wait-login'],
+      stacked: [],
       skipped: [],
     });
   });

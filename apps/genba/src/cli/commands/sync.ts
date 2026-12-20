@@ -11,22 +11,36 @@ const PR_STATUS_CONCURRENCY = 4;
 
 export type SyncOptions = { json: boolean };
 
+export type StackedPr = { slug: string; baseBranch: string };
+
 export type SyncReport = {
   updated: { slug: string; status: OrderStatus }[];
   open: string[];
+  stacked: StackedPr[];
   skipped: string[];
 };
 
-const emitReport = (deps: CliDeps, report: SyncReport, json: boolean): void => {
+const emitReport = (
+  deps: CliDeps,
+  report: SyncReport,
+  baseBranch: string,
+  json: boolean,
+): void => {
   if (json) {
     deps.out(JSON.stringify(report, null, 2));
     return;
   }
   const countOf = (status: OrderStatus): number =>
     report.updated.filter((item) => item.status === status).length;
+  const stackedSummary =
+    report.stacked.length > 0 ? `, ${report.stacked.length} stacked` : '';
   const lines = [
-    `synced: ${countOf('merged')} merged, ${countOf('closed')} closed, ${report.open.length} open`,
+    `synced: ${countOf('merged')} merged, ${countOf('closed')} closed, ${report.open.length} open${stackedSummary}`,
     ...report.updated.map(({ slug, status }) => `${slug}: ${status}`),
+    ...report.stacked.map(
+      ({ slug, baseBranch: target }) =>
+        `${slug}: merged into ${target} (not ${baseBranch})`,
+    ),
     ...(report.skipped.length > 0
       ? [`skipped, no longer delivered: ${report.skipped.join(', ')}`]
       : []),
@@ -40,26 +54,31 @@ export const runSync = async (
 ): Promise<number> => {
   const { api } = await requireDaemon(deps);
   const root = await repoRootOf(deps);
-  const forge = deps.forgeOf(await manifestOf(deps, root));
+  const manifest = await manifestOf(deps, root);
+  const baseBranch = manifest.git.baseBranch;
+  const forge = deps.forgeOf(manifest);
   const delivered = (await allOrders(api)).filter(
     (order): order is typeof order & { prNumber: number } =>
       order.status === 'delivered' && order.prNumber !== null,
   );
-  const outcomes = await mapLimit(
+  const infos = await mapLimit(
     delivered,
     PR_STATUS_CONCURRENCY,
     async (order) => ({
       slug: order.slug,
-      outcome: await forge.getPrStatus(root, order.prNumber),
+      info: await forge.getPrInfo(root, order.prNumber),
     }),
   );
   const open: string[] = [];
+  const stacked: StackedPr[] = [];
   const updates: { slug: string; outcome: 'merged' | 'closed' }[] = [];
-  for (const { slug, outcome } of outcomes) {
-    if (outcome === 'open') {
+  for (const { slug, info } of infos) {
+    if (info.state === 'open') {
       open.push(slug);
+    } else if (info.state === 'merged' && info.baseBranch !== baseBranch) {
+      stacked.push({ slug, baseBranch: info.baseBranch });
     } else {
-      updates.push({ slug, outcome });
+      updates.push({ slug, outcome: info.state });
     }
   }
   const result = syncPrsContract.out[200].parse(
@@ -67,7 +86,8 @@ export const runSync = async (
   );
   emitReport(
     deps,
-    { updated: result.updated, open, skipped: result.skipped },
+    { updated: result.updated, open, stacked, skipped: result.skipped },
+    baseBranch,
     options.json,
   );
   return EXIT.ok;
