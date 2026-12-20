@@ -39,7 +39,8 @@ sources:
   - .genba/memory/decisions/20261219-213912-runners-clean-herdr-pane.md
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-113456-genba-harden-crash-log-archiving.md
-verifiedAt: 049bc4e
+  - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
+verifiedAt: c20b297
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -53,7 +54,7 @@ Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/rol
 - `memory`: string folder path (legacy) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
 - `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
 - `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, `rebaser`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
-- `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<order>:<station>`; gates/hooks stay headless). `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`).
+- `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<station>:<order>`; gates/hooks stay headless). `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`).
 - `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
 - `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
 
