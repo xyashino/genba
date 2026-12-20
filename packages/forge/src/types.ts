@@ -58,6 +58,12 @@ export type PublishPrSpec = {
   draft: boolean;
   /** a title matching this was written by the caller, so a later publish may replace it */
   wipTitle?: RegExp;
+  /** keep the existing PR title untouched when updating an open PR */
+  preserveTitle?: boolean;
+  /** created when missing and attached; label failures record warnings instead of failing delivery */
+  labels?: IssueLabel[];
+  /** removed from an open PR when present; label failures record warnings instead of failing delivery */
+  removeLabels?: string[];
 };
 
 export type UpsertIssueSpec = {

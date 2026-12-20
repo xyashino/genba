@@ -1,5 +1,5 @@
 import { ForgeError } from '@repo/forge/types';
-import type { PrInfo, PrMergeable } from '@repo/forge/types';
+import type { IssueLabel, PrInfo, PrMergeable } from '@repo/forge/types';
 import type { PrOutcome } from '@repo/contracts/enums';
 import type { Body, Section } from '../domain/description.ts';
 import type { PrCheck } from '../domain/ci.ts';
@@ -12,6 +12,12 @@ export type PublishPrSpec = {
   /** genba's text only; the adapter keeps whatever a person wrote around it */
   body: Body;
   draft: boolean;
+  /** keep the existing PR title untouched when updating an open PR */
+  preserveTitle?: boolean;
+  /** created when missing and attached; label failures record warnings instead of failing delivery */
+  labels?: IssueLabel[];
+  /** removed from an open PR when present; label failures record warnings instead of failing delivery */
+  removeLabels?: string[];
 };
 
 export type AndonIssueSpec = {

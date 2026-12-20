@@ -246,6 +246,104 @@ describe('gh client', () => {
         createGhClient(port).publishPr(spec()),
       ).rejects.toBeInstanceOf(ForgeError);
     });
+
+    it('creates and applies optional labels when opening a pull request', async () => {
+      const { port, calls } = scriptedProcess(
+        repliesFor({
+          'pr list': json([]),
+          'pr create': ok(`${PR_URL}\n`),
+          'label create': ok(),
+          api: ok('[]'),
+        }),
+      );
+
+      const result = await createGhClient(port).publishPr(
+        spec({
+          labels: [
+            {
+              name: 'genba:rebase',
+              color: '1D76DB',
+              description: 'Automated rebase in progress or blocked',
+            },
+          ],
+        }),
+      );
+
+      expect(result).toEqual({ url: PR_URL, number: 7, warnings: [] });
+      const labelCreate = calls.find(
+        (call) => call.args.slice(0, 2).join(' ') === 'label create',
+      )!;
+      expect(labelCreate.args).toContain('genba:rebase');
+      const labelAttach = calls.find(
+        (call) =>
+          call.args[0] === 'api' &&
+          call.args[1] === 'repos/{owner}/{repo}/issues/7/labels',
+      )!;
+      expect(argValue(labelAttach.args, '--method')).toBe('POST');
+      expect(labelAttach.args).toContain('labels[]=genba:rebase');
+    });
+
+    it('warns instead of throwing when applying labels fails', async () => {
+      const { port } = scriptedProcess(
+        repliesFor({
+          'pr list': json([openPr()]),
+          'label create': failed('already exists'),
+          api: (call) =>
+            call.args.includes('POST') ? failed('HTTP 403') : ok('{}'),
+        }),
+      );
+
+      const result = await createGhClient(port).publishPr(
+        spec({
+          labels: [{ name: 'genba:rebase', color: '1D76DB' }],
+        }),
+      );
+
+      expect(result.url).toBe(PR_URL);
+      expect(result.number).toBe(7);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain('labels not applied');
+    });
+
+    it('removes labels on an open pull request and ignores 404', async () => {
+      const { port, calls } = scriptedProcess(
+        repliesFor({
+          'pr list': json([openPr()]),
+          api: (call) =>
+            call.args.includes('DELETE') ? failed('HTTP 404') : ok('{}'),
+        }),
+      );
+
+      const result = await createGhClient(port).publishPr(
+        spec({ removeLabels: ['genba:rebase'] }),
+      );
+
+      expect(result.warnings).toEqual([]);
+      const remove = calls.find(
+        (call) => call.args[0] === 'api' && call.args.includes('DELETE'),
+      )!;
+      expect(remove.args[1]).toBe(
+        'repos/{owner}/{repo}/issues/7/labels/genba%3Arebase',
+      );
+    });
+
+    it('omits title from the update payload when preserveTitle is set', async () => {
+      const { port, calls } = scriptedProcess(
+        repliesFor({
+          'pr list': json([openPr({ title: 'feat(a): original title' })]),
+          api: ok('{}'),
+        }),
+      );
+
+      await createGhClient(port).publishPr(
+        spec({
+          title: 'Rebase PR #7 (feature/a onto main)',
+          preserveTitle: true,
+        }),
+      );
+
+      expect(rawField(updateCalls(calls)[0]!.args, 'title')).toBeUndefined();
+    });
   });
 
   describe('upsertIssue', () => {

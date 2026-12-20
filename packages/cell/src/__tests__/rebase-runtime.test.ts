@@ -10,7 +10,10 @@ import type { GitPort } from '../ports/git.port.ts';
 import type { OperatorEndpointPort } from '../ports/operator.port.ts';
 import type { JobContext } from '../runtime/context.ts';
 import { guardViolations } from '../runtime/guard-validator.ts';
-import { runDeliverStation } from '../runtime/station-deliver.ts';
+import {
+  runDeliverStation,
+  runEscalation,
+} from '../runtime/station-deliver.ts';
 import { runOperatorStation } from '../runtime/station-operator.ts';
 import { ensureWorktree, worktreePathOf } from '../runtime/worktree.ts';
 
@@ -403,5 +406,120 @@ describe('Cell rebase runtime', () => {
       PR_BRANCH,
       REPLACES_SHA,
     );
+  });
+
+  it('runEscalation preserves existing PR title and attaches genba:rebase for rebase orders', async () => {
+    const publishPr = vi.fn(async () => ({
+      url: 'https://example.invalid/pr/42',
+      number: 42,
+      warnings: [],
+    }));
+    const upsertAndonIssue = vi.fn(async () => ({
+      url: 'https://example.invalid/issues/99',
+      number: 99,
+      warnings: [],
+    }));
+    const forgeFields: Partial<ForgePort> = { publishPr, upsertAndonIssue };
+    const forge = forgeFields as ForgePort;
+    const { port: fs } = memoryFs({
+      [`${worktreePathOf(REPO, 'rebase-pr-42')}/.git`]: 'gitdir: ...',
+    });
+    const baseAssignment = assignmentOf('escalate');
+    const rebaseJob = jobOf('escalate', {
+      assignment: {
+        ...baseAssignment,
+        order: {
+          ...baseAssignment.order,
+          slug: 'rebase-pr-42',
+          title: 'Rebase PR #42 (feat/login onto main)',
+          line: 'rebase',
+        },
+        incident: {
+          id: 'inc-1',
+          stationId: 'rebase',
+          reason: 'operator_blocked',
+          summary: 'conflict too complex',
+          diagnosis: null,
+        },
+      },
+      branch: PR_BRANCH,
+      fs,
+      git: fakeGit({
+        commitCountSince: async () => 1,
+      }),
+      forgeOf: () => forge,
+    });
+
+    const run = await runEscalation(rebaseJob);
+
+    expect(run.outcome.kind).toBe('escalated');
+    expect(publishPr).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Rebase PR #42 (feat/login onto main)',
+        preserveTitle: true,
+        labels: [
+          {
+            name: 'genba:rebase',
+            color: '1D76DB',
+            description: 'Automated rebase in progress or blocked',
+          },
+        ],
+      }),
+    );
+  });
+
+  it('runEscalation keeps chore(genba): WIP title for non-rebase orders', async () => {
+    const publishPr = vi.fn(async () => ({
+      url: 'https://example.invalid/pr/10',
+      number: 10,
+      warnings: [],
+    }));
+    const upsertAndonIssue = vi.fn(async () => ({
+      url: 'https://example.invalid/issues/11',
+      number: 11,
+      warnings: [],
+    }));
+    const forgeFields: Partial<ForgePort> = { publishPr, upsertAndonIssue };
+    const forge = forgeFields as ForgePort;
+    const { port: fs } = memoryFs({
+      [`${worktreePathOf(REPO, 'feat-login')}/.git`]: 'gitdir: ...',
+    });
+    const baseAssignment = assignmentOf('escalate');
+    const normalJob = jobOf('escalate', {
+      line: { ...rebaseLine, name: 'standard' },
+      assignment: {
+        ...baseAssignment,
+        order: {
+          ...baseAssignment.order,
+          slug: 'feat-login',
+          title: 'Add login',
+          line: 'standard',
+        },
+        incident: {
+          id: 'inc-2',
+          stationId: 'build',
+          reason: 'operator_blocked',
+          summary: 'needs input',
+          diagnosis: null,
+        },
+      },
+      branch: PR_BRANCH,
+      fs,
+      git: fakeGit({
+        commitCountSince: async () => 1,
+      }),
+      forgeOf: () => forge,
+    });
+
+    const run = await runEscalation(normalJob);
+
+    expect(run.outcome.kind).toBe('escalated');
+    const call = (publishPr.mock.calls as unknown[][])[0]![0] as Record<
+      string,
+      unknown
+    >;
+    expect(call.title).toBe('chore(genba): WIP Add login');
+    expect(call.preserveTitle).toBeUndefined();
+    expect(call.labels).toBeUndefined();
   });
 });

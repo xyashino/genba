@@ -47,9 +47,18 @@ import {
 } from './worktree.ts';
 
 const ANDON_TITLE_PREFIX = 'genba andon:';
+const REBASE_LABEL = {
+  name: 'genba:rebase',
+  color: '1D76DB',
+  description: 'Automated rebase in progress or blocked',
+};
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+const isRebaseOrder = (job: JobContext): boolean =>
+  job.assignment.order.line === 'rebase' ||
+  job.assignment.order.slug.startsWith('rebase-pr-');
 
 const sourceOf = async (
   job: JobContext,
@@ -393,7 +402,8 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
     subject: null,
     changes: '',
   }));
-  const title = `chore(genba): WIP ${order.title}`;
+  const rebase = isRebaseOrder(job);
+  const title = rebase ? order.title : `chore(genba): WIP ${order.title}`;
   const issueTitle = `${ANDON_TITLE_PREFIX} ${order.title}`;
   const stop = (warning: string): StationRun => ({
     outcome: {
@@ -458,6 +468,7 @@ export const runEscalation = async (job: JobContext): Promise<StationRun> => {
         title,
         body: blocksBody(sections),
         draft: true,
+        ...(rebase ? { preserveTitle: true, labels: [REBASE_LABEL] } : {}),
       });
       draftPrUrl = draft.url;
       warnings.push(...draft.warnings);

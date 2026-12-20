@@ -214,6 +214,50 @@ describe('glab client', () => {
 
       expect(error.message).toBe('glab mr create failed: boom');
     });
+
+    it('creates and applies optional labels and warns on failure', async () => {
+      const { port, calls } = scriptedProcess(
+        repliesFor({
+          'mr list': json([]),
+          'mr create': ok(`${MR_URL}\n`),
+          'label create': ok(),
+          'mr update': failed('HTTP 403'),
+        }),
+      );
+
+      const result = await createGlabClient(port).publishPr(
+        spec({
+          labels: [{ name: 'genba:rebase', color: '1D76DB' }],
+        }),
+      );
+
+      expect(result.url).toBe(MR_URL);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain('labels not updated');
+      const labelCreate = calls.find(
+        (call) => call.args.slice(0, 2).join(' ') === 'label create',
+      )!;
+      expect(labelCreate.args).toContain('genba:rebase');
+    });
+
+    it('omits title from mr update when preserveTitle is set and draft state is unchanged', async () => {
+      const { port, calls } = scriptedProcess(
+        repliesFor({
+          'mr list': json([openMr({ draft: true, title: 'Draft: original' })]),
+          'mr update': ok(),
+        }),
+      );
+
+      await createGlabClient(port).publishPr(
+        spec({
+          draft: true,
+          title: 'Rebase PR #3 (feature/a onto main)',
+          preserveTitle: true,
+        }),
+      );
+
+      expect(callOf(calls, 'mr update').args).not.toContain('--title');
+    });
   });
 
   describe('upsertIssue', () => {

@@ -26,7 +26,8 @@ sources:
   - .genba/memory/decisions/20261130-223328-repo-remove-order-on-merge.md
   - .genba/memory/decisions/20261218-230709-genba-add-rebaser-role-and-rebase-line.md
   - .genba/memory/decisions/20261219-231635-genba-run-kaizen-before-pr-create.md
-verifiedAt: 1a06e12
+  - .genba/memory/decisions/20261220-143700-genba-add-rebase-pr-label.md
+verifiedAt: b637068
 ---
 # Forge Delivery and Safety
 
@@ -38,6 +39,7 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - Andon issue lookup matches body marker (`genba:andon:<slug>`) without label filters so issues do not duplicate. Refused issue updates still return the found issue with warning `andon issue not updated`.
 - CI lookup (`ForgePort.getPrChecks`) reads `statusCheckRollup` on `gh` (`SKIPPED` = pass) and head pipeline jobs on `glab` (ignores retried/skipped jobs).
 - PR info lookup (`ForgePort.getPrInfo`) maps `gh` `UNKNOWN` and `glab` `checking`/`unchecked`/`cannot_be_merged_recheck` `detailed_merge_status` to `mergeable: 'unknown'`; `glab` `has_conflicts` or `conflict` maps to `'conflicting'`.
+- `PublishPrSpec` supports optional `preserveTitle`, `labels`, and `removeLabels` (`packages/forge/src/types.ts`, forwarded by `createForgeRouter`). `gh` uses `label create` + `gh api` POST/DELETE on `issues/<id>/labels` (ignoring 404 on DELETE); `glab` uses `label create` + `mr update --label/--unlabel`. Label `ForgeError`s record warnings instead of failing delivery.
 - `genba test pr` tests real forge create/update flows; never run in CI (needs write token and leaves test PR/issue).
 
 ## Order File Removal & Decision Records
@@ -68,6 +70,7 @@ Default sections: `Summary` (`## Objective` else first paragraph else title), `C
 ## Blocked-Work Handoff (`Escalate`)
 
 - Opens/updates Draft PR/MR + `genba:andon` issue with `Work Order`, `Completed` stations, failure/diagnosis, `Incident` id, and `Resume` command (`run --once` omits `Resume`). Not templated.
+- Non-rebase orders title Draft PRs `chore(genba): WIP <order.title>`. Rebase orders (`line === 'rebase'` or `slug` starting with `rebase-pr-`) set `preserveTitle: true`, skip the `WIP` prefix, and attach `genba:rebase` (`1D76DB`). `glab` still omits `--title` when `preserveTitle` is set and draft state is unchanged.
 - `scrubLocalPaths` (`pr-body.ts`) strips ANSI codes, replaces repo root with `<repo>`, `/home/<user>`/`/Users/<user>`/`/root` prefixes with `~`, known OS absolute paths with `[local path]`, `user@host` with `[user@host]`, and `.cell/` paths with `genba run file`. Best effort: bare hostnames and custom roots are not scrubbed.
 - Doctor and mechanic reports must stay self-contained without `.cell/` paths or operator commands.
 

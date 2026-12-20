@@ -33,7 +33,8 @@ sources:
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-112216-genba-add-stats-cli-command.md
   - .genba/memory/decisions/20261220-114301-genba-fix-stacked-pr-sync.md
-verifiedAt: 3638dd1
+  - .genba/memory/decisions/20261220-143700-genba-add-rebase-pr-label.md
+verifiedAt: b637068
 ---
 # Order Lifecycle and Factory
 
@@ -64,7 +65,7 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - `genba rebase [slug|pr] [--line <name>] [--dry-run] [--json]` rebases open PRs (`apps/genba/src/standalone/rebase.ts`):
   - Numeric `<pr>` queries `forge.getPrInfo` directly with no daemon; `<slug>` or no-arg queries delivered orders from the running daemon (no-arg rebases conflicting PRs only; explicit target also rebases behind branches).
   - Clean fast-path fetches origin into `.worktrees/rebase-pr-<n>`, runs `changeover.worktree`, `quality-gate`, and `outgoingFindings` secret scan, then force-pushes with lease (`replacesSha = origin/<headBranch>`) at zero LLM cost; failure aborts without pushing.
-  - Conflict path leaves worktree conflicted, probes `herdr status server` (`herdrCheck`) for `herdr` vs headless fallback, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`.
+  - Conflict path leaves worktree conflicted, probes `herdr status server` (`herdrCheck`) for `herdr` vs headless fallback, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`. On escalation, rebase orders preserve the PR title and attach `genba:rebase` ([Forge Delivery and Safety](./forge-delivery-and-safety.md)).
 
 ## Stats & Metrics (`genba stats`)
 
