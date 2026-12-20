@@ -9,10 +9,13 @@ import {
   timelinePathOf,
 } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
-import { ESCALATE_STATION } from '@repo/line/stations';
+import { DELIVER_STATION, ESCALATE_STATION } from '@repo/line/stations';
 import { runCellLoop } from '../runtime/loop.ts';
 import { CellStopped } from '../runtime/context.ts';
-import { runEscalation } from '../runtime/station-deliver.ts';
+import {
+  runDeliverStation,
+  runEscalation,
+} from '../runtime/station-deliver.ts';
 import { WORKTREE_LOG, worktreePathOf } from '../runtime/worktree.ts';
 import type { GitPort } from '../ports/git.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
@@ -25,7 +28,19 @@ vi.mock('../builtin/registry.ts', () => ({ BUILTIN_ROLES: {} }));
 
 vi.mock('../runtime/station-deliver.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../runtime/station-deliver.ts')>()),
+  runDeliverStation: vi.fn(),
   runEscalation: vi.fn(),
+}));
+
+vi.mock('../runtime/worktree.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runtime/worktree.ts')>()),
+  ensureWorktree: vi.fn(async () => ({
+    path: join(REPO, '.worktrees', SLUG),
+    branch: `feat/${SLUG}`,
+    baseBranch: 'main',
+    baseSha: 'abc123',
+  })),
+  runWorktreeHook: vi.fn(async () => null),
 }));
 
 vi.mock('../runtime/context.ts', async (importOriginal) => ({
@@ -127,9 +142,20 @@ const fakeFs = (seed: Record<string, string>, unreadable: string[] = []) => {
 const runOneJob = async (
   fs: FsPort,
   stop: AbortController,
+  options?: {
+    stationId?: string;
+    runner?: RunnerPort;
+  },
 ): Promise<string[]> => {
   const requests: string[] = [];
   let claimed = false;
+  const claimedAssignment: JobAssignment =
+    options?.stationId === undefined
+      ? assignment
+      : {
+          ...assignment,
+          job: { ...assignment.job, stationId: options.stationId },
+        };
   const api: LoopbackApiPort = {
     request: async (method, path) => {
       requests.push(`${method} ${path}`);
@@ -139,7 +165,7 @@ const runOneJob = async (
         return { code: 200, assignment: null };
       }
       claimed = true;
-      return { code: 200, assignment };
+      return { code: 200, assignment: claimedAssignment };
     },
     events: unusedPort,
   };
@@ -149,7 +175,7 @@ const runOneJob = async (
     selfCommand: [],
     git: {} as GitPort,
     fs,
-    runner: {} as RunnerPort,
+    runner: options?.runner ?? ({} as RunnerPort),
     catalog: {} as RunnerCatalogPort,
     operator: {} as OperatorEndpointPort,
     rootLock: {} as LockPort,
@@ -352,5 +378,102 @@ describe('cell loop run archive', () => {
     expect(files.get(join(target, 'prompt.md'))).toBe('write the andon note');
     const timeline = files.get(join(REPO, timelinePathOf('cell-1'))) ?? '';
     expect(timeline).not.toContain('archive failed');
+  });
+
+  it('closes the finished tab after archiving when deliver passes', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, DELIVER_STATION);
+    const { port: fs, files } = fakeFs({
+      [join(stationDir, 'prompt.md')]: 'deliver notes',
+    });
+    const events: string[] = [];
+    const originalWriteText = fs.writeText;
+    fs.writeText = async (path, text, mode) => {
+      if (path.endsWith('prompt.md')) events.push('archive');
+      await originalWriteText(path, text, mode);
+    };
+    const runner: RunnerPort = {
+      start: unusedPort,
+      abort: unusedPort,
+      wait: unusedPort,
+      closeFinished: vi.fn(async () => {
+        events.push('closeFinished');
+      }),
+    };
+    vi.mocked(runDeliverStation).mockResolvedValue({
+      outcome: { kind: 'passed', prUrl: 'https://example.com/pr/1' },
+    });
+
+    const requests = await runOneJob(fs, new AbortController(), {
+      stationId: DELIVER_STATION,
+      runner,
+    });
+
+    expect(events).toEqual(['archive', 'closeFinished']);
+    expect(requests).toContain(`POST /jobs/${JOB_ID}/complete`);
+    expect(
+      files.get(
+        join(REPO, runDirOf(ORDER_ID, DELIVER_STATION, JOB_ID), 'prompt.md'),
+      ),
+    ).toBe('deliver notes');
+  });
+
+  it('keeps the finished tab open when deliver fails or an order escalates', async () => {
+    const { port: fs } = fakeFs({});
+    const closeFinished = vi.fn(async () => undefined);
+    const runner: RunnerPort = {
+      start: unusedPort,
+      abort: unusedPort,
+      wait: unusedPort,
+      closeFinished,
+    };
+
+    vi.mocked(runDeliverStation).mockResolvedValue({
+      outcome: { kind: 'failed', feedback: 'push rejected' },
+    });
+    await runOneJob(fs, new AbortController(), {
+      stationId: DELIVER_STATION,
+      runner,
+    });
+
+    vi.mocked(runEscalation).mockResolvedValue({
+      outcome: {
+        kind: 'escalated',
+        issueUrl: null,
+        draftPrUrl: null,
+        warning: null,
+      },
+    });
+    await runOneJob(fs, new AbortController(), {
+      stationId: ESCALATE_STATION,
+      runner,
+    });
+
+    expect(closeFinished).not.toHaveBeenCalled();
+  });
+
+  it('notes a warning and finishes delivery when closeFinished rejects', async () => {
+    const { port: fs, files } = fakeFs({});
+    const runner: RunnerPort = {
+      start: unusedPort,
+      abort: unusedPort,
+      wait: unusedPort,
+      closeFinished: vi.fn(async () => {
+        throw new Error('herdr tab close failed');
+      }),
+    };
+    vi.mocked(runDeliverStation).mockResolvedValue({
+      outcome: { kind: 'passed', prUrl: 'https://example.com/pr/2' },
+    });
+
+    const requests = await runOneJob(fs, new AbortController(), {
+      stationId: DELIVER_STATION,
+      runner,
+    });
+
+    expect(requests).toContain(`POST /jobs/${JOB_ID}/complete`);
+    const timeline = files.get(join(REPO, timelinePathOf('cell-1'))) ?? '';
+    expect(timeline).toContain('tab close failed');
+    expect(timeline).toContain('herdr tab close failed');
   });
 });

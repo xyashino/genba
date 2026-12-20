@@ -15,5 +15,9 @@ export const createRoutingRunner = (
     },
     abort: (handle) => ownerOf(handle.id).abort(handle),
     wait: (handle) => ownerOf(handle.id).wait(handle),
+    closeFinished: async () => {
+      await headless.closeFinished?.();
+      await pane.closeFinished?.();
+    },
   };
 };

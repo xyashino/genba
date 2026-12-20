@@ -277,5 +277,15 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
         await sleep(POLL_MS);
       }
     },
+    closeFinished: async () => {
+      if (finished === undefined) return;
+      const tabId = finished;
+      finished = undefined;
+      try {
+        await closeTab(tabId);
+      } catch {
+        // Best-effort: failing to close the finished tab must not fail delivery.
+      }
+    },
   };
 };
