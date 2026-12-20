@@ -460,7 +460,7 @@ describe('genba rebase', () => {
     expect(syntheticOrder.body).toContain('shared.txt');
     expect(onceOpts).toMatchObject({
       deliver: true,
-      baseRef: 'origin/main',
+      baseRef: 'main',
       branch: 'genba/conflict-pr',
       replacesSha: conflictSha,
       skipOrderRemoval: true,

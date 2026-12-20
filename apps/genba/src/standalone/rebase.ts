@@ -427,7 +427,7 @@ const rebaseTarget = async (
   const herdr = await resolveHerdr(deps, root, herdrState);
   const code = await runOrderOnce(deps, order, {
     deliver: true,
-    baseRef,
+    baseRef: info.baseBranch,
     branch: info.headBranch,
     replacesSha,
     skipOrderRemoval: true,

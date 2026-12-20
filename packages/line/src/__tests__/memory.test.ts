@@ -50,6 +50,30 @@ describe('wiki page parsing and ranking', () => {
     expect(leadingZero.verifiedAt).toBe('0123456');
   });
 
+  it('returns an empty page when frontmatter contains git conflict markers', () => {
+    const markdown = [
+      '---',
+      'title: Index',
+      'sources:',
+      '  - .genba/memory/decisions/20261219-231238-genba-add-branch.md',
+      '<<<<<<< HEAD',
+      '  - .genba/memory/decisions/20261220-000000-a.md',
+      '=======',
+      '  - .genba/memory/decisions/20261220-000000-b.md',
+      '>>>>>>> main',
+      '---',
+      '# Index',
+    ].join('\n');
+
+    expect(
+      parseMemoryPage('.genba/memory/knowledge/index.md', markdown),
+    ).toEqual({
+      path: '.genba/memory/knowledge/index.md',
+      paths: [],
+      sources: [],
+    });
+  });
+
   it('ranks wiki pages matching order paths ahead of unrelated pages', () => {
     const pages = [
       parseMemoryPage(
