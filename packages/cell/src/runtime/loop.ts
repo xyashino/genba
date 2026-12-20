@@ -41,6 +41,11 @@ const MAX_UNREACHABLE = 10;
 const REPORT_TRIES = 5;
 const MAX_FAILURE_CHARS = 500;
 const MAX_CONTEXT_CHARS = 2000;
+const ARCHIVE_ERROR_FILE = 'error.txt';
+const OPTIONAL_LOG_FILES: ReadonlySet<string> = new Set([
+  'step.log',
+  'gate.log',
+]);
 const FAILURE_KINDS: ReadonlySet<string> = new Set([
   'failed',
   'blocked',
@@ -111,26 +116,51 @@ const noteFor =
     }
   };
 
+const listOrNote = async (
+  deps: LoopDeps,
+  dir: string,
+  note: CellDeps['note'],
+): Promise<string[]> => {
+  try {
+    return await deps.fs.filesAt(dir);
+  } catch (error) {
+    await note('archive failed', `${basename(dir)}: ${String(error)}`);
+    return [];
+  }
+};
+
 // Copies what the station wrote out of the worktree, which delivery removes.
 const archive = async (
   deps: LoopDeps,
   { job, order }: JobAssignment,
+  note: CellDeps['note'],
 ): Promise<void> => {
   const cellDir = join(worktreePathOf(deps.repoRoot, order.slug), CELL_DIR);
   const target = join(deps.repoRoot, runDirOf(order.id, job.stationId, job.id));
   const stationDir = join(cellDir, job.stationId);
   const files = [
-    ...(await deps.fs.filesAt(stationDir)),
-    ...(await deps.fs.filesAt(join(cellDir, WORKTREE_LOG))),
+    ...(await listOrNote(deps, stationDir, note)),
+    ...(await listOrNote(deps, join(cellDir, WORKTREE_LOG), note)),
   ];
   for (const file of files) {
     // Pane launchers hold the operator token.
     if (/\.sh(\.|$)/.test(file)) continue;
-    await deps.fs.writeText(
-      join(target, basename(file)),
-      redactSecrets(await deps.fs.readText(file)),
-      0o600,
-    );
+    const name = basename(file);
+    try {
+      await deps.fs.writeText(
+        join(target, name),
+        redactSecrets(await deps.fs.readText(file)),
+        0o600,
+      );
+    } catch (error) {
+      if (
+        OPTIONAL_LOG_FILES.has(name) &&
+        !(await deps.fs.exists(file).catch(() => false))
+      ) {
+        continue;
+      }
+      await note('archive failed', `${name}: ${String(error)}`);
+    }
   }
 };
 
@@ -139,9 +169,30 @@ const archiveOrNote = (
   assignment: JobAssignment,
   note: CellDeps['note'],
 ): Promise<void> =>
-  archive(deps, assignment).catch((error: unknown) =>
+  archive(deps, assignment, note).catch((error: unknown) =>
     note('archive failed', String(error)),
   );
+
+const archiveError = async (
+  deps: LoopDeps,
+  { job, order }: JobAssignment,
+  error: unknown,
+  note: CellDeps['note'],
+): Promise<void> => {
+  const message =
+    error instanceof Error ? error.message.trim() : String(error).trim();
+  if (message === '') return;
+  const target = join(deps.repoRoot, runDirOf(order.id, job.stationId, job.id));
+  await deps.fs
+    .writeText(
+      join(target, ARCHIVE_ERROR_FILE),
+      `${redactSecrets(message)}\n`,
+      0o600,
+    )
+    .catch((writeError: unknown) =>
+      note('archive failed', `${ARCHIVE_ERROR_FILE}: ${String(writeError)}`),
+    );
+};
 
 // Retries leave no trace in the final summary, so each failure is kept as it happens.
 const recordFailure = async (
@@ -281,6 +332,7 @@ const runJob = async (
   const note = noteFor(deps, assignment);
   await note('claim', `attempt ${job.attempt}`);
   let run: StationRun;
+  let caughtError: unknown;
   try {
     const manifest = await loadManifest(deps.fs, deps.repoRoot);
     run = await runStation({
@@ -300,8 +352,10 @@ const runJob = async (
     // A stopping Cell reports nothing: the daemon requeues the job once this process is gone.
     if (error instanceof CellStopped || deps.signal.aborted) {
       await archiveOrNote(deps, assignment, note);
+      await archiveError(deps, assignment, error, note);
       return;
     }
+    caughtError = error;
     run = {
       outcome: {
         kind: 'env_error',
@@ -313,6 +367,9 @@ const runJob = async (
   const seconds = Math.round(Math.max(deps.clock.now() - started, 0) / 1000);
   await note(run.outcome.kind, `${seconds}s ${reasonOf(run.outcome)}`.trim());
   await archiveOrNote(deps, assignment, note);
+  if (caughtError !== undefined) {
+    await archiveError(deps, assignment, caughtError, note);
+  }
   if (
     !deliversOf(deps) &&
     (job.stationId === DELIVER_STATION || job.stationId === ESCALATE_STATION)
