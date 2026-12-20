@@ -48,7 +48,11 @@ sources:
   - .genba/memory/decisions/20261220-115847-genba-add-config-versioning.md
   - .genba/memory/decisions/20261220-121145-genba-format-herdr-tab-names.md
   - .genba/memory/decisions/20261220-134309-genba-add-station-locks.md
-verifiedAt: 3c42bfb
+  - .genba/memory/decisions/20261220-135639-genba-add-cell-resource-leases.md
+  - packages/line/src/runtime-paths.ts
+  - packages/host/src/process/port-lease.ts
+  - packages/factory/src/application/services/cells/supervisor.ts
+verifiedAt: 723e17b
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -121,6 +125,8 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 
 - Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
 - Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
+- Cell resource leases: `supervisor.ts` assigns each cell 0-based `slotIndex`, loopback-probed `portBase` (default base `10_000`, stride `100`, offsets `[0, 1, 2, 10, 50]` on `127.0.0.1`), and `dbName` (`dbNameOf(project, slotIndex)`, sanitized snake_case fallback `genba_slot_<n>`). Persists optional lease fields in `cells.json` and releases only after cell and runner exit. `resourceEnvOf(job)` passes `GENBA_SLOT`, `GENBA_PORT_BASE`, and `GENBA_DB_NAME` explicitly to `changeover.root`, `changeover.worktree`, inspection `exec`, and operator agents (overriding `child-env.ts` `GENBA_` stripping while keeping `GENBA_CELL_TOKEN` and `GENBA_DAEMON_URL` stripped).
+- `once-*` runs default to `slotIndex = 0` with a locally probed free port base and matching `dbName` when daemon env vars are unset.
 - `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted, mode `0o600`) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` best-effort per directory and per file before reporting or aborting (`loop.ts`). Missing `step.log` and `gate.log` are skipped silently; other read/write errors record an `archive failed` timeline note and continue. Unexpected errors and aborts (`CellStopped` or aborted signal) with a non-empty message also write redacted `error.txt` (`0o600`).
 - On delivery or escalation, Cell writes `.genba-local/runs/<orderId>/summary.md` (order, report, commit message up to 2000 chars redacted, and `failures.log` notes).

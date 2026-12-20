@@ -19,7 +19,12 @@ sources:
   - .genba/memory/decisions/20261205-222221-genba-wire-cell-git-to-forge.md
   - .genba/memory/decisions/20261219-231238-genba-add-conventional-order-branches.md
   - .genba/memory/decisions/20261220-131014-genba-add-daemon-auto-port.md
-verifiedAt: a6930d7
+  - .genba/memory/decisions/20261220-135639-genba-add-cell-resource-leases.md
+  - packages/host/src/process/port-lease.ts
+  - packages/line/src/runtime-paths.ts
+  - packages/factory/src/application/services/cells/supervisor.ts
+  - packages/cell/src/runtime/context.ts
+verifiedAt: 723e17b
 ---
 
 # Runtime & Domain Boundaries
@@ -94,8 +99,8 @@ flowchart TD
 
 ## Hard Invariants & Remaining Limits
 
-1. **Allowlisted children**: every child (agent, check, changeover hook) receives only base env (`PATH`, `HOME`, locale, temp, XDG config, proxy/CA), its runner's auth vars, and `envAllowlist` names from `.genba/config.json`. Forge/cloud tokens (`GH_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `AWS_*`), `SSH_AUTH_SOCK`, and `GENBA_*` never pass (except agent `$GENBA_OPERATOR_URL` and `$GENBA_CYCLE_TOKEN`).
-2. **Kill before requeue**: Factory confirms Cell and runner process group exit before reassigning a Job.
+1. **Allowlisted children**: every child (agent, check, changeover hook) receives only base env (`PATH`, `HOME`, locale, temp, XDG config, proxy/CA), its runner's auth vars, and `envAllowlist` names from `.genba/config.json`. Forge/cloud tokens (`GH_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, `AWS_*`), `SSH_AUTH_SOCK`, and inherited `GENBA_*` never pass; explicit `env` overrides pass `GENBA_SLOT`, `GENBA_PORT_BASE`, `GENBA_DB_NAME` to all children (`resourceEnvOf`) plus `GENBA_OPERATOR_URL` and `GENBA_CYCLE_TOKEN` to agents only. `GENBA_CELL_TOKEN` and `GENBA_DAEMON_URL` stay stripped.
+2. **Kill before requeue**: Factory confirms Cell and runner process group exit before reassigning a Job and releasing its resource lease.
 3. **External caps**: Retry limits and model escalation enforced by Factory outside LLM.
 4. **Offline autonomy**: Hub outage never stalls local Cells.
 5. **Non-fatal forge escalation**: If `gh`/`glab` fails during Andon reporting, Incident still records locally with warning.
