@@ -6,6 +6,7 @@ import {
   runDirOf,
   runFailuresPathOf,
   runSummaryPathOf,
+  timelinePathOf,
 } from '@repo/line/cells';
 import { CELL_DIR } from '@repo/line/runtime-paths';
 import { ESCALATE_STATION } from '@repo/line/stations';
@@ -90,16 +91,20 @@ const unusedPort = (): never => {
   throw new Error('not used by this test');
 };
 
-const fakeFs = (seed: Record<string, string>) => {
+const fakeFs = (seed: Record<string, string>, unreadable: string[] = []) => {
   const files = new Map(Object.entries(seed));
+  const modes = new Map<string, number | undefined>();
+  const blocked = new Set(unreadable);
   const port: FsPort = {
     readText: async (path) => {
+      if (blocked.has(path)) throw new Error(`permission denied ${path}`);
       const text = files.get(path);
       if (text === undefined) throw new Error(`no file ${path}`);
       return text;
     },
-    writeText: async (path, text) => {
+    writeText: async (path, text, mode) => {
       files.set(path, text);
+      modes.set(path, mode);
     },
     appendText: async (path, text) => {
       files.set(path, `${files.get(path) ?? ''}${text}`);
@@ -116,7 +121,7 @@ const fakeFs = (seed: Record<string, string>) => {
         .sort(),
     readStdin: unusedPort,
   };
-  return { port, files };
+  return { port, files, modes };
 };
 
 const runOneJob = async (
@@ -223,6 +228,129 @@ describe('cell loop run archive', () => {
     );
     expect(files.get(join(target, WORKTREE_LOG))).toBe('worktree hook output');
     expect(files.has(join(target, 'launch.sh'))).toBe(false);
+    expect(files.has(join(target, 'error.txt'))).toBe(false);
     expect(requests).toEqual(['POST /cells/claims']);
+  });
+
+  it('keeps archiving remaining files and records a note when one file cannot be read', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, ESCALATE_STATION);
+    const broken = join(stationDir, 'broken.log');
+    const token = `ghp_${'b'.repeat(36)}`;
+    const {
+      port: fs,
+      files,
+      modes,
+    } = fakeFs(
+      {
+        [broken]: 'unreadable',
+        [join(stationDir, 'prompt.md')]: `prompt with ${token}`,
+        [join(stationDir, 'launch.sh')]: 'operator pane launcher',
+        [join(cellDir, WORKTREE_LOG)]: 'worktree hook output',
+      },
+      [broken],
+    );
+    vi.mocked(runEscalation).mockResolvedValue({
+      outcome: {
+        kind: 'passed',
+        summary: 'ok',
+      },
+    });
+
+    await runOneJob(fs, new AbortController());
+
+    const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
+    expect(files.get(join(target, 'prompt.md'))).toBe(
+      'prompt with [redacted GitHub token]',
+    );
+    expect(modes.get(join(target, 'prompt.md'))).toBe(0o600);
+    expect(files.get(join(target, WORKTREE_LOG))).toBe('worktree hook output');
+    expect(files.has(join(target, 'broken.log'))).toBe(false);
+    expect(files.has(join(target, 'launch.sh'))).toBe(false);
+    const timeline = files.get(join(REPO, timelinePathOf('cell-1'))) ?? '';
+    expect(timeline).toContain('archive failed');
+    expect(timeline).toContain('broken.log');
+  });
+
+  it('archives remaining files and a redacted error.txt when a job throws unexpectedly', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, ESCALATE_STATION);
+    const token = `ghp_${'c'.repeat(36)}`;
+    const {
+      port: fs,
+      files,
+      modes,
+    } = fakeFs({
+      [join(stationDir, 'prompt.md')]: 'write the andon note',
+      [join(cellDir, WORKTREE_LOG)]: 'worktree hook output',
+    });
+    vi.mocked(runEscalation).mockRejectedValue(
+      new Error(`unexpected crash for ${token}`),
+    );
+
+    await runOneJob(fs, new AbortController());
+
+    const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
+    expect(files.get(join(target, 'prompt.md'))).toBe('write the andon note');
+    expect(files.get(join(target, WORKTREE_LOG))).toBe('worktree hook output');
+    expect(files.get(join(target, 'error.txt'))).toBe(
+      'unexpected crash for [redacted GitHub token]\n',
+    );
+    expect(modes.get(join(target, 'error.txt'))).toBe(0o600);
+  });
+
+  it('writes a redacted error.txt when aborted with an error message', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, ESCALATE_STATION);
+    const token = `ghp_${'d'.repeat(36)}`;
+    const {
+      port: fs,
+      files,
+      modes,
+    } = fakeFs({
+      [join(stationDir, 'prompt.md')]: 'write the andon note',
+    });
+    const stop = new AbortController();
+    vi.mocked(runEscalation).mockImplementation(async () => {
+      stop.abort();
+      throw new CellStopped(`stopped with ${token}`);
+    });
+
+    await runOneJob(fs, stop);
+
+    const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
+    expect(files.get(join(target, 'error.txt'))).toBe(
+      'stopped with [redacted GitHub token]\n',
+    );
+    expect(modes.get(join(target, 'error.txt'))).toBe(0o600);
+  });
+
+  it('does not fail archiving when step.log or gate.log disappears during archive', async () => {
+    const cellDir = join(worktreePathOf(REPO, SLUG), CELL_DIR);
+    const stationDir = join(cellDir, ESCALATE_STATION);
+    const { port: fs, files } = fakeFs({
+      [join(stationDir, 'prompt.md')]: 'write the andon note',
+    });
+    const originalFilesAt = fs.filesAt;
+    fs.filesAt = async (path) => {
+      const listed = await originalFilesAt(path);
+      return path === stationDir
+        ? [
+            ...listed,
+            join(stationDir, 'step.log'),
+            join(stationDir, 'gate.log'),
+          ]
+        : listed;
+    };
+    vi.mocked(runEscalation).mockResolvedValue({
+      outcome: { kind: 'passed', summary: 'ok' },
+    });
+
+    await runOneJob(fs, new AbortController());
+
+    const target = join(REPO, runDirOf(ORDER_ID, ESCALATE_STATION, JOB_ID));
+    expect(files.get(join(target, 'prompt.md'))).toBe('write the andon note');
+    const timeline = files.get(join(REPO, timelinePathOf('cell-1'))) ?? '';
+    expect(timeline).not.toContain('archive failed');
   });
 });
