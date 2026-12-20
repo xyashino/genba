@@ -5,7 +5,7 @@ import type { PrInfo } from '@repo/cell/ports/forge.port';
 import { checksOfLine, parseLine } from '@repo/line/line';
 import type { LineDefinition } from '@repo/line/line';
 import { DEFAULT_OPERATORS } from '@repo/line/manifest';
-import type { RepoManifest } from '@repo/line/manifest';
+import type { HerdrMode, RepoManifest } from '@repo/line/manifest';
 import type { ParsedOrder } from '@repo/line/order';
 import {
   WORKTREES_DIR,
@@ -67,7 +67,7 @@ type ResolvedLine = {
 
 type HerdrState = {
   checked: boolean;
-  running: boolean;
+  mode: HerdrMode;
   noted: boolean;
 };
 
@@ -269,18 +269,20 @@ const conflictOrderOf = (
 const resolveHerdr = async (
   deps: CliDeps,
   root: string,
+  configured: HerdrMode,
   state: HerdrState,
-): Promise<boolean> => {
+): Promise<HerdrMode> => {
+  if (configured === false) return false;
   if (!state.checked) {
-    const check = await herdrCheck(deps, root);
+    const check = await herdrCheck(deps, root, configured);
     state.checked = true;
-    state.running = check.level === 'ok';
+    state.mode = check.level === 'ok' ? configured : false;
   }
-  if (!state.running && !state.noted) {
+  if (state.mode === false && !state.noted) {
     state.noted = true;
     deps.err('herdr server is not running; running rebase in headless mode');
   }
-  return state.running;
+  return state.mode;
 };
 
 const linesFrom = (stdout: string): string[] =>
@@ -293,6 +295,7 @@ const rebaseTarget = async (
   deps: CliDeps,
   root: string,
   resolved: ResolvedLine,
+  configuredHerdr: HerdrMode,
   { slug, info }: TargetPr,
   explicit: boolean,
   herdrState: HerdrState,
@@ -424,7 +427,7 @@ const rebaseTarget = async (
     linesFrom(conflictOut.stdout),
     linesFrom(logOut.stdout),
   );
-  const herdr = await resolveHerdr(deps, root, herdrState);
+  const herdr = await resolveHerdr(deps, root, configuredHerdr, herdrState);
   const code = await runOrderOnce(deps, order, {
     deliver: true,
     baseRef: info.baseBranch,
@@ -488,13 +491,21 @@ export const runRebase = async (
 
   const herdrState: HerdrState = {
     checked: false,
-    running: false,
+    mode: false,
     noted: false,
   };
   const entries: RebaseEntry[] = [];
   for (const item of targets) {
     entries.push(
-      await rebaseTarget(deps, root, resolved, item, explicit, herdrState),
+      await rebaseTarget(
+        deps,
+        root,
+        resolved,
+        manifest.herdr,
+        item,
+        explicit,
+        herdrState,
+      ),
     );
   }
   emitReport(deps, { dryRun: false, entries }, options.json);

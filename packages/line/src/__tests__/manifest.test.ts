@@ -8,6 +8,7 @@ import {
 } from '../manifest.ts';
 import type {
   ConfigMigrationResult,
+  HerdrMode,
   MemoryConfig,
   RepoManifest,
 } from '../manifest.ts';
@@ -323,6 +324,25 @@ describe('Repo manifest parser', () => {
     );
     expect(() =>
       parseRepoManifest({ project: 'demo', minGenbaVersion: 'invalid' }),
+    ).toThrow();
+  });
+
+  it('parses herdr mode values and normalizes true to old', () => {
+    const omitted = parseRepoManifest({ project: 'demo' });
+    const disabled = parseRepoManifest({ project: 'demo', herdr: false });
+    const legacyTrue = parseRepoManifest({ project: 'demo', herdr: true });
+    const oldMode = parseRepoManifest({ project: 'demo', herdr: 'old' });
+    const coreMode = parseRepoManifest({ project: 'demo', herdr: 'core' });
+
+    expect(omitted.herdr).toBe(false);
+    expect(disabled.herdr).toBe(false);
+    expect(legacyTrue.herdr).toBe('old');
+    expect(oldMode.herdr).toBe('old');
+    expect(coreMode.herdr).toBe('core');
+    expectTypeOf<RepoManifest['herdr']>().toEqualTypeOf<HerdrMode>();
+    expectTypeOf<HerdrMode>().toEqualTypeOf<'old' | 'core' | false>();
+    expect(() =>
+      parseRepoManifest({ project: 'demo', herdr: 'invalid' }),
     ).toThrow();
   });
 });

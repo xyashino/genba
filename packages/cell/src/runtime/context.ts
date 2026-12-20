@@ -3,7 +3,7 @@ import { BUILTIN_ROLES } from '../builtin/registry.ts';
 import { parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
 import { parseRepoManifest } from '@repo/line/manifest';
-import type { RepoManifest } from '@repo/line/manifest';
+import type { HerdrMode, RepoManifest } from '@repo/line/manifest';
 import { parseRole } from '../domain/role.ts';
 import type { RoleDefinition } from '../domain/role.ts';
 import {
@@ -48,7 +48,7 @@ export type CellDeps = {
   baseRef?: string;
   branch?: string;
   skipOrderRemoval?: boolean;
-  herdr?: boolean;
+  herdr?: HerdrMode;
   replacesSha?: string;
   fallbackLine?: { name: string; text: string };
 };
@@ -196,4 +196,4 @@ export const deliversOf = (deps: Pick<CellDeps, 'deliver'>): boolean =>
 
 export const herdrOf = (
   deps: Pick<JobContext, 'herdr' | 'manifest'>,
-): boolean => deps.herdr ?? deps.manifest.herdr;
+): HerdrMode => deps.herdr ?? deps.manifest.herdr;

@@ -5,7 +5,7 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
 import { onceIdOf, workspaceLabelOf } from '@repo/line/cells';
-import type { RepoManifest } from '@repo/line/manifest';
+import type { HerdrMode, RepoManifest } from '@repo/line/manifest';
 import { orderSlugOf } from '@repo/line/order';
 import type { ParsedOrder } from '@repo/line/order';
 import {
@@ -54,7 +54,7 @@ type RunOptions = {
   replacesSha?: string;
   skipOrderRemoval?: boolean;
   allowExistingBranch?: boolean;
-  herdr?: boolean;
+  herdr?: HerdrMode;
   fallbackLine?: { name: string; text: string };
 };
 
@@ -158,7 +158,7 @@ const reportOnceOutcome = async (
   cellId: string,
   factory: ReturnType<typeof createEmbeddedFactory>,
   interrupted: boolean,
-  herdrOverride?: boolean,
+  herdrOverride?: HerdrMode,
 ): Promise<number> => {
   const result = factory.order(order.slug)!;
   const delivered = result.status === 'delivered';
@@ -178,7 +178,7 @@ const reportOnceOutcome = async (
       deps.err(`${job.stationId} #${job.attempt}: ${job.summary ?? ''}`);
     }
   }
-  if (herdrOverride ?? manifest.herdr) {
+  if ((herdrOverride ?? manifest.herdr) === 'old') {
     deps.err(
       `workspace ${workspaceLabelOf(manifest.project, root, cellId)} is kept so you can look: close it when done`,
     );

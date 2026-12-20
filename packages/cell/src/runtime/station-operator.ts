@@ -367,15 +367,16 @@ export const runAgent = async (
   );
   let end: ProcessEnd;
   const herdr = herdrOf(job);
+  const interactive = herdr !== false;
   try {
     const line = job.catalog.commandLine(
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
-      { model: agent.model, permission, headless: !herdr },
+      { model: agent.model, permission, headless: !interactive },
     );
     if (line === undefined) {
       throw new Error(
-        `Runner "${agent.runner}" does not support ${herdr ? 'interactive or headless' : 'headless'} mode`,
+        `Runner "${agent.runner}" does not support ${interactive ? 'interactive or headless' : 'headless'} mode`,
       );
     }
     end = await runTracked(
@@ -389,7 +390,7 @@ export const runAgent = async (
           ...job.manifest.envAllowlist,
         ],
         logPath,
-        ...(herdr
+        ...(interactive
           ? {
               pane: {
                 workspace: workspaceLabelOf(
@@ -399,6 +400,7 @@ export const runAgent = async (
                 ),
                 tab: `${stationId}:${job.assignment.order.slug}`,
                 logsCommand: logsCommandOf(job.selfCommand, job.cellId),
+                mode: herdr,
               },
             }
           : {}),

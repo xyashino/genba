@@ -45,6 +45,7 @@ const makeRepoWithOrigin = (options?: {
   withRebaseLine?: boolean;
   verify?: string[];
   withRebaserOperator?: boolean;
+  herdr?: false | true | 'old' | 'core';
 }): { root: string; origin: string } => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'genba-rebase-')));
   tempDirs.push(base);
@@ -78,6 +79,7 @@ const makeRepoWithOrigin = (options?: {
     join(root, '.genba/config.json'),
     JSON.stringify({
       project: 'demo',
+      ...(options?.herdr === undefined ? {} : { herdr: options.herdr }),
       operators,
       defaults: { line: 'standard' },
     }),
@@ -372,7 +374,7 @@ describe('genba rebase', () => {
   });
 
   it('skips clean, merged, and closed PRs during multi-PR scan', async () => {
-    const { root, origin } = makeRepoWithOrigin();
+    const { root, origin } = makeRepoWithOrigin({ herdr: 'old' });
     const conflictSha = createRemotePrBranch(
       origin,
       join(root, '..'),
@@ -465,7 +467,7 @@ describe('genba rebase', () => {
       replacesSha: conflictSha,
       skipOrderRemoval: true,
       allowExistingBranch: true,
-      herdr: true,
+      herdr: 'old',
     });
     expect(onceOpts?.fallbackLine?.name).toBe('rebase');
   });
@@ -520,7 +522,10 @@ describe('genba rebase', () => {
   });
 
   it('falls back to headless with a single note when herdr server is not running', async () => {
-    const { root, origin } = makeRepoWithOrigin({ withRebaserOperator: false });
+    const { root, origin } = makeRepoWithOrigin({
+      withRebaserOperator: false,
+      herdr: 'old',
+    });
     const conflictSha = createRemotePrBranch(
       origin,
       join(root, '..'),
