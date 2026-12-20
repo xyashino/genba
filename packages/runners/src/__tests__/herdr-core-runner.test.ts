@@ -34,6 +34,16 @@ const fakeHc = (
       stdout: string;
       stderr: string;
     }>;
+    onSend?: (args: readonly string[]) => Promise<{
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+    }>;
+    onInterrupt?: (args: readonly string[]) => Promise<{
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+    }>;
     runOutput?: string;
     runExitCode?: number;
   },
@@ -71,6 +81,12 @@ const fakeHc = (
     }
     if (args[0] === 'rm' && options?.onRm !== undefined) {
       return options.onRm();
+    }
+    if (args[0] === 'send' && options?.onSend !== undefined) {
+      return options.onSend(args);
+    }
+    if (args[0] === 'interrupt' && options?.onInterrupt !== undefined) {
+      return options.onInterrupt(args);
     }
     return { exitCode: 0, stdout: '', stderr: '' };
   },
@@ -372,5 +388,212 @@ describe('herdr-core runner', () => {
     });
 
     expect(started).toEqual(['headless', 'old', 'core']);
+  });
+
+  it('sends feedback with hc send --json without --force', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-send-'));
+    const calls: string[][] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onSend: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({ status: 'sent' }),
+            stderr: '',
+          }),
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    const ok = await runner.send?.(handle, 'fix the failing test');
+    await runner.abort(handle);
+
+    expect(ok).toBe(true);
+    const sendCall = calls.find((call) => call[0] === 'send');
+    expect(sendCall).toEqual(['send', '--json', 't7', 'fix the failing test']);
+    expect(sendCall).not.toContain('--force');
+  });
+
+  it('returns false from send on blocked, failed, dead, or unknown terminal', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-send-fail-'));
+    let alive = true;
+    let sendReply = {
+      exitCode: 0,
+      stdout: JSON.stringify({ state: 'blocked' }),
+      stderr: '',
+    };
+    const base = fakeHc(
+      [],
+      (specPath) => {
+        void runPaneSpec(specPath);
+      },
+      {
+        onSend: async () => sendReply,
+      },
+    );
+    const runner = createHerdrCoreRunner({
+      process: {
+        ...base,
+        isAlive: () => alive,
+      },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+
+    expect(await runner.send?.(handle, 'retry')).toBe(false);
+
+    sendReply = { exitCode: 1, stdout: '', stderr: 'terminal blocked' };
+    expect(await runner.send?.(handle, 'retry')).toBe(false);
+
+    sendReply = {
+      exitCode: 0,
+      stdout: JSON.stringify({ ok: true }),
+      stderr: '',
+    };
+    alive = false;
+    expect(await runner.send?.(handle, 'retry')).toBe(false);
+
+    alive = true;
+    expect(await runner.send?.({ id: 'hc-missing' }, 'retry')).toBe(false);
+
+    await runner.abort(handle);
+  });
+
+  it('interrupts live terminal with hc interrupt --json and returns false when exited', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-interrupt-'));
+    const calls: string[][] = [];
+    let reply = {
+      exitCode: 0,
+      stdout: JSON.stringify({ status: 'stopped' }),
+      stderr: '',
+    };
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onInterrupt: async () => reply,
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+
+    expect(await runner.interrupt?.(handle)).toBe(true);
+    expect(calls).toContainEqual(['interrupt', '--json', 't7']);
+
+    reply = {
+      exitCode: 0,
+      stdout: JSON.stringify({ state: 'exited' }),
+      stderr: '',
+    };
+    expect(await runner.interrupt?.(handle)).toBe(false);
+    expect(await runner.interrupt?.({ id: 'hc-missing' })).toBe(false);
+
+    await runner.abort(handle);
+  });
+
+  it('forwards send and interrupt to the owning runner and returns false when unsupported', async () => {
+    const sent: string[] = [];
+    const interrupted: string[] = [];
+    const headless: RunnerPort = {
+      start: async () => ({ id: 'headless-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+    };
+    const oldPane: RunnerPort = {
+      start: async () => ({ id: 'old-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+    };
+    const corePane: RunnerPort = {
+      start: async () => ({ id: 'core-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      send: async (handle, text) => {
+        sent.push(`${handle.id}:${text}`);
+        return true;
+      },
+      interrupt: async (handle) => {
+        interrupted.push(handle.id);
+        return true;
+      },
+    };
+    const routed = createRoutingRunner(headless, oldPane, corePane);
+    const base = {
+      command: 'echo',
+      args: [],
+      cwd: '/tmp',
+      env: {},
+      logPath: '/tmp/step.log',
+    };
+
+    const headlessHandle = await routed.start(base);
+    const oldHandle = await routed.start({
+      ...base,
+      pane: { workspace: 'ws', tab: 'a', logsCommand: 'logs', mode: 'old' },
+    });
+    const coreHandle = await routed.start({
+      ...base,
+      pane: { workspace: 'ws', tab: 'b', logsCommand: 'logs', mode: 'core' },
+    });
+
+    expect(await routed.send?.(coreHandle, 'fix lint')).toBe(true);
+    expect(await routed.interrupt?.(coreHandle)).toBe(true);
+    expect(await routed.send?.(oldHandle, 'fix lint')).toBe(false);
+    expect(await routed.interrupt?.(oldHandle)).toBe(false);
+    expect(await routed.send?.(headlessHandle, 'fix lint')).toBe(false);
+    expect(await routed.interrupt?.(headlessHandle)).toBe(false);
+    expect(sent).toEqual(['core-1:fix lint']);
+    expect(interrupted).toEqual(['core-1']);
   });
 });

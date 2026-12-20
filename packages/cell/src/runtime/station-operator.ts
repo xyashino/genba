@@ -12,11 +12,22 @@ import { guidanceOf, renderRole } from '../domain/role.ts';
 import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
 import { decisionsDirOf, toPosixPath } from '@repo/line/runtime-paths';
 import { rankMemoryPages } from '@repo/line/memory';
-import type { OperatorResponse } from '../ports/operator.port.ts';
-import type { RunnerReport } from '@repo/runners/runner.port';
-import type { JobContext, ProcessEnd, Workspace } from './context.ts';
+import type {
+  OperatorHandler,
+  OperatorResponse,
+} from '../ports/operator.port.ts';
+import type { RunHandle, RunnerReport } from '@repo/runners/runner.port';
+import type {
+  JobContext,
+  ProcessEnd,
+  WarmSession,
+  Workspace,
+} from './context.ts';
 import {
+  CellStopped,
+  MAX_WARM_RETRIES,
   herdrOf,
+  raceEnd,
   readIfPresent,
   roleOf,
   runTracked,
@@ -185,6 +196,31 @@ const roleInputsOf = async (
     ),
   );
 };
+
+const warmFeedbackMessage = (
+  feedback: string,
+  operatorCommand: string,
+  promptPath: string,
+): string =>
+  `Retry feedback from the previous check:\n\n${feedback.trim()}\n\nUpdated instructions are in ${promptPath}. Fix the issues above and report again with ${operatorCommand}.`;
+
+const isWarmEligible = (
+  session: WarmSession | undefined,
+  orderId: string,
+  stationId: string,
+  agent: AgentDefinition,
+  feedback: string | null,
+): session is WarmSession =>
+  session !== undefined &&
+  feedback !== null &&
+  feedback.trim().length > 0 &&
+  session.orderId === orderId &&
+  session.stationId === stationId &&
+  session.runner === agent.runner &&
+  session.model === agent.model &&
+  session.profile === agent.profile &&
+  session.permission === agent.permission &&
+  session.warmRetriesUsed < MAX_WARM_RETRIES;
 
 const buildAccept =
   (isJudge: boolean): AgentTask['accept'] =>
@@ -357,18 +393,89 @@ export const runAgent = async (
     return { code: 200, accepted: true };
   };
 
-  const session = await job.operator.open(handle);
   const logPath = join(stationDir, LOG_FILE);
   // Each attempt is archived on its own, so its log starts empty.
   await job.fs.remove(logPath);
-  await job.note(
-    'agent start',
-    `${agent.runner} ${agent.model ?? 'default'} ${permission}`,
-  );
-  let end: ProcessEnd;
   const herdr = herdrOf(job);
   const interactive = herdr !== false;
-  try {
+  const canWarm =
+    herdr === 'core' &&
+    job.runner.send !== undefined &&
+    job.warmSession !== undefined;
+  let end: ProcessEnd | undefined;
+  let activeWarm:
+    | {
+        handle: RunHandle;
+        command: string;
+        warmRetriesUsed: number;
+        setHandler: (next: OperatorHandler) => void;
+        closeEndpoint: () => Promise<void>;
+      }
+    | undefined;
+
+  if (canWarm) {
+    const existing = job.warmSession!.get();
+    if (
+      isWarmEligible(
+        existing,
+        order.id,
+        stationId,
+        agent,
+        job.assignment.feedback,
+      )
+    ) {
+      if (job.signal.aborted) throw new CellStopped();
+      existing.setHandler(handle);
+      existing.warmRetriesUsed += 1;
+      await job.note(
+        'agent warm retry',
+        `${agent.runner} ${agent.model ?? 'default'} ${existing.warmRetriesUsed}/${MAX_WARM_RETRIES}`,
+      );
+      await job.runner.interrupt?.(existing.handle).catch(() => false);
+      const sent = await job.runner.send!(
+        existing.handle,
+        warmFeedbackMessage(
+          job.assignment.feedback!,
+          operatorCommand,
+          promptPath,
+        ),
+      ).catch(() => false);
+      if (sent) {
+        activeWarm = {
+          handle: existing.handle,
+          command: existing.command,
+          warmRetriesUsed: existing.warmRetriesUsed,
+          setHandler: existing.setHandler,
+          closeEndpoint: existing.closeEndpoint,
+        };
+        try {
+          end = await raceEnd(
+            job,
+            existing.handle,
+            existing.command,
+            agent.timeoutMs,
+            reported.promise,
+          );
+        } catch (error) {
+          job.warmSession!.set(undefined);
+          await job.runner.abort(existing.handle).catch(() => false);
+          await existing.closeEndpoint().catch(() => undefined);
+          await job.trackRunner(null).catch(() => undefined);
+          throw error;
+        }
+      } else {
+        await job.warmSession!.teardown();
+      }
+    } else if (existing !== undefined) {
+      await job.warmSession!.teardown();
+    }
+  }
+
+  if (end === undefined) {
+    await job.note(
+      'agent start',
+      `${agent.runner} ${agent.model ?? 'default'} ${permission}`,
+    );
     const line = job.catalog.commandLine(
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
@@ -379,37 +486,99 @@ export const runAgent = async (
         `Runner "${agent.runner}" does not support ${interactive ? 'interactive or headless' : 'headless'} mode`,
       );
     }
-    end = await runTracked(
-      job,
-      {
-        ...line,
-        cwd: workspace.path,
-        env: session.env,
-        inherit: [
-          ...job.catalog.authEnv(agent.runner),
-          ...job.manifest.envAllowlist,
-        ],
-        logPath,
-        ...(interactive
-          ? {
-              pane: {
-                workspace: workspaceLabelOf(
-                  job.manifest.project,
-                  job.repoRoot,
-                  job.cellId,
-                ),
-                tab: `${stationId}:${job.assignment.order.slug}`,
-                logsCommand: logsCommandOf(job.selfCommand, job.cellId),
-                mode: herdr,
-              },
-            }
-          : {}),
-      },
-      agent.timeoutMs,
-      reported.promise,
-    );
-  } finally {
-    await job.operator.close();
+    if (canWarm) {
+      let currentHandler: OperatorHandler = handle;
+      const setHandler = (next: OperatorHandler): void => {
+        currentHandler = next;
+      };
+      const session = await job.operator.open((request) =>
+        currentHandler(request),
+      );
+      const closeEndpoint = (): Promise<void> => job.operator.close();
+      let startedHandle: RunHandle;
+      try {
+        if (job.signal.aborted) throw new CellStopped();
+        startedHandle = await job.runner.start({
+          ...line,
+          cwd: workspace.path,
+          env: session.env,
+          inherit: [
+            ...job.catalog.authEnv(agent.runner),
+            ...job.manifest.envAllowlist,
+          ],
+          logPath,
+          pane: {
+            workspace: workspaceLabelOf(
+              job.manifest.project,
+              job.repoRoot,
+              job.cellId,
+            ),
+            tab: `${stationId}:${job.assignment.order.slug}`,
+            logsCommand: logsCommandOf(job.selfCommand, job.cellId),
+            mode: herdr,
+          },
+        });
+      } catch (error) {
+        await closeEndpoint().catch(() => undefined);
+        throw error;
+      }
+      activeWarm = {
+        handle: startedHandle,
+        command: line.command,
+        warmRetriesUsed: 0,
+        setHandler,
+        closeEndpoint,
+      };
+      try {
+        end = await raceEnd(
+          job,
+          startedHandle,
+          line.command,
+          agent.timeoutMs,
+          reported.promise,
+        );
+      } catch (error) {
+        await job.runner.abort(startedHandle).catch(() => false);
+        await closeEndpoint().catch(() => undefined);
+        await job.trackRunner(null).catch(() => undefined);
+        throw error;
+      }
+    } else {
+      const session = await job.operator.open(handle);
+      try {
+        end = await runTracked(
+          job,
+          {
+            ...line,
+            cwd: workspace.path,
+            env: session.env,
+            inherit: [
+              ...job.catalog.authEnv(agent.runner),
+              ...job.manifest.envAllowlist,
+            ],
+            logPath,
+            ...(interactive
+              ? {
+                  pane: {
+                    workspace: workspaceLabelOf(
+                      job.manifest.project,
+                      job.repoRoot,
+                      job.cellId,
+                    ),
+                    tab: `${stationId}:${job.assignment.order.slug}`,
+                    logsCommand: logsCommandOf(job.selfCommand, job.cellId),
+                    mode: herdr,
+                  },
+                }
+              : {}),
+          },
+          agent.timeoutMs,
+          reported.promise,
+        );
+      } finally {
+        await job.operator.close();
+      }
+    }
   }
   await job.note(
     'agent end',
@@ -425,6 +594,31 @@ export const runAgent = async (
         kind: 'failed',
         feedback: `the worktree broke the role guards after the report\n${violations.join('\n')}`,
       };
+    }
+  }
+  if (activeWarm !== undefined && job.warmSession !== undefined) {
+    const canPark =
+      end.kind === 'signalled' &&
+      (outcome.kind === 'passed' || outcome.kind === 'failed');
+    if (canPark) {
+      job.warmSession.set({
+        handle: activeWarm.handle,
+        orderId: order.id,
+        stationId,
+        runner: agent.runner,
+        model: agent.model,
+        profile: agent.profile,
+        permission: agent.permission,
+        command: activeWarm.command,
+        warmRetriesUsed: activeWarm.warmRetriesUsed,
+        setHandler: activeWarm.setHandler,
+        closeEndpoint: activeWarm.closeEndpoint,
+      });
+    } else {
+      job.warmSession.set(undefined);
+      await job.runner.abort(activeWarm.handle).catch(() => false);
+      await activeWarm.closeEndpoint().catch(() => undefined);
+      await job.trackRunner(null).catch(() => undefined);
     }
   }
   if (permission === 'read') await restoreWorktree(job, target);

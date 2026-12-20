@@ -93,6 +93,43 @@ const within = async <T>(
   }
 };
 
+const parseJsonObject = (
+  output: string,
+): Record<string, unknown> | undefined => {
+  if (output.trim().length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(output);
+    return typeof parsed === 'object' && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const isBlockedStatus = (value: unknown): boolean =>
+  value === 'blocked' || value === 'exited' || value === 'dead';
+
+const isSendAccepted = (stdout: string): boolean => {
+  const parsed = parseJsonObject(stdout);
+  if (parsed === undefined) return true;
+  if (parsed['ok'] === false || parsed['sent'] === false) return false;
+  if (parsed['blocked'] === true || parsed['error']) return false;
+  return (
+    !isBlockedStatus(parsed['status']) && !isBlockedStatus(parsed['state'])
+  );
+};
+
+const isInterruptAccepted = (stdout: string): boolean => {
+  const parsed = parseJsonObject(stdout);
+  if (parsed === undefined) return true;
+  if (parsed['ok'] === false || parsed['stopped'] === false) return false;
+  if (parsed['error']) return false;
+  return (
+    !isBlockedStatus(parsed['status']) && !isBlockedStatus(parsed['state'])
+  );
+};
+
 const parseAddress = (output: string): string => {
   let parsed: unknown;
   try {
@@ -288,6 +325,40 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
           return { exitCode: LOST_EXIT };
         }
         await sleep(POLL_MS);
+      }
+    },
+    send: async (handle, text) => {
+      const run = runs.get(handle.id);
+      if (run === undefined || run.aborted || !processes.isAlive(run.pid)) {
+        return false;
+      }
+      try {
+        const result = await processes.run(
+          HC,
+          ['send', '--json', run.address, text],
+          deps.repoRoot,
+        );
+        if (result.exitCode !== 0) return false;
+        return isSendAccepted(result.stdout);
+      } catch {
+        return false;
+      }
+    },
+    interrupt: async (handle) => {
+      const run = runs.get(handle.id);
+      if (run === undefined || run.aborted || !processes.isAlive(run.pid)) {
+        return false;
+      }
+      try {
+        const result = await processes.run(
+          HC,
+          ['interrupt', '--json', run.address],
+          deps.repoRoot,
+        );
+        if (result.exitCode !== 0) return false;
+        return isInterruptAccepted(result.stdout);
+      } catch {
+        return false;
       }
     },
     closeFinished: async () => {

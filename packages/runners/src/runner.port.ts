@@ -32,6 +32,8 @@ export type RunnerPort = {
   /** Resolves once the run's processes are gone, including ones left behind after exit; false when they outlive the adapter's limit. */
   abort(handle: RunHandle): Promise<boolean>;
   wait(handle: RunHandle): Promise<RunOutcome>;
+  send?(handle: RunHandle, text: string): Promise<boolean>;
+  interrupt?(handle: RunHandle): Promise<boolean>;
   closeFinished?(): Promise<void>;
 };
 
