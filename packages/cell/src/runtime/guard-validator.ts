@@ -4,7 +4,9 @@ import { decisionsDirOf } from '@repo/line/runtime-paths';
 import { validateRoleGuards } from '../domain/role.ts';
 import type { RoleDefinition, RoleGuardSnapshot } from '../domain/role.ts';
 import type { JobContext, Workspace } from './context.ts';
-import { readIfPresent } from './context.ts';
+import { readIfPresent, runTracked, tailOf } from './context.ts';
+
+const GUARD_LOG_FILE = 'guard.log';
 
 export type GuardTarget = {
   role: RoleDefinition;
@@ -89,6 +91,40 @@ export const guardViolations = async (
         `the worktree must stay on branch ${workspace.branch}, found ${branch}`,
         ...violations,
       ];
+};
+
+export const guardCheckViolations = async (
+  job: JobContext,
+  target: GuardTarget,
+): Promise<string[]> => {
+  const { checks } = target.role.config.guards;
+  if (checks.length === 0) return [];
+  const logPath = join(target.stationDir, GUARD_LOG_FILE);
+  await job.fs.remove(logPath);
+  const violations: string[] = [];
+  for (const check of checks) {
+    await job.fs.appendText(logPath, `$ ${check.exec}\n`);
+    await job.note('guard start', check.exec);
+    const end = await runTracked(
+      job,
+      {
+        command: 'sh',
+        args: ['-c', check.exec],
+        cwd: target.workspace.path,
+        env: {},
+        inherit: job.manifest.envAllowlist,
+        logPath,
+      },
+      check.timeoutMs,
+    );
+    if (end.kind !== 'exited' || end.exitCode !== 0) {
+      const cause =
+        end.kind === 'exited' ? `exited ${end.exitCode}` : 'timed out';
+      const log = (await readIfPresent(job.fs, logPath)) ?? '';
+      violations.push(`guard check \`${check.exec}\` ${cause}\n${tailOf(log)}`);
+    }
+  }
+  return violations;
 };
 
 export const restoreWorktree = async (

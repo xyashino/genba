@@ -258,4 +258,107 @@ describe('Role contracts and live guards', () => {
       ),
     ).toEqual([]);
   });
+
+  it('parses guards.checks with default 30s timeout and rejects invalid entries', () => {
+    const empty = parseRole('---\nid: x\nstage: runtime\n---\nbody\n');
+    expect(empty.config.guards.checks).toEqual([]);
+
+    const role = parseRole(
+      [
+        '---',
+        'id: x',
+        'stage: runtime',
+        'guards:',
+        '  checks:',
+        '    - exec: "bun run lint"',
+        '    - exec: "bun run check-types"',
+        '      timeout: 2m',
+        '---',
+        'body',
+      ].join('\n'),
+    );
+    expect(role.config.guards.checks).toEqual([
+      { exec: 'bun run lint', timeoutMs: 30_000 },
+      { exec: 'bun run check-types', timeoutMs: 120_000 },
+    ]);
+
+    expect(() =>
+      parseRole(
+        '---\nid: x\nstage: runtime\nguards:\n  checks:\n    - exec: ""\n---\nbody\n',
+      ),
+    ).toThrow();
+    expect(() =>
+      parseRole(
+        '---\nid: x\nstage: runtime\nguards:\n  checks:\n    - exec: "   "\n---\nbody\n',
+      ),
+    ).toThrow();
+    expect(() =>
+      parseRole(
+        '---\nid: x\nstage: runtime\nguards:\n  checks:\n    - exec: "echo ok"\n      timeout: 0s\n---\nbody\n',
+      ),
+    ).toThrow('use a duration');
+    expect(() =>
+      parseRole(
+        '---\nid: x\nstage: runtime\nguards:\n  checks:\n    - exec: "echo ok"\n      timeout: 10d\n---\nbody\n',
+      ),
+    ).toThrow('use a duration');
+    expect(() =>
+      parseRole(
+        '---\nid: x\nstage: runtime\nguards:\n  checks:\n    - exec: "echo ok"\n      extra: true\n---\nbody\n',
+      ),
+    ).toThrow();
+  });
+
+  it('inherits guards.checks when omitted and replaces them when specified', () => {
+    const base = [
+      '---',
+      'id: builder',
+      'stage: runtime',
+      'guards:',
+      '  checks:',
+      '    - exec: "echo base"',
+      '      timeout: 10s',
+      '---',
+      'body',
+    ].join('\n');
+
+    const inherited = parseRole(
+      '---\nid: builder\nstage: runtime\nextends: builtin:builder\n---\n',
+      { builder: base },
+    );
+    expect(inherited.config.guards.checks).toEqual([
+      { exec: 'echo base', timeoutMs: 10_000 },
+    ]);
+
+    const replaced = parseRole(
+      [
+        '---',
+        'id: builder',
+        'stage: runtime',
+        'extends: builtin:builder',
+        'guards:',
+        '  checks:',
+        '    - exec: "echo child"',
+        '---',
+      ].join('\n'),
+      { builder: base },
+    );
+    expect(replaced.config.guards.checks).toEqual([
+      { exec: 'echo child', timeoutMs: 30_000 },
+    ]);
+
+    const cleared = parseRole(
+      [
+        '---',
+        'id: builder',
+        'stage: runtime',
+        'extends: builtin:builder',
+        'guards:',
+        '  checks: []',
+        '---',
+      ].join('\n'),
+      { builder: base },
+    );
+    expect(cleared.config.guards.checks).toEqual([]);
+  });
 });
