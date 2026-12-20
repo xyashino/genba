@@ -31,6 +31,7 @@ sources:
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
   - .genba/memory/decisions/20261219-221000-runners-replace-herdr-launcher.md
   - .genba/memory/decisions/20261220-120933-ci-add-release-workflow.md
+  - .genba/memory/decisions/20261220-150955-repo-add-subpath-imports.md
   - .github/workflows/release.yml
   - scripts/install-release.sh
   - packages/runners/package.json
@@ -205,6 +206,9 @@ apps/genba/src/
 ## Lint, Test & Nitpick Gotchas
 
 - ESLint flags `as unknown as` (`no-restricted-syntax`) with `--max-warnings 0`; build real or partial adapters in tests.
+- Deep internal imports (`../../` or deeper) use `package.json` subpath imports (`"#*": "./src/*"`) in `apps/genba`, `packages/factory`, `packages/cell`, `packages/forge`, and `packages/host`; keep sibling `./` and cross-package `@repo/*` as-is. Do not add `@/*` `tsconfig.json` `paths` (breaks consumer `tsc --noEmit` on exported TS sources).
+- `tsconfig.json` in `apps/genba`, `packages/cell`, and `packages/factory` sets `allowImportingTsExtensions: true` and `rewriteRelativeImportExtensions: false` (all `noEmit: true`) to avoid `TS2877` on `#.../*.ts` imports.
+- ESLint `no-restricted-imports` gitignore-style `group` patterns treat leading `#` as a comment; escape as `\\#` (e.g., `'\\#adapters/**'`) when mirroring relative walls.
 - `packages/cell` and `apps/genba` Vitest both transform `.md` text imports (`packages/cell/vitest.config.ts`).
 - CI has no runner CLIs (`claude`, `herdr`). Tests [must not probe PATH](../notes/testing/no-runner-clis-in-ci.md): use `installStub` or `createRunnerCatalog(async () => true)`.
 - `.agents/`, `.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json` are gitignored and generated from `.nitpick/` via `bun run nitpick:sync`.
