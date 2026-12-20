@@ -1,7 +1,7 @@
 import { importOrdersContract } from '@repo/contracts/orders.contract';
 import type { ParsedOrder } from '@repo/line/order';
 import type { LoopbackApiPort } from '@repo/cell/ports/loopback-api.port';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError, onSignalOf } from '../context.ts';
 import { ensureDaemon, requireDaemon } from '../daemon-link.ts';

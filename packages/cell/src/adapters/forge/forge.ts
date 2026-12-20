@@ -6,11 +6,11 @@ import type { ForgeClient } from '@repo/forge/types';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import { redactSecrets } from '@repo/line/secrets';
-import { blocksBody } from '../../domain/description.ts';
-import { WIP_TITLE } from '../../domain/pr-body.ts';
-import { ForgeError } from '../../ports/forge.port.ts';
-import type { ForgePort } from '../../ports/forge.port.ts';
-import type { GitPort } from '../../ports/git.port.ts';
+import { blocksBody } from '#domain/description.ts';
+import { WIP_TITLE } from '#domain/pr-body.ts';
+import { ForgeError } from '#ports/forge.port.ts';
+import type { ForgePort } from '#ports/forge.port.ts';
+import type { GitPort } from '#ports/git.port.ts';
 import { guardedForge } from './secret-guard.ts';
 
 const GENBA_MARKERS = { prefix: 'genba', issueLabel: 'andon' } as const;

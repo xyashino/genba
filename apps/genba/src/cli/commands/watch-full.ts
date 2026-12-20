@@ -1,7 +1,7 @@
 import { isCellId } from '@repo/line/cells';
 import { renderEntry, renderHeader } from '@repo/line/timeline';
 import type { TimelineFilter } from '@repo/line/timeline';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError, isTtyOf, onSignalOf, repoRootOf } from '../context.ts';
 import { timelineReader } from '../services/timeline-reader.ts';

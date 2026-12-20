@@ -2,7 +2,7 @@ import {
   listIncidentsContract,
   resolveIncidentContract,
 } from '@repo/contracts/incidents.contract';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';

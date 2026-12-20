@@ -1,8 +1,8 @@
 import { listOrdersContract } from '@repo/contracts/orders.contract';
-import { pageOf } from '../../core/paginate.ts';
-import { cliProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
-import { waitingOnOf } from '../../../domain/waiting-on.ts';
+import { pageOf } from '#application/core/paginate.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
+import { waitingOnOf } from '#domain/waiting-on.ts';
 
 export const listOrdersProcedure = cliProcedure({
   schema: withZodSchema(listOrdersContract),

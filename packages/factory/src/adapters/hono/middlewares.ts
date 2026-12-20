@@ -2,8 +2,8 @@ import { createMiddleware } from 'hono/factory';
 import {
   Forbidden,
   PayloadTooLarge,
-} from '../../application/core/error-handling.ts';
-import { authenticate } from '../../application/core/procedure.ts';
+} from '#application/core/error-handling.ts';
+import { authenticate } from '#application/core/procedure.ts';
 import type { AppEnv, CreateTransport } from './types.ts';
 
 const bearerOf = (header: string | undefined): string | null =>

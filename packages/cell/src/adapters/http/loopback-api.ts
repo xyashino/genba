@@ -1,9 +1,6 @@
 import { z } from 'zod';
-import {
-  ApiError,
-  ApiUnreachableError,
-} from '../../ports/loopback-api.port.ts';
-import type { LoopbackApiPort } from '../../ports/loopback-api.port.ts';
+import { ApiError, ApiUnreachableError } from '#ports/loopback-api.port.ts';
+import type { LoopbackApiPort } from '#ports/loopback-api.port.ts';
 
 const PREFIX = '/api/v1';
 // Scaling down waits for Cells and their runners to stop.

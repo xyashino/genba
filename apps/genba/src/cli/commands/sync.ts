@@ -1,6 +1,6 @@
 import { syncPrsContract } from '@repo/contracts/orders.contract';
 import type { OrderStatus } from '@repo/contracts/enums';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';

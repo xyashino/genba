@@ -2,11 +2,11 @@ import { Hono, type TypedResponse } from 'hono';
 import { hc, type InferRequestType, type InferResponseType } from 'hono/client';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
-import { honoAdapter } from '../../src/adapters/hono/adapter.ts';
-import type { AppEnv } from '../../src/adapters/hono/types.ts';
-import type { FactoryApp } from '../../src/app.ts';
-import { cliProcedure } from '../../src/application/core/procedure.ts';
-import { withZodSchema } from '../../src/application/core/schema/zod.ts';
+import { honoAdapter } from '#adapters/hono/adapter.ts';
+import type { AppEnv } from '#adapters/hono/types.ts';
+import type { FactoryApp } from '#app.ts';
+import { cliProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 const itemContract = {
   in: {

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import type { StorePort } from '../../application/ports/store.port.ts';
-import { openGenbaDb } from '../../db/client.ts';
-import { incidents, jobs, orderSteps, orders } from '../../db/schema.ts';
+import type { StorePort } from '#application/ports/store.port.ts';
+import { openGenbaDb } from '#db/client.ts';
+import { incidents, jobs, orderSteps, orders } from '#db/schema.ts';
 
 const ACTIVE = ['claimed', 'running'] as const;
 

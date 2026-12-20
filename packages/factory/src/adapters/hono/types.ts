@@ -5,8 +5,8 @@ import type { z, ZodType } from 'zod';
 import type {
   Procedure,
   TransportContext,
-} from '../../application/core/procedure.ts';
-import type { ZodProcedureSchema } from '../../application/core/schema/zod.ts';
+} from '#application/core/procedure.ts';
+import type { ZodProcedureSchema } from '#application/core/schema/zod.ts';
 
 type ContractInOf<C> = C extends { in: infer I } ? I : Record<string, never>;
 

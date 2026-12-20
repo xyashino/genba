@@ -8,7 +8,7 @@ import type {
   OperatorEndpointPort,
   OperatorHandler,
   OperatorResponse,
-} from '../../ports/operator.port.ts';
+} from '#ports/operator.port.ts';
 
 const HOST = '127.0.0.1';
 const TOKEN_BYTES = 16;

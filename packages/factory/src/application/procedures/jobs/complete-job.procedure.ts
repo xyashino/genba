@@ -3,10 +3,10 @@ import {
   Forbidden,
   InvalidState,
   NotFound,
-} from '../../core/error-handling.ts';
-import { cellProcedure } from '../../core/procedure.ts';
-import { withZodSchema } from '../../core/schema/zod.ts';
-import { settleJob } from '../../services/orders/settle-job.ts';
+} from '#application/core/error-handling.ts';
+import { cellProcedure } from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
+import { settleJob } from '#application/services/orders/settle-job.ts';
 
 export const completeJobProcedure = cellProcedure({
   schema: withZodSchema(completeJobContract),

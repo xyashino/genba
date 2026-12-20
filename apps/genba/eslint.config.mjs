@@ -14,7 +14,16 @@ export default [
   {
     files: ['src/domain/**/*.ts'],
     ...forbid(
-      ['../cli/**', '../operator/**', '../standalone/**', '@repo/factory/**'],
+      [
+        '../cli/**',
+        // Leading `#` starts a comment in gitignore-style `group` patterns.
+        '\\#cli/**',
+        '../operator/**',
+        '\\#operator/**',
+        '../standalone/**',
+        '\\#standalone/**',
+        '@repo/factory/**',
+      ],
       'domain must stay pure and never import cli, operator, standalone, or the factory',
     ),
   },

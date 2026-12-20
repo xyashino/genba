@@ -15,7 +15,10 @@ const OTHER_RUNTIMES = [
 
 const DOMAIN_IO = [
   '**/adapters/**',
+  // Leading `#` starts a comment in gitignore-style `group` patterns.
+  '\\#adapters/**',
   '**/runtime/**',
+  '\\#runtime/**',
   'node:fs',
   'node:fs/*',
   'node:child_process',

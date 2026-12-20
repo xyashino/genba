@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { AuthPort } from '../../application/ports/auth.port.ts';
+import type { AuthPort } from '#application/ports/auth.port.ts';
 
 const isSame = (a: string, b: string): boolean => {
   const left = Buffer.from(a);

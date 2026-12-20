@@ -1,8 +1,8 @@
 import { basename, join } from 'node:path';
-import { templateAssets } from '../../builtin/assets.ts';
+import { templateAssets } from '#builtin/assets.ts';
 import { detectForgeRemote } from '@repo/cell/probes';
 import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
-import { DETECTION_FILES, detectProject } from '../../domain/detect-project.ts';
+import { DETECTION_FILES, detectProject } from '#domain/detect-project.ts';
 import {
   CONFIG_VERSION,
   DEFAULT_MECHANIC,

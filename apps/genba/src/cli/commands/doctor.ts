@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { CONFIG_VERSION } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
 import { MANIFEST_PATH } from '@repo/line/runtime-paths';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { findDaemon } from '../daemon-link.ts';

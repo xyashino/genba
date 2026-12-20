@@ -1,7 +1,7 @@
 import { summarizeChecks } from '@repo/cell/domain/ci';
 import type { CiState } from '@repo/cell/domain/ci';
 import type { ForgePort } from '@repo/cell/probes';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { manifestOf, repoRootOf } from '../context.ts';
 import { requireDaemon } from '../daemon-link.ts';

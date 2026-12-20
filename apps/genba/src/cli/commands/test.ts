@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import { blocksBody } from '@repo/cell/domain/description';
 import { outgoingFindings } from '@repo/cell/domain/outgoing';
 import { WORKTREES_DIR } from '@repo/line/runtime-paths';

@@ -1,5 +1,5 @@
 import type { ErrorHandler, NotFoundHandler } from 'hono';
-import { BaseError } from '../../application/core/error-handling.ts';
+import { BaseError } from '#application/core/error-handling.ts';
 
 export const errorHandler: ErrorHandler = (error, c) => {
   if (error instanceof BaseError) {

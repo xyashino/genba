@@ -5,8 +5,8 @@ import {
   cliProcedure,
   type ProcedureSchema,
   type TransportContext,
-} from '../../src/application/core/procedure.ts';
-import { withZodSchema } from '../../src/application/core/schema/zod.ts';
+} from '#application/core/procedure.ts';
+import { withZodSchema } from '#application/core/schema/zod.ts';
 
 const sampleContract = {
   in: {

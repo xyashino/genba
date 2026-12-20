@@ -1,10 +1,10 @@
 import type { Context, Handler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { BadRequest } from '../../application/core/error-handling.ts';
+import { BadRequest } from '#application/core/error-handling.ts';
 import type {
   InferProcedureOutput,
   ProcedureOutput,
-} from '../../application/core/procedure.ts';
+} from '#application/core/procedure.ts';
 import type {
   AnyZodProcedure,
   AppEnv,

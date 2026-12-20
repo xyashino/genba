@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { migrateManifestConfig, parseRepoManifest } from '@repo/line/manifest';
 import { MANIFEST_PATH } from '@repo/line/runtime-paths';
-import { EXIT } from '../../domain/exit-codes.ts';
+import { EXIT } from '#domain/exit-codes.ts';
 import type { CliDeps } from '../context.ts';
 import { CliError, repoRootOf } from '../context.ts';
 
