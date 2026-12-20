@@ -10,7 +10,7 @@ sources:
   - docs/README.md
   - .nitpick/entry.md
   - packages/cell/src/runtime/station-operator.ts
-verifiedAt: 1b469b0
+verifiedAt: 5d54aa0
 ---
 
 # Genba Knowledge
@@ -31,6 +31,6 @@ Only `knowledge/` pages appear in `## Memory` prompts; search `notes/` and `deci
 - [Runtime & Domain Boundaries](./boundaries.md) - Orthogonal axes, worktree ownership, ownership matrix, `@repo/forge` split, topology, seam contracts, hard invariants
 - [Lines, Roles, and Cell Runtime](./lines-and-roles.md) - `.genba/config.json`, lines, `ROLE.md` contract, live guards, `--once`, mechanic/doctor, operator verbs, run archiving, `genba clean`
 - [Forge Delivery and Safety](./forge-delivery-and-safety.md) - PR/MR template grammar, delivered body, human edits, size limits, blocked handoff, secret scanning, `gh`/`glab` quirks
-- [Order Lifecycle and Factory](./order-lifecycle.md) - Parent gating, cascade cancel, incident rerun feedback, `genba sync`, `genba checks`, `genba rebase`, `genba stats`
+- [Order Lifecycle and Factory](./order-lifecycle.md) - Parent gating, cascade cancel, incident rerun feedback, `genba sync`, `genba checks`, `genba rebase`, `genba stats`, events outbox and SSE replay
 - [Memory and Kaizen](./memory-and-kaizen.md) - Memory layers, `manifest.memory` flags, prompt injection, in-MR `kaizen` auto-update, `genba doctor` checks
 - [Migration Plan](./migration.md) - Phased port status from `software-factory`

@@ -35,7 +35,10 @@ sources:
   - .github/workflows/release.yml
   - scripts/install-release.sh
   - packages/runners/package.json
-verifiedAt: 1b469b0
+  - packages/eda/package.json
+  - packages/factory/src/adapters/eda/event-bus.adapter.ts
+  - .genba/memory/decisions/20261220-213800-genba-add-factory-events-outbox.md
+verifiedAt: 5d54aa0
 ---
 
 # Architecture and Tooling
@@ -70,6 +73,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | :------------------- | :------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **0: Kits & OS**     | `packages/contract-kit`                                                    | Shared Zod contract and HTTP reply helpers                                                                                                                                                                                                                                             |
 | **0: Kits & OS**     | `packages/sqlite-kit`                                                      | `bun:sqlite` + Drizzle client and embedded migrations                                                                                                                                                                                                                                  |
+| **0: Kits & OS**     | `packages/eda`                                                             | RxJS event-driven bus (`createEda`) with per-subscriber error isolation; depends only on `rxjs`                                                                                                                                                                                        |
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                                              |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                                                          |
 | **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge` with `markers: { prefix, issueLabel }`; subpaths `client`, `body`, `cli`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`                                                                                                 |
@@ -101,6 +105,7 @@ flowchart LR
   FAC --> CTR
   FAC --> CK
   FAC --> SQ
+  FAC --> EDA["packages/eda"]
 
   CEL --> LIN
   CEL --> HST
@@ -118,7 +123,7 @@ flowchart LR
 
 Hard walls (ESLint + `package.json`):
 
-- `packages/factory` never imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners (`packages/factory/eslint.config.mjs`); `domain/` stays pure; `application/` and `db/` never import Hono or adapters.
+- `packages/factory` never imports `packages/cell`, `packages/prompt`, `git`, `forge`, or AI runners (`packages/factory/eslint.config.mjs`); `domain/` stays pure; `application/` and `db/` never import Hono, adapters, `rxjs`, or `@repo/eda`.
 - `packages/cell` never imports `packages/factory`, `packages/sqlite-kit`, or `apps/genba` (`packages/cell/eslint.config.mjs`); `domain/` stays pure with zero node/bun IO.
 - `packages/line` never imports `packages/host`, `packages/sqlite-kit`, `packages/factory`, or `packages/cell` (pure domain, zero IO).
 - `apps/genba/src/cli/` never imports `@repo/factory/**`; `apps/genba/src/operator/` never imports `@repo/cell/**` or `@repo/factory/**` (`apps/genba/eslint.config.mjs`).
@@ -143,7 +148,8 @@ packages/factory/src/
 │   └── procedures/         # cells/, factory/, incidents/, jobs/, orders/
 ├── adapters/
 │   ├── auth/               # token-auth.adapter.ts
-│   ├── memory/             # event-bus.adapter.ts (in-process SSE bus)
+│   ├── eda/                # event-bus.adapter.ts (@repo/eda + SQLite outbox)
+│   ├── memory/             # event-bus.adapter.ts (in-memory EventBus)
 │   ├── sqlite/             # store.ts
 │   └── hono/               # routes, middlewares, error-handlers
 ├── bootstrap/              # transport.ts: createFactoryCore() + createTransport() composition root
