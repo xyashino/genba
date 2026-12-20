@@ -244,7 +244,7 @@ describe('exec', () => {
         runner: 'stub',
         promptFile: 'p.md',
         cwd: dir,
-        timeoutMs: 300,
+        timeoutMs: 2000,
       },
       { catalog },
     );

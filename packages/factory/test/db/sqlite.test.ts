@@ -11,8 +11,9 @@ import {
 import type { OrderStep, WorkOrder } from '@repo/contracts/orders.contract';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { createSqliteStore } from '#adapters/sqlite/store.ts';
 import { openGenbaDb } from '#db/client.ts';
-import { incidents, jobs, orderSteps, orders } from '#db/schema.ts';
+import { events, incidents, jobs, orderSteps, orders } from '#db/schema.ts';
 import { tempDir } from '../support/temp-dir.ts';
 
 const AT = '2026-11-27T10:00:00.000Z';
@@ -252,5 +253,75 @@ describe('genba database', () => {
     expect(db.select().from(orderSteps).all()).toEqual([]);
     expect(db.select().from(jobs).all()).toEqual([]);
     expect(db.select().from(incidents).all()).toEqual([]);
+  });
+
+  it('persists events with monotonic seq across reopen and rejects duplicate ids', () => {
+    const path = dbPath();
+    const store = createSqliteStore(path);
+
+    const first = store.appendEvent({
+      id: 'evt-1',
+      type: 'order',
+      payload: { type: 'order', at: AT, order: 'add-login' },
+      occurredAt: AT,
+    });
+    const second = store.appendEvent({
+      id: 'evt-2',
+      type: 'job_started',
+      payload: {
+        type: 'job_started',
+        at: AT,
+        order: 'add-login',
+        station: 'build',
+      },
+      occurredAt: AT,
+    });
+    const third = store.appendEvent({
+      id: 'evt-3',
+      type: 'job_finished',
+      payload: {
+        type: 'job_finished',
+        at: AT,
+        order: 'add-login',
+        station: 'build',
+      },
+      occurredAt: AT,
+    });
+
+    expect(first.seq).toBe(1);
+    expect(second.seq).toBe(2);
+    expect(third.seq).toBe(3);
+    expect(() =>
+      store.appendEvent({
+        id: 'evt-1',
+        type: 'order',
+        payload: { type: 'order', at: AT },
+        occurredAt: AT,
+      }),
+    ).toThrow();
+    store.close();
+
+    const reopened = createSqliteStore(path);
+    expect(reopened.eventsSince(0, 2)).toEqual([first, second]);
+    expect(reopened.eventsSince(1)).toEqual([second, third]);
+    expect(reopened.eventsSince(3)).toEqual([]);
+    reopened.close();
+  });
+
+  it('round-trips an event row through the drizzle schema', () => {
+    const db = seeded();
+    const payload = { type: 'order', at: AT, order: 'add-login' };
+
+    db.insert(events)
+      .values({ id: 'evt-raw', type: 'order', payload, occurredAt: AT })
+      .run();
+
+    expect(db.select().from(events).get()).toEqual({
+      seq: 1,
+      id: 'evt-raw',
+      type: 'order',
+      payload,
+      occurredAt: AT,
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { createSystemClock } from '@repo/host/process/system-clock';
-import { createEventBus } from '#adapters/memory/event-bus.adapter.ts';
+import { createEdaEventBus } from '#adapters/eda/event-bus.adapter.ts';
 import { createTokenAuth } from '#adapters/auth/token-auth.adapter.ts';
 import { createSqliteStore } from '#adapters/sqlite/store.ts';
 import { createApp } from '#app.ts';
@@ -32,11 +32,12 @@ type CallOptions = {
 };
 
 export const createTestApp = () => {
-  const events = createEventBus();
+  const store = createSqliteStore(':memory:');
+  const events = createEdaEventBus(store);
   let ids = 0;
   const app = createApp(
     createTransport({
-      store: createSqliteStore(':memory:'),
+      store,
       clock: createSystemClock(),
       newId: (prefix) => `${prefix}-${(ids += 1)}`,
       publish: events.publish,
