@@ -5,7 +5,7 @@ import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { DETECTION_FILES, detectProject } from '../../domain/detect-project.ts';
 import {
   CONFIG_VERSION,
-  DEFAULT_MECHANIC,
+  DEFAULT_BUILTIN,
   DEFAULT_OPERATORS,
   parseRepoManifest,
 } from '@repo/line/manifest';
@@ -26,6 +26,8 @@ import { CliError, repoRootOf } from '../context.ts';
 const RUNNER_PREFERENCE = ['claude', 'codex', 'cursor', 'copilot'];
 const REMOTE_HEAD = 'refs/remotes/origin/HEAD';
 
+type AgentConfig = (typeof DEFAULT_OPERATORS)[string];
+
 const installedRunners = async (deps: CliDeps): Promise<string[]> => {
   const found = await Promise.all(
     deps.catalog
@@ -38,18 +40,19 @@ const installedRunners = async (deps: CliDeps): Promise<string[]> => {
 };
 
 // Model names are claude's, so another CLI uses its own default.
-const agentFor = (
-  base: typeof DEFAULT_MECHANIC,
-  runner: string,
-): typeof DEFAULT_MECHANIC => {
+const agentFor = (base: AgentConfig, runner: string): AgentConfig => {
   const agent = { ...base, runner };
   if (runner !== 'claude') delete agent.model;
   return agent;
 };
 
-const operatorsFor = (
-  runner: string,
-): Record<string, typeof DEFAULT_MECHANIC> =>
+const builtinFor = (runner: string) => ({
+  mechanic: agentFor(DEFAULT_BUILTIN.mechanic, runner),
+  kaizen: agentFor(DEFAULT_BUILTIN.kaizen, runner),
+  rebaser: agentFor(DEFAULT_BUILTIN.rebaser, runner),
+});
+
+const operatorsFor = (runner: string): Record<string, AgentConfig> =>
   Object.fromEntries(
     Object.entries(DEFAULT_OPERATORS).map(([name, agent]) => [
       name,
@@ -116,7 +119,7 @@ export const runInit = async (
       provider: remote?.provider ?? 'github',
       baseBranch: await baseBranchOf(deps, root),
     },
-    mechanic: agentFor(DEFAULT_MECHANIC, runner ?? 'claude'),
+    builtin: builtinFor(runner ?? 'claude'),
     operators: operatorsFor(runner ?? 'claude'),
   };
   parseRepoManifest(manifest);

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGitAdapter } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { runConfigMigrate } from '../cli/commands/config.ts';
 import type { CliDeps } from '../cli/context.ts';
 import { EXIT } from '../domain/exit-codes.ts';
@@ -66,7 +67,11 @@ afterEach(() => {
 
 describe('config migrate', () => {
   it('previews legacy 0 -> 1 migration without modifying the file on --dry-run', async () => {
-    const repo = createRepo({ project: 'demo', memory: './docs/mem/' });
+    const repo = createRepo({
+      project: 'demo',
+      builtin: DEFAULT_BUILTIN,
+      memory: './docs/mem/',
+    });
     const configPath = join(repo, '.genba/config.json');
     const before = readFileSync(configPath, 'utf8');
     const out: string[] = [];
@@ -88,7 +93,11 @@ describe('config migrate', () => {
   });
 
   it('migrates legacy config in place and is idempotent on repeat runs', async () => {
-    const repo = createRepo({ project: 'demo', memory: './docs/mem/' });
+    const repo = createRepo({
+      project: 'demo',
+      builtin: DEFAULT_BUILTIN,
+      memory: './docs/mem/',
+    });
     const configPath = join(repo, '.genba/config.json');
     const firstOut: string[] = [];
     const secondOut: string[] = [];
@@ -112,6 +121,7 @@ describe('config migrate', () => {
     ]);
     expect(written).toEqual({
       project: 'demo',
+      builtin: DEFAULT_BUILTIN,
       configVersion: 1,
       memory: { enabled: true, dir: './docs/mem/', autoUpdate: false },
     });

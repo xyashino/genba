@@ -18,6 +18,7 @@ import type { ForgePort, PrInfo } from '@repo/cell/ports/forge.port';
 import { createGitAdapter, createRunnerCatalog } from '@repo/cell/probes';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { CLI_TOKEN_FILE } from '@repo/line/runtime-paths';
 import { stateDirOf } from '@repo/line/state-dir';
 import { readFileSync, existsSync } from 'node:fs';
@@ -44,7 +45,7 @@ const gitExec = (cwd: string, ...args: string[]): string =>
 const makeRepoWithOrigin = (options?: {
   withRebaseLine?: boolean;
   verify?: string[];
-  withRebaserOperator?: boolean;
+  rebaserRunner?: string;
 }): { root: string; origin: string } => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'genba-rebase-')));
   tempDirs.push(base);
@@ -67,17 +68,19 @@ const makeRepoWithOrigin = (options?: {
   const operators: Record<string, unknown> = {
     builder: { profile: 'builder', runner: 'claude', permission: 'write' },
   };
-  if (options?.withRebaserOperator !== false) {
-    operators['rebaser'] = {
+  const builtin = {
+    ...DEFAULT_BUILTIN,
+    rebaser: {
       profile: 'rebaser',
-      runner: 'claude',
+      runner: options?.rebaserRunner ?? 'claude',
       permission: 'write',
-    };
-  }
+    },
+  };
   writeFileSync(
     join(root, '.genba/config.json'),
     JSON.stringify({
       project: 'demo',
+      builtin,
       operators,
       defaults: { line: 'standard' },
     }),
@@ -520,7 +523,7 @@ describe('genba rebase', () => {
   });
 
   it('falls back to headless with a single note when herdr server is not running', async () => {
-    const { root, origin } = makeRepoWithOrigin({ withRebaserOperator: false });
+    const { root, origin } = makeRepoWithOrigin({ rebaserRunner: 'codex' });
     const conflictSha = createRemotePrBranch(
       origin,
       join(root, '..'),

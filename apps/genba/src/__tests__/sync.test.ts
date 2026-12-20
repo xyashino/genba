@@ -15,6 +15,7 @@ import type { OrderStatus, PrOutcome } from '@repo/contracts/enums';
 import type { WorkOrder } from '@repo/contracts/orders.contract';
 import { createNodeFs } from '@repo/host/fs/node-fs';
 import { createProcessAdapter } from '@repo/host/process/spawn';
+import { DEFAULT_BUILTIN } from '@repo/line/manifest';
 import { CLI_TOKEN_FILE } from '@repo/line/runtime-paths';
 import { stateDirOf } from '@repo/line/state-dir';
 import { runSync } from '../cli/commands/sync.ts';
@@ -34,6 +35,7 @@ const makeRepo = (baseBranch?: string): string => {
     join(dir, '.genba/config.json'),
     JSON.stringify({
       project: 'demo',
+      builtin: DEFAULT_BUILTIN,
       ...(baseBranch === undefined ? {} : { git: { baseBranch } }),
     }),
   );

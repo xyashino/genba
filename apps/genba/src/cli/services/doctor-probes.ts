@@ -7,6 +7,7 @@ import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
 import { agentsOf, checksOfLine, parseLine } from '@repo/line/line';
 import type { AgentDefinition, LineDefinition } from '@repo/line/line';
+import { operatorsOf } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
 import { parseMemoryPage } from '@repo/line/memory';
 import {
@@ -91,10 +92,11 @@ export const lineChecks = async (
   const problems: string[] = [];
   const guidance = new Map<string, GuidanceEntry>();
   const lines: LineDefinition[] = [];
+  const availableOperators = operatorsOf(manifest);
   for (const file of files) {
     try {
       lines.push(
-        parseLine(await read(`${LINES_DIR}/${file}`), manifest.operators),
+        parseLine(await read(`${LINES_DIR}/${file}`), availableOperators),
       );
     } catch (error) {
       problems.push(`${file}: ${messageOf(error)}`);
@@ -109,7 +111,7 @@ export const lineChecks = async (
   const agents = [
     ...lines.flatMap(agentsOf),
     ...Object.values(manifest.operators),
-    manifest.mechanic,
+    ...Object.values(manifest.builtin),
   ];
   const roles = [...new Set(agents.map((agent) => agent.profile))];
   for (const role of roles) {

@@ -1,6 +1,5 @@
 import { join, relative } from 'node:path';
 import { runFailuresPathOf } from '@repo/line/cells';
-import { memoryOperatorOf } from '@repo/line/manifest';
 import { matchingMemoryPages, parseMemoryPage } from '@repo/line/memory';
 import type { MemoryPage } from '@repo/line/memory';
 import { toPosixPath } from '@repo/line/runtime-paths';
@@ -94,7 +93,7 @@ export const runMemoryAutoUpdate = async (
   const { outcome } = await runAgent(job, {
     workspace,
     stationId: MEMORY_STATION_ID,
-    agent: memoryOperatorOf(job.manifest),
+    agent: job.manifest.builtin.kaizen,
     inputs: {
       order: briefOf(order.title, order.body, changedPaths, touched),
       checks: orNone(''),

@@ -4,7 +4,7 @@ import { outgoingFindings } from '@repo/cell/domain/outgoing';
 import type { PrInfo } from '@repo/cell/ports/forge.port';
 import { checksOfLine, parseLine } from '@repo/line/line';
 import type { LineDefinition } from '@repo/line/line';
-import { DEFAULT_OPERATORS } from '@repo/line/manifest';
+import { operatorsOf } from '@repo/line/manifest';
 import type { RepoManifest } from '@repo/line/manifest';
 import type { ParsedOrder } from '@repo/line/order';
 import {
@@ -105,9 +105,10 @@ const resolveRebaseLine = async (
   if (!isAssetName(name)) {
     throw new CliError(`--line "${name}": invalid line name`);
   }
+  const availableOperators = operatorsOf(manifest);
   const existing = deps.readTextIfPresent(join(root, linePathOf(name)));
   if (existing !== undefined) {
-    return { name, line: parseLine(existing, manifest.operators) };
+    return { name, line: parseLine(existing, availableOperators) };
   }
   if (name !== DEFAULT_LINE) {
     throw new CliError(`--line "${name}": ${linePathOf(name)} does not exist`);
@@ -118,7 +119,7 @@ const resolveRebaseLine = async (
   const defaultLine =
     defaultText === undefined
       ? undefined
-      : parseLine(defaultText, manifest.operators);
+      : parseLine(defaultText, availableOperators);
   const defaultChecks =
     defaultLine === undefined ? [] : checksOfLine(defaultLine);
   const verify =
@@ -127,15 +128,6 @@ const resolveRebaseLine = async (
   const doc = parseDocument(BUILTIN_LINES.rebase).toJS() as LineTemplate;
   for (const station of doc.stations) {
     if (station.kind === 'inspection') station.exec = [...verify];
-  }
-  if (!Object.hasOwn(manifest.operators, 'rebaser')) {
-    const fallbackRunner = manifest.operators['builder']?.runner;
-    const baseRebaser = { ...DEFAULT_OPERATORS['rebaser'] };
-    if (fallbackRunner !== undefined && fallbackRunner !== baseRebaser.runner) {
-      baseRebaser.runner = fallbackRunner;
-      delete baseRebaser.model;
-    }
-    doc.operators = { ...doc.operators, rebaser: baseRebaser };
   }
   if (defaultLine?.changeover.worktree !== undefined) {
     doc.changeover = {
@@ -148,7 +140,7 @@ const resolveRebaseLine = async (
   const text = stringify(doc, { aliasDuplicateObjects: false });
   return {
     name,
-    line: parseLine(text, manifest.operators),
+    line: parseLine(text, availableOperators),
     fallbackLine: { name, text },
   };
 };

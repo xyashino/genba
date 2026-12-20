@@ -22,14 +22,30 @@ const envName = z
   );
 export const CONFIG_VERSION = 1;
 export const MIN_SUPPORTED_CONFIG_VERSION = 0;
-/** Inherited by every line that omits `mechanic`; `genba init` writes it into the manifest. */
-export const DEFAULT_MECHANIC: AgentInput = {
-  profile: 'mechanic',
-  runner: 'claude',
-  model: 'sonnet',
-  timeout: '20m',
-  permission: 'read',
-};
+/** Default built-in roles invoked by Genba itself, written by `genba init`. */
+export const DEFAULT_BUILTIN = {
+  mechanic: {
+    profile: 'mechanic',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '20m',
+    permission: 'read',
+  },
+  kaizen: {
+    profile: 'kaizen',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '30m',
+    permission: 'write',
+  },
+  rebaser: {
+    profile: 'rebaser',
+    runner: 'claude',
+    model: 'sonnet',
+    timeout: '30m',
+    permission: 'write',
+  },
+} satisfies Record<string, AgentInput>;
 /** Default repo-wide operators written by `genba init` and inherited by lines. */
 export const DEFAULT_OPERATORS: Record<string, AgentInput> = {
   planner: {
@@ -52,20 +68,6 @@ export const DEFAULT_OPERATORS: Record<string, AgentInput> = {
     model: 'sonnet',
     timeout: '20m',
     permission: 'read',
-  },
-  kaizen: {
-    profile: 'kaizen',
-    runner: 'claude',
-    model: 'sonnet',
-    timeout: '30m',
-    permission: 'write',
-  },
-  rebaser: {
-    profile: 'rebaser',
-    runner: 'claude',
-    model: 'sonnet',
-    timeout: '30m',
-    permission: 'write',
   },
 };
 
@@ -100,54 +102,51 @@ const memoryConfigSchema = z
   ])
   .default({ enabled: true, dir: MEMORY_DIR, autoUpdate: false });
 
-export const repoManifestSchema = z
-  .object({
-    configVersion: z.number().int().min(0).optional(),
-    minGenbaVersion: semverString.optional(),
-    project: nonEmptyTrimmed,
-    /** folder holding the `<name>.md` files that roles list under `rules` */
-    rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
-    /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
-    skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
-    /** repo memory config: enabled flag, folder (`knowledge/`, `notes/`, `decisions/`), and in-MR autoUpdate */
-    memory: memoryConfigSchema,
-    // Unknown keys are ignored, so an old custom folder would be dropped silently.
-    wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
-    /** run agents interactively in herdr panes instead of headless */
-    herdr: z.boolean().default(false),
-    /** parent variables passed to agents and checks, on top of the base and runner auth lists */
-    envAllowlist: z.array(envName).default([]),
-    /** repo-wide operators inherited by every line unless overridden per line */
-    operators: z.record(nonEmptyTrimmed, agentSchema).default({}),
-    /** falls back to `operators.mechanic`, then `DEFAULT_MECHANIC` */
-    mechanic: agentSchema.optional(),
-    git: z
-      .object({
-        provider: forgeProviderSchema.default('github'),
-        host: nonEmptyTrimmed.optional(),
-        baseBranch: nonEmptyTrimmed.default('main'),
-      })
-      .default({ provider: 'github', baseBranch: 'main' }),
-    defaults: z
-      .object({
-        line: nonEmptyTrimmed.default('standard'),
-        cells: z.number().int().min(1).max(32).default(1),
-        minRemainingUsagePct: z.number().min(0).max(100).default(10),
-      })
-      .default({
-        line: 'standard',
-        cells: 1,
-        minRemainingUsagePct: 10,
-      }),
-  })
-  .transform(({ mechanic, ...manifest }) => ({
-    ...manifest,
-    mechanic:
-      mechanic ??
-      (Object.hasOwn(manifest.operators, 'mechanic')
-        ? manifest.operators['mechanic']!
-        : agentSchema.parse(DEFAULT_MECHANIC)),
-  }));
+const builtinRolesSchema = z.object({
+  mechanic: agentSchema,
+  kaizen: agentSchema,
+  rebaser: agentSchema,
+});
+
+export const repoManifestSchema = z.object({
+  configVersion: z.number().int().min(0).optional(),
+  minGenbaVersion: semverString.optional(),
+  project: nonEmptyTrimmed,
+  /** folder holding the `<name>.md` files that roles list under `rules` */
+  rules: repoDir(DEFAULT_GUIDANCE_DIRS.rules),
+  /** folder holding the `<name>/SKILL.md` files that roles list under `skills` */
+  skills: repoDir(DEFAULT_GUIDANCE_DIRS.skills),
+  /** repo memory config: enabled flag, folder (`knowledge/`, `notes/`, `decisions/`), and in-MR autoUpdate */
+  memory: memoryConfigSchema,
+  // Unknown keys are ignored, so an old custom folder would be dropped silently.
+  wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
+  /** run agents interactively in herdr panes instead of headless */
+  herdr: z.boolean().default(false),
+  /** parent variables passed to agents and checks, on top of the base and runner auth lists */
+  envAllowlist: z.array(envName).default([]),
+  /** built-in roles invoked by Genba itself */
+  builtin: builtinRolesSchema,
+  /** repo-wide operators inherited by every line unless overridden per line */
+  operators: z.record(nonEmptyTrimmed, agentSchema).default({}),
+  git: z
+    .object({
+      provider: forgeProviderSchema.default('github'),
+      host: nonEmptyTrimmed.optional(),
+      baseBranch: nonEmptyTrimmed.default('main'),
+    })
+    .default({ provider: 'github', baseBranch: 'main' }),
+  defaults: z
+    .object({
+      line: nonEmptyTrimmed.default('standard'),
+      cells: z.number().int().min(1).max(32).default(1),
+      minRemainingUsagePct: z.number().min(0).max(100).default(10),
+    })
+    .default({
+      line: 'standard',
+      cells: 1,
+      minRemainingUsagePct: 10,
+    }),
+});
 
 export type MemoryConfig = z.infer<typeof memoryConfigSchema>;
 
@@ -272,9 +271,9 @@ export const parseRepoManifest = (
   return manifest;
 };
 
-export const memoryOperatorOf = (
+export const operatorsOf = (
   manifest: RepoManifest,
-): z.infer<typeof agentSchema> =>
-  Object.hasOwn(manifest.operators, 'kaizen')
-    ? manifest.operators['kaizen']!
-    : agentSchema.parse(DEFAULT_OPERATORS['kaizen']);
+): Record<string, z.infer<typeof agentSchema>> => ({
+  ...manifest.builtin,
+  ...manifest.operators,
+});
