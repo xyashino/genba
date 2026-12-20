@@ -9,7 +9,7 @@ import type { ProcessPort } from '@repo/host/ports/process.port';
 
 export type CliDeps = {
   cwd: string;
-  port: number;
+  port: number | null;
   selfCommand: readonly string[];
   version?: string | null;
   buildCommit: string | null;

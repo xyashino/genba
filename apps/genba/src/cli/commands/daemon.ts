@@ -32,10 +32,10 @@ export const runStart = async (
   const manifest = await manifestOf(deps, await repoRootOf(deps));
   const count =
     requested === undefined ? manifest.defaults.cells : countOf(requested);
-  const { api } = await ensureDaemon(deps);
+  const { api, url } = await ensureDaemon(deps);
   await api.request('POST', '/cells/scale', { count });
   deps.out(
-    `genba is running with ${count} cell(s) on port ${deps.port}; follow it with \`genba watch\``,
+    `genba is running with ${count} cell(s) on port ${new URL(url).port}; follow it with \`genba watch\``,
   );
   return EXIT.ok;
 };

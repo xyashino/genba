@@ -8,7 +8,9 @@ import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { ensurePrivateDir } from '@repo/host/fs/private-dir';
 import {
+  ADDR_FILE,
   CLI_TOKEN_FILE,
+  DAEMON_HOST,
   DATA_DIR,
   DB_FILE,
   PORT_ENV,
@@ -39,7 +41,8 @@ export const startFactory = async ({
   const root = realpathSync(repoRoot);
   const dataDir = join(root, DATA_DIR);
   const stateDir = stateDirOf(root);
-  const port = portOf(process.env[PORT_ENV]);
+  const requestedPort = portOf(process.env[PORT_ENV]);
+  const bindPort = requestedPort ?? 0;
   const fs = createNodeFs();
   const processes = createProcessAdapter();
   const pidFile = createPidFile();
@@ -55,6 +58,34 @@ export const startFactory = async ({
     },
   });
   const cliToken = newToken();
+  const stopped = Promise.withResolvers<void>();
+  const appRef: { current: ReturnType<typeof createApp> | null } = {
+    current: null,
+  };
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    // Bind before touching anything a running daemon might own.
+    server = Bun.serve({
+      hostname: DAEMON_HOST,
+      port: bindPort,
+      maxRequestBodySize: MAX_BODY_BYTES,
+      // An SSE client stays open far longer than the default idle limit.
+      idleTimeout: 0,
+      fetch: (request) =>
+        appRef.current === null
+          ? new Response('starting', { status: 503 })
+          : appRef.current.fetch(request),
+    });
+  } catch (error) {
+    console.error(
+      `cannot listen on ${DAEMON_HOST}:${bindPort}: ${String(error)}`,
+    );
+    context.store.close();
+    await pidFile.remove(dataDir);
+    return 1;
+  }
+  const port = server.port ?? bindPort;
+  const daemonUrl = daemonUrlOf(port);
   const supervisor = createSupervisor({
     homes: createCellHomes({
       fs,
@@ -74,12 +105,11 @@ export const startFactory = async ({
     fs,
     repoRoot: root,
     dataDir,
-    daemonUrl: daemonUrlOf(port),
+    daemonUrl,
     cellCommand: [...selfCommand, cellVerb],
     newToken,
   });
-  const stopped = Promise.withResolvers<void>();
-  const app = createApp(
+  appRef.current = createApp(
     createTransport({
       ...context,
       supervisor,
@@ -90,26 +120,10 @@ export const startFactory = async ({
     }),
     { port },
   );
-  let server: ReturnType<typeof Bun.serve>;
-  try {
-    // Bind before touching anything a running daemon might own.
-    server = Bun.serve({
-      hostname: '127.0.0.1',
-      port,
-      maxRequestBodySize: MAX_BODY_BYTES,
-      // An SSE client stays open far longer than the default idle limit.
-      idleTimeout: 0,
-      fetch: app.fetch,
-    });
-  } catch (error) {
-    console.error(`cannot listen on 127.0.0.1:${port}: ${String(error)}`);
-    context.store.close();
-    await pidFile.remove(dataDir);
-    return 1;
-  }
   await supervisor.recover();
   ensurePrivateDir(stateDir);
   await fs.writeText(join(stateDir, CLI_TOKEN_FILE), cliToken, 0o600);
+  await fs.writeText(join(stateDir, ADDR_FILE), daemonUrl, 0o600);
   const timer = setInterval(() => {
     supervisor.reconcile().catch((error: unknown) => console.error(error));
   }, RECONCILE_MS);
@@ -118,11 +132,12 @@ export const startFactory = async ({
       void supervisor.stopAll().finally(() => stopped.resolve());
     });
   }
-  console.log(`genba daemon on ${daemonUrlOf(port)} for ${root}`);
+  console.log(`genba daemon on ${daemonUrl} for ${root}`);
   await stopped.promise;
   clearInterval(timer);
   await server.stop(true);
   context.store.close();
+  await fs.remove(join(stateDir, ADDR_FILE));
   await fs.remove(join(stateDir, CLI_TOKEN_FILE));
   await pidFile.remove(dataDir);
   return 0;
