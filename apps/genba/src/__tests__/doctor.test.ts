@@ -68,12 +68,17 @@ const memoryRepo = (
   return dir;
 };
 
-const depsOf = (cwd: string, outputs: string[]): CliDeps => {
+const depsOf = (
+  cwd: string,
+  outputs: string[],
+  overrides: Partial<CliDeps> = {},
+): CliDeps => {
   const processes = createProcessAdapter();
   return {
     cwd,
     port: 1,
     selfCommand: ['genba'],
+    version: '0.1.0',
     buildCommit: null,
     sourceDir: null,
     binaryPath: process.execPath,
@@ -85,12 +90,16 @@ const depsOf = (cwd: string, outputs: string[]): CliDeps => {
     forgeOf: () => ({}) as ReturnType<CliDeps['forgeOf']>,
     out: (text) => outputs.push(text),
     err: () => undefined,
+    ...overrides,
   };
 };
 
-const doctorChecksOf = async (dir: string): Promise<CheckRow[]> => {
+const doctorChecksOf = async (
+  dir: string,
+  overrides: Partial<CliDeps> = {},
+): Promise<CheckRow[]> => {
   const outputs: string[] = [];
-  await runDoctor(depsOf(dir, outputs), { json: true });
+  await runDoctor(depsOf(dir, outputs, overrides), { json: true });
   return JSON.parse(outputs[0] ?? '[]') as CheckRow[];
 };
 
@@ -319,6 +328,42 @@ describe('doctor memory checks', () => {
       name: 'memory',
       level: 'ok',
       detail: 'disabled',
+    });
+  });
+
+  it('reports CLI version and warns when configVersion is missing', async () => {
+    const dir = memoryRepo();
+
+    const checks = await doctorChecksOf(dir, {
+      version: '0.1.0',
+      buildCommit: '1234567abcdef',
+    });
+
+    expect(checkOf(checks, 'version')).toEqual({
+      name: 'version',
+      level: 'ok',
+      detail: '0.1.0 (1234567)',
+    });
+    expect(checkOf(checks, 'config')).toMatchObject({
+      level: 'warn',
+      detail: expect.stringContaining('genba config migrate'),
+    });
+  });
+
+  it('reports ok config check when configVersion matches latest', async () => {
+    const dir = memoryRepo();
+    writeFile(
+      dir,
+      '.genba/config.json',
+      JSON.stringify({ configVersion: 1, project: 'demo' }),
+    );
+
+    const checks = await doctorChecksOf(dir);
+
+    expect(checkOf(checks, 'config')).toEqual({
+      name: 'config',
+      level: 'ok',
+      detail: 'demo (configVersion 1)',
     });
   });
 });

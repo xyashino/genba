@@ -17,6 +17,7 @@ import {
 } from '@repo/cell/ports/loopback-api.port';
 import { runChecks } from './commands/checks.ts';
 import { runClean } from './commands/clean.ts';
+import { runConfigMigrate } from './commands/config.ts';
 import { runScale, runStart, runStop, runWatch } from './commands/daemon.ts';
 import { runDoctor } from './commands/doctor.ts';
 import { runIncidentList, runIncidentResolve } from './commands/incidents.ts';
@@ -38,8 +39,13 @@ import { runRebase } from '../standalone/rebase.ts';
 import type { CliDeps } from './context.ts';
 import { CliError } from './context.ts';
 
+const SHORT_SHA = 7;
+
 const USAGE = `usage: genba <command>
+  --version, -v                print the CLI version and build commit
   init [--force]               detect the repo and write .genba/config.json
+  config migrate [--dry-run] [--json]
+                               migrate .genba/config.json to the latest configVersion
   doctor [--json]              check config, runners, forge login, daemon
   test pr [--json]             open and update a real PR and issue (skips git hooks)
   start [cells]                start the daemon with N cells
@@ -109,6 +115,20 @@ const COMMANDS: readonly CommandEntry[] = [
     (deps, { values, positionals }) =>
       positionals.length === 0
         ? runInit(deps, { force: Boolean(values.force) })
+        : null,
+  ),
+  defineCommand(
+    ['config', 'migrate'],
+    {
+      'dry-run': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runConfigMigrate(deps, {
+            dryRun: Boolean(values['dry-run']),
+            json: Boolean(values.json),
+          })
         : null,
   ),
   defineCommand(
@@ -365,6 +385,7 @@ const depsOf = (): CliDeps => {
     cwd: process.cwd(),
     port: portOf(process.env[PORT_ENV]),
     selfCommand: selfCommand(),
+    version: typeof GENBA_VERSION === 'string' ? GENBA_VERSION || null : null,
     buildCommit:
       typeof GENBA_BUILD_COMMIT === 'string'
         ? GENBA_BUILD_COMMIT || null
@@ -403,6 +424,20 @@ const wantsHelp = (argv: readonly string[]): boolean => {
   return false;
 };
 
+const wantsVersion = (argv: readonly string[]): boolean => {
+  for (const arg of argv) {
+    if (arg === '--') return false;
+    if (arg === '--version' || arg === '-v') return true;
+  }
+  return false;
+};
+
+const versionTextOf = (deps: CliDeps): string => {
+  const version = deps.version ?? 'dev';
+  const commit = deps.buildCommit?.slice(0, SHORT_SHA);
+  return commit ? `${version} (${commit})` : version;
+};
+
 const matchCommand = (
   argv: readonly string[],
 ): { entry: CommandEntry; rest: readonly string[] } | null => {
@@ -420,6 +455,10 @@ export const runCli = async (
 ): Promise<number> => {
   if (wantsHelp(argv)) {
     deps.out(USAGE);
+    return EXIT.ok;
+  }
+  if (wantsVersion(argv)) {
+    deps.out(versionTextOf(deps));
     return EXIT.ok;
   }
   const matched = matchCommand(argv);

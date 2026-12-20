@@ -14,6 +14,9 @@ declare module '*.sql' {
 }
 
 /** Set by `--define` in the build script; absent when run from source. */
+declare const GENBA_VERSION: string | undefined;
+
+/** Set by `--define` in the build script; absent when run from source. */
 declare const GENBA_BUILD_COMMIT: string | undefined;
 
 /** Absolute path of the Genba checkout; set by `--define` in the build script. */

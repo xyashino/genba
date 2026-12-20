@@ -64,10 +64,16 @@ const initRepo = async (installed: string[]) => {
   const config = JSON.parse(
     readFileSync(join(repo, '.genba/config.json'), 'utf8'),
   ) as {
+    configVersion: number;
     mechanic: Record<string, unknown>;
     operators: Record<string, Record<string, unknown>>;
   };
-  return { repo, mechanic: config.mechanic, operators: config.operators };
+  return {
+    repo,
+    configVersion: config.configVersion,
+    mechanic: config.mechanic,
+    operators: config.operators,
+  };
 };
 
 afterEach(() => {
@@ -78,8 +84,9 @@ afterEach(() => {
 
 describe('init mechanic and operators', () => {
   it('writes mechanic and repo-wide operators with claude models into the repo config', async () => {
-    const { mechanic, operators } = await initRepo(['claude']);
+    const { configVersion, mechanic, operators } = await initRepo(['claude']);
 
+    expect(configVersion).toBe(1);
     expect(mechanic).toEqual({
       profile: 'mechanic',
       runner: 'claude',

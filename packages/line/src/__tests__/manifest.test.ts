@@ -1,6 +1,16 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { memoryOperatorOf, parseRepoManifest } from '../manifest.ts';
-import type { MemoryConfig, RepoManifest } from '../manifest.ts';
+import {
+  CONFIG_VERSION,
+  MIN_SUPPORTED_CONFIG_VERSION,
+  memoryOperatorOf,
+  migrateManifestConfig,
+  parseRepoManifest,
+} from '../manifest.ts';
+import type {
+  ConfigMigrationResult,
+  MemoryConfig,
+  RepoManifest,
+} from '../manifest.ts';
 
 describe('Repo manifest parser', () => {
   it('fills sensible defaults when only project name is supplied', () => {
@@ -234,6 +244,85 @@ describe('Repo manifest parser', () => {
     expect(() => parseRepoManifest({ project: '   ' })).toThrow();
     expect(() =>
       parseRepoManifest({ project: 'demo', defaults: { cells: 0 } }),
+    ).toThrow();
+  });
+
+  it('migrates missing configVersion from 0 to 1 and normalizes string memory', () => {
+    const result = migrateManifestConfig({
+      project: 'demo',
+      memory: './docs/mem/',
+    });
+
+    expect(CONFIG_VERSION).toBe(1);
+    expect(MIN_SUPPORTED_CONFIG_VERSION).toBe(0);
+    expect(result).toEqual({
+      config: {
+        configVersion: 1,
+        project: 'demo',
+        memory: { enabled: true, dir: './docs/mem/', autoUpdate: false },
+      },
+      fromVersion: 0,
+      toVersion: 1,
+      changed: true,
+    });
+    expectTypeOf(result).toEqualTypeOf<ConfigMigrationResult>();
+    expect(
+      parseRepoManifest({ project: 'demo', memory: './docs/mem/' }),
+    ).toMatchObject({
+      configVersion: 1,
+      memory: { enabled: true, dir: 'docs/mem', autoUpdate: false },
+    });
+  });
+
+  it('keeps migrateManifestConfig idempotent once at latest version', () => {
+    const migrated = migrateManifestConfig({ project: 'demo' });
+    const again = migrateManifestConfig(migrated.config);
+
+    expect(again).toEqual({
+      config: { configVersion: 1, project: 'demo' },
+      fromVersion: 1,
+      toVersion: 1,
+      changed: false,
+    });
+  });
+
+  it('rejects future or negative configVersion with actionable errors', () => {
+    expect(() =>
+      parseRepoManifest({ project: 'demo', configVersion: 2 }),
+    ).toThrow('configVersion 2 requires a newer genba CLI; run `genba update`');
+    expect(() =>
+      parseRepoManifest({ project: 'demo', configVersion: -1 }),
+    ).toThrow('configVersion -1 is not supported');
+    expect(() =>
+      parseRepoManifest({ project: 'demo', configVersion: '1' }),
+    ).toThrow('configVersion must be a non-negative integer');
+  });
+
+  it('validates minGenbaVersion against the running CLI version', () => {
+    const manifest = parseRepoManifest(
+      { project: 'demo', minGenbaVersion: '0.1.0' },
+      { cliVersion: '0.1.0' },
+    );
+
+    expect(manifest.minGenbaVersion).toBe('0.1.0');
+    expectTypeOf(manifest.configVersion).toEqualTypeOf<number | undefined>();
+    expectTypeOf(manifest.minGenbaVersion).toEqualTypeOf<string | undefined>();
+    expect(
+      parseRepoManifest(
+        { project: 'demo', minGenbaVersion: '0.1.0' },
+        { cliVersion: '1.2.3' },
+      ).minGenbaVersion,
+    ).toBe('0.1.0');
+    expect(() =>
+      parseRepoManifest(
+        { project: 'demo', minGenbaVersion: '0.2.0' },
+        { cliVersion: '0.1.0' },
+      ),
+    ).toThrow(
+      'config requires genba >= 0.2.0, running 0.1.0; run `genba update`',
+    );
+    expect(() =>
+      parseRepoManifest({ project: 'demo', minGenbaVersion: 'invalid' }),
     ).toThrow();
   });
 });

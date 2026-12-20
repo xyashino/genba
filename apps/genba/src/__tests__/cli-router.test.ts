@@ -10,10 +10,15 @@ import { EXIT } from '../domain/exit-codes.ts';
 
 const tempDirs: string[] = [];
 
-const makeDeps = (out: string[] = [], err: string[] = []): CliDeps => ({
+const makeDeps = (
+  out: string[] = [],
+  err: string[] = [],
+  overrides: Partial<CliDeps> = {},
+): CliDeps => ({
   cwd: '/tmp',
   port: 7072,
   selfCommand: [],
+  version: null,
   buildCommit: null,
   sourceDir: null,
   binaryPath: 'genba',
@@ -27,6 +32,7 @@ const makeDeps = (out: string[] = [], err: string[] = []): CliDeps => ({
   },
   out: (text) => out.push(text),
   err: (text) => err.push(text),
+  ...overrides,
 });
 
 afterEach(() => {
@@ -50,6 +56,35 @@ describe('cli router', () => {
     expect(err).toEqual([]);
   });
 
+  it.each([['--version'], ['-v']])(
+    'prints version and short build commit on %s',
+    async (flag) => {
+      const out: string[] = [];
+      const err: string[] = [];
+
+      const code = await runCli(
+        [flag],
+        makeDeps(out, err, {
+          version: '0.1.0',
+          buildCommit: 'abcdef1234567890',
+        }),
+      );
+
+      expect(code).toBe(EXIT.ok);
+      expect(out).toEqual(['0.1.0 (abcdef1)']);
+      expect(err).toEqual([]);
+    },
+  );
+
+  it('prints dev when version is unset in source mode', async () => {
+    const out: string[] = [];
+
+    const code = await runCli(['--version'], makeDeps(out));
+
+    expect(code).toBe(EXIT.ok);
+    expect(out).toEqual(['dev']);
+  });
+
   it.each([
     ['stop', '--json'],
     ['queue', '--force'],
@@ -60,6 +95,8 @@ describe('cli router', () => {
     ['rebase', '--unknown'],
     ['stats', 'extra'],
     ['stats', '--unknown'],
+    ['config', 'migrate', 'extra'],
+    ['config', 'migrate', '--unknown'],
   ])('rejects invalid flag combination %s %s', async (...argv) => {
     const out: string[] = [];
     const err: string[] = [];

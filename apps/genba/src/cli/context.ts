@@ -11,6 +11,7 @@ export type CliDeps = {
   cwd: string;
   port: number;
   selfCommand: readonly string[];
+  version?: string | null;
   buildCommit: string | null;
   sourceDir: string | null;
   binaryPath: string;
@@ -70,7 +71,9 @@ export const manifestOf = async (
     throw new CliError(`${MANIFEST_PATH} is missing: run \`genba init\``);
   }
   try {
-    return parseRepoManifest(JSON.parse(await deps.fs.readText(path)));
+    return parseRepoManifest(JSON.parse(await deps.fs.readText(path)), {
+      cliVersion: deps.version,
+    });
   } catch (error) {
     throw new CliError(
       `${MANIFEST_PATH} is invalid: ${error instanceof Error ? error.message : String(error)}`,

@@ -1,4 +1,5 @@
 {
+  "configVersion": 1,
   "project": "genba",
   "rules": "./.agents/rules",
   "skills": "./.agents/skills",
