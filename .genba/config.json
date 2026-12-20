@@ -23,7 +23,7 @@
     "planner": {
       "profile": "planner",
       "runner": "antigravity",
-      "model": "gemini-4-neon-medium",
+      "model": "gemini-helium-medium",
       "timeout": "20m",
       "permission": "write"
     },
