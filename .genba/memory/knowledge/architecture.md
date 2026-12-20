@@ -30,6 +30,9 @@ sources:
   - .genba/memory/decisions/20261217-221400-runners-add-mode-capabilities.md
   - .genba/memory/decisions/20261217-222628-runners-add-runtimes-models-exec.md
   - .genba/memory/decisions/20261219-221000-runners-replace-herdr-launcher.md
+  - .genba/memory/decisions/20261220-120933-ci-add-release-workflow.md
+  - .github/workflows/release.yml
+  - scripts/install-release.sh
   - packages/runners/package.json
 verifiedAt: 6e5c012
 ---
@@ -219,6 +222,7 @@ apps/genba/src/
 ## Build Stamp & `genba update`
 
 - Binary embeds `git rev-parse HEAD` as `GENBA_BUILD_COMMIT` and checkout root as `GENBA_SOURCE_DIR` (`apps/genba/package.json`).
+- Release workflow (`.github/workflows/release.yml`) triggers on `v*` tags (dry-run on `workflow_dispatch`), builds `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`, and `windows-x64.exe` with Bun 1.4.4, defines `GENBA_SOURCE_DIR=""` (no CI checkout path), smoke-checks native targets (`--help`), and publishes binaries with two-space `SHA256SUMS` matching `scripts/install-release.sh` (which installs POSIX targets: `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`).
 - `@repo/genba#build` sets `cache: false` in `turbo.json`: [keep it uncached](../notes/build/genba-build-uncached.md) so unchanged-tree commits do not replay old stamp.
 - `genba update [--repo <path>] [--force] [--no-restart]` runs `git pull --ff-only`, `bun install --frozen-lockfile`, `bun run build` in checkout (`--repo`, else `GENBA_REPO`, else `GENBA_SOURCE_DIR`), then atomically replaces binary via `<target>.new`.
 - Refuses source run, dirty checkout, or non-`main` branch (`--force` overrides branch and forces rebuild when `HEAD` matches). Idle daemon restarts at saved cell count; busy cells keep old daemon unless `--force`.
