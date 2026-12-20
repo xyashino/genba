@@ -6,6 +6,14 @@ Injectable autonomous software factory for any git repo. Wraps existing AI CLIs 
 
 Needs `git` with an `origin` remote, a logged-in `gh` or `glab`, and at least one supported AI CLI (`claude`, `antigravity`, `codex`, `copilot`, `cursor`, or `opencode`).
 
+Install the latest release binary (Linux x64/arm64, macOS arm64/x64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xyashino/genba/main/scripts/install-release.sh | sh
+```
+
+Or build from a source checkout:
+
 ```sh
 bun install && bun run build   # compiles apps/genba/dist/genba
 node scripts/install.mjs       # copies it to ~/.local/bin
