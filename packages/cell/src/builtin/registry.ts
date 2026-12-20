@@ -1,9 +1,9 @@
-import builderRole from './roles/builder/ROLE.md' with { type: 'text' };
-import doctorRole from './roles/doctor/ROLE.md' with { type: 'text' };
-import kaizenRole from './roles/kaizen/ROLE.md' with { type: 'text' };
-import mechanicRole from './roles/mechanic/ROLE.md' with { type: 'text' };
-import plannerRole from './roles/planner/ROLE.md' with { type: 'text' };
-import rebaserRole from './roles/rebaser/ROLE.md' with { type: 'text' };
+import builderRole from './roles/suggest/builder/ROLE.md' with { type: 'text' };
+import doctorRole from './roles/suggest/doctor/ROLE.md' with { type: 'text' };
+import kaizenRole from './roles/builtin/kaizen/ROLE.md' with { type: 'text' };
+import mechanicRole from './roles/builtin/mechanic/ROLE.md' with { type: 'text' };
+import plannerRole from './roles/suggest/planner/ROLE.md' with { type: 'text' };
+import rebaserRole from './roles/builtin/rebaser/ROLE.md' with { type: 'text' };
 
 export const BUILTIN_ROLES = {
   planner: plannerRole,
