@@ -295,7 +295,7 @@ describe('Cell rebase runtime', () => {
 
     const job = jobOf('rebase', {
       fs,
-      herdr: true,
+      herdr: 'core',
       git: fakeGit({ commitAll }),
       operator,
       catalog,
@@ -320,7 +320,7 @@ describe('Cell rebase runtime', () => {
     );
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
-        pane: expect.objectContaining({ tab: `rebase:${SLUG}` }),
+        pane: expect.objectContaining({ tab: `rebase:${SLUG}`, mode: 'core' }),
       }),
     );
   });

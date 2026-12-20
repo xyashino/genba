@@ -9,6 +9,7 @@ import {
   workspaceLabelOf,
 } from '@repo/line/cells';
 import { parseRepoManifest } from '@repo/line/manifest';
+import type { HerdrMode } from '@repo/line/manifest';
 import { DATA_DIR, MANIFEST_PATH } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
 import type { FsPort } from '@repo/host/ports/fs.port';
@@ -18,7 +19,7 @@ export type CellHomes = {
   /** a fresh log and workspace; after a crash the old log is kept */
   open(
     cellId: string,
-    options: { crashed: boolean; herdr?: boolean },
+    options: { crashed: boolean; herdr?: HerdrMode },
   ): Promise<void>;
   close(cellId: string): Promise<void>;
   /** every Cell that left something behind */
@@ -74,7 +75,7 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
       }
       await deps.fs.writeText(events, '', 0o600);
       const { herdr, project } = await manifest();
-      if (herdrOverride ?? herdr) {
+      if ((herdrOverride ?? herdr) === 'old') {
         await deps.workspaces.ensure(
           workspaceLabelOf(project, deps.repoRoot, cellId),
           logsCommandOf(deps.selfCommand, cellId),

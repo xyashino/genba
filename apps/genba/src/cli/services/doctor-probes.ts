@@ -214,7 +214,37 @@ export const memoryCheck = async (
 export const herdrCheck = async (
   deps: CliDeps,
   root: string,
+  mode: 'old' | 'core' = 'old',
 ): Promise<DoctorCheck> => {
+  if (mode === 'core') {
+    const status = await deps.process.run(
+      'hc',
+      ['server', 'status', '--json'],
+      root,
+    );
+    let running = false;
+    if (status.exitCode === 0) {
+      try {
+        const parsed = JSON.parse(status.stdout) as {
+          core?: { id?: unknown };
+          pid?: unknown;
+        };
+        running =
+          typeof parsed.core?.id === 'string' &&
+          parsed.core.id.length > 0 &&
+          typeof parsed.pid === 'number';
+      } catch {
+        running = false;
+      }
+    }
+    return {
+      level: running ? 'ok' : 'fail',
+      name: 'herdr',
+      detail: running
+        ? 'server running'
+        : 'config sets herdr: "core", but no hc server is running',
+    };
+  }
   const status = await deps.process.run('herdr', ['status', 'server'], root);
   const running =
     status.exitCode === 0 && /^status: running$/m.test(status.stdout);
@@ -223,7 +253,7 @@ export const herdrCheck = async (
     name: 'herdr',
     detail: running
       ? 'server running'
-      : 'config sets herdr: true, but no herdr server is running',
+      : 'config sets herdr: "old", but no herdr server is running',
   };
 };
 

@@ -366,4 +366,50 @@ describe('doctor memory checks', () => {
       detail: 'demo (configVersion 1)',
     });
   });
+
+  it('checks hc server status when herdr mode is core', async () => {
+    const dir = memoryRepo();
+    writeFile(
+      dir,
+      '.genba/config.json',
+      JSON.stringify({ configVersion: 1, project: 'demo', herdr: 'core' }),
+    );
+    const baseProcess = createProcessAdapter();
+    const okChecks = await doctorChecksOf(dir, {
+      process: {
+        ...baseProcess,
+        run: async (command, args, cwd, env) =>
+          command === 'hc' && args[0] === 'server'
+            ? {
+                exitCode: 0,
+                stdout: JSON.stringify({
+                  core: { id: 'core-1', name: 'local' },
+                  pid: 1234,
+                }),
+                stderr: '',
+              }
+            : baseProcess.run(command, args, cwd, env),
+      },
+    });
+    const failChecks = await doctorChecksOf(dir, {
+      process: {
+        ...baseProcess,
+        run: async (command, args, cwd, env) =>
+          command === 'hc' && args[0] === 'server'
+            ? { exitCode: 1, stdout: '', stderr: 'not running' }
+            : baseProcess.run(command, args, cwd, env),
+      },
+    });
+
+    expect(checkOf(okChecks, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'ok',
+      detail: 'server running',
+    });
+    expect(checkOf(failChecks, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'fail',
+      detail: 'config sets herdr: "core", but no hc server is running',
+    });
+  });
 });

@@ -8,7 +8,12 @@ export type RunSpec = {
   protectedPrefixes?: readonly string[];
   logPath: string;
   /** set for an interactive run the user can watch */
-  pane?: { workspace: string; tab: string; logsCommand: string };
+  pane?: {
+    workspace: string;
+    tab: string;
+    logsCommand: string;
+    mode?: 'old' | 'core';
+  };
 };
 
 export type RunHandle = {

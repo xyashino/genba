@@ -10,6 +10,7 @@ import { createSystemClock } from '@repo/host/process/system-clock';
 import { createRunnerCatalog } from '@repo/runners/catalog';
 import { createHeadlessRunner } from '@repo/runners/headless';
 import { createHerdrRunner } from '@repo/runners/herdr';
+import { createHerdrCoreRunner } from '@repo/runners/herdr-core';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { createRoutingRunner } from '@repo/runners/routing';
 import { DATA_DIR } from '@repo/line/runtime-paths';
@@ -55,6 +56,11 @@ export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
           lock: createFileLock('herdr.lock'),
           dataDir: join(wiring.repoRoot, DATA_DIR),
         }),
+      }),
+      createHerdrCoreRunner({
+        process: processes,
+        repoRoot: wiring.repoRoot,
+        execCommand: [...self, '__exec'],
       }),
     ),
     catalog: createRunnerCatalog(),

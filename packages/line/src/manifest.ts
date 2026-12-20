@@ -100,6 +100,10 @@ const memoryConfigSchema = z
   ])
   .default({ enabled: true, dir: MEMORY_DIR, autoUpdate: false });
 
+export const herdrModeSchema = z
+  .union([z.boolean(), z.enum(['old', 'core'])])
+  .transform((mode) => (mode === true ? ('old' as const) : mode));
+
 export const repoManifestSchema = z
   .object({
     configVersion: z.number().int().min(0).optional(),
@@ -113,8 +117,8 @@ export const repoManifestSchema = z
     memory: memoryConfigSchema,
     // Unknown keys are ignored, so an old custom folder would be dropped silently.
     wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
-    /** run agents interactively in herdr panes instead of headless */
-    herdr: z.boolean().default(false),
+    /** run agents in herdr terminals ("old" / true, "core" for hc) or headless (false) */
+    herdr: herdrModeSchema.default(false),
     /** parent variables passed to agents and checks, on top of the base and runner auth lists */
     envAllowlist: z.array(envName).default([]),
     /** repo-wide operators inherited by every line unless overridden per line */
@@ -148,6 +152,8 @@ export const repoManifestSchema = z
         ? manifest.operators['mechanic']!
         : agentSchema.parse(DEFAULT_MECHANIC)),
   }));
+
+export type HerdrMode = z.infer<typeof herdrModeSchema>;
 
 export type MemoryConfig = z.infer<typeof memoryConfigSchema>;
 
