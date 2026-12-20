@@ -407,4 +407,128 @@ describe('herdr runner', () => {
     expect(existsSync(secondLog)).toBe(false);
     await runner.abort(second);
   });
+
+  it('reads pane screen after stopping process group in abort and keeps tab open until next start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-abort-after-stop-'));
+    const events: string[] = [];
+    let alive = true;
+    const base = fakeHerdr(
+      [],
+      (specPath) => {
+        void runPaneSpec(specPath);
+      },
+      async () => {
+        events.push('read');
+        return {
+          exitCode: 0,
+          stdout: alive
+            ? 'running...\n'
+            : 'stopped\nResume with: agy --conversation=conv-stop-42\n',
+          stderr: '',
+        };
+      },
+    );
+    const runner = createHerdrRunner({
+      process: {
+        ...base,
+        isGroupAlive: () => alive,
+        signalGroup: (_pid, signal) => {
+          events.push(`signal:${signal}`);
+          alive = false;
+        },
+        run: async (command, args, cwd) => {
+          if (args[0] === 'tab' && args[1] === 'close') {
+            events.push(`close:${args[2]}`);
+          }
+          return base.run(command, args, cwd);
+        },
+      },
+      workspaces: { ensure: async () => 'ws-1', remove: async () => undefined },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+    });
+
+    const logPath = join(dir, 'build', 'step.log');
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
+      cwd: dir,
+      env: {},
+      logPath,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+
+    const stopped = await runner.abort(handle);
+
+    expect(stopped).toBe(true);
+    expect(events).toEqual(['signal:SIGTERM', 'read']);
+    expect(readFileSync(logPath, 'utf8')).toContain(
+      'Resume with: agy --conversation=conv-stop-42',
+    );
+
+    const nextHandle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'next.log'),
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    expect(events).toContain('close:tab-1');
+    await runner.wait(nextHandle);
+    await runner.abort(nextHandle);
+  });
+
+  it('preserves a prior non-empty log when post-stop pane read is empty, fails, or throws', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-preserve-log-'));
+    const cases: Array<
+      () => Promise<{ exitCode: number; stdout: string; stderr: string }>
+    > = [
+      async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+      async () => ({ exitCode: 0, stdout: '   \n\t  ', stderr: '' }),
+      async () => ({ exitCode: 1, stdout: '', stderr: 'pane closed' }),
+      async () => {
+        throw new Error('herdr unavailable');
+      },
+    ];
+
+    for (const [index, onRead] of cases.entries()) {
+      let alive = true;
+      const runner = createHerdrRunner({
+        process: {
+          ...fakeHerdr(
+            [],
+            (specPath) => {
+              void runPaneSpec(specPath);
+            },
+            onRead,
+          ),
+          isGroupAlive: () => alive,
+          signalGroup: () => {
+            alive = false;
+          },
+        },
+        workspaces: {
+          ensure: async () => 'ws-1',
+          remove: async () => undefined,
+        },
+        repoRoot: dir,
+        execCommand: ['genba', '__exec'],
+      });
+
+      const logPath = join(dir, `build-${index}`, 'step.log');
+      const handle = await runner.start({
+        command: process.execPath,
+        args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
+        cwd: dir,
+        env: {},
+        logPath,
+        pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+      });
+      writeFileSync(logPath, `prior-snapshot-${index}\n`);
+
+      expect(await runner.abort(handle)).toBe(true);
+      expect(readFileSync(logPath, 'utf8')).toBe(`prior-snapshot-${index}\n`);
+    }
+  });
 });

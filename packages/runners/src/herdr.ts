@@ -41,6 +41,7 @@ type PaneRun = {
   pid: number;
   aborted: boolean;
   screenSave?: Promise<void>;
+  finishing?: Promise<void>;
 };
 
 const sleep = (ms: number): Promise<void> =>
@@ -145,8 +146,9 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
   };
 
   // The screen is the only record of an interactive run; keep it for retries and the mechanic.
-  const saveScreen = (run: PaneRun): Promise<void> => {
-    run.screenSave ??= (async () => {
+  const saveScreen = (run: PaneRun, refresh = false): Promise<void> => {
+    if (!refresh && run.screenSave !== undefined) return run.screenSave;
+    const capture = (async () => {
       try {
         const screen = await processes.run(
           HERDR,
@@ -161,12 +163,15 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
           ],
           deps.repoRoot,
         );
-        if (screen.exitCode === 0) writeFileSync(run.logPath, screen.stdout);
+        if (screen.exitCode === 0 && screen.stdout.trim().length > 0) {
+          writeFileSync(run.logPath, screen.stdout);
+        }
       } catch {
         // Best-effort: a closed or failing pane must not reject wait or abort.
       }
     })();
-    return run.screenSave;
+    run.screenSave = capture;
+    return capture;
   };
 
   const groupGone = async (pid: number): Promise<boolean> =>
@@ -237,8 +242,14 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
       const run = runs.get(handle.id);
       if (run === undefined) return true;
       run.aborted = true;
-      await saveScreen(run);
-      const stopped = await stopGroup(run.pid);
+      const wasAlive = processes.isGroupAlive(run.pid);
+      let stopped = false;
+      const finishing = (async () => {
+        stopped = await stopGroup(run.pid);
+        await saveScreen(run, wasAlive);
+      })();
+      run.finishing = finishing;
+      await finishing;
       if (stopped) {
         finished = run.tabId;
         cleanupFiles(run.specPath, run.pidFile, run.exitFile);
@@ -254,10 +265,12 @@ export const createHerdrRunner = (deps: HerdrDeps): RunnerPort => {
         const gone = !processes.isAlive(run.pid);
         const code = numberIn(run.exitFile);
         if (code !== undefined) {
+          if (run.finishing !== undefined) await run.finishing;
           await saveScreen(run);
           return { exitCode: code };
         }
         if (gone || run.aborted) {
+          if (run.finishing !== undefined) await run.finishing;
           await saveScreen(run);
           return { exitCode: LOST_EXIT };
         }
