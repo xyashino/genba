@@ -31,6 +31,7 @@ sources:
   - packages/cell/src/runtime/loop.ts
   - packages/runners/src/runner.port.ts
   - packages/runners/src/herdr.ts
+  - packages/runners/src/herdr-core.ts
   - packages/runners/src/routing.ts
   - apps/genba/src/cli/commands/clean.ts
   - apps/genba/src/cli/commands/config.ts
@@ -54,7 +55,8 @@ sources:
   - .genba/memory/decisions/20261220-132127-genba-add-inspection-flaky-retries.md
   - .genba/memory/decisions/20261220-133511-genba-add-role-guard-checks.md
   - .genba/memory/decisions/20261220-142121-runners-clean-herdr-tab-on-deliver.md
-verifiedAt: a06d932
+  - .genba/memory/decisions/20261220-220459-runners-add-herdr-core-adapter.md
+verifiedAt: 525edff
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -70,7 +72,7 @@ Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/rol
 - `memory`: string folder path (legacy, migrated in memory) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
 - `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
 - `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, `rebaser`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
-- `herdr`: `false` (default, headless) or `true` (runs every agent in a `herdr` tab `<station>:<order>`; gates/hooks stay headless). `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`).
+- `herdr`: `HerdrMode` (`false | 'old' | 'core'`, default `false`). Legacy `true` normalizes to `'old'` via `herdrModeSchema`. `'old'` runs agents in legacy `herdr` tab `<station>:<order>`; `'core'` runs agents in persistent `herdr-core` (`hc`) terminals via `createHerdrCoreRunner` (reuses `0o600` `__exec` `PaneSpec` wrapper, `--name` / non-secret `genba*` labels, `hc read --lines 500`, `hc kill` + `stopGroup`, best-effort `hc rm`). Gates/hooks stay headless. `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`). `genba doctor` checks `hc server status --json` for `'core'` and `herdr status server` for `'old'`.
 - `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
 - `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
 
@@ -127,8 +129,8 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 ## Mechanic, Logs, and Run Archiving
 
 - Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
-- Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`, and with `herdr: true` workspace `genba:<project>-<hash>:<cell>` tracked in `.genba-local/herdr-workspaces.json`. Crash preserves `crash.jsonl`.
-- With `herdr: true`, `RunnerPort.closeFinished?.()` closes the lingering finished tab best-effort after `archiveOrNote` when `DELIVER_STATION` passes (`packages/runners/src/herdr.ts`, forwarded by `routing.ts`); rejections log a `tab close failed` timeline note. Non-final transitions, failures, and escalations keep the tab open.
+- Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`. With `herdr: 'old'` (or `true`), workspace `genba:<project>-<hash>:<cell>` is tracked in `.genba-local/herdr-workspaces.json`; `herdr: 'core'` skips legacy `createHerdrWorkspaces`. Crash preserves `crash.jsonl`.
+- With `herdr` enabled (`'old'` or `'core'`), `RunnerPort.closeFinished?.()` closes the finished tab (`herdr.ts`) or removes the finished terminal best-effort via `hc rm` (`herdr-core.ts`) after `archiveOrNote` when `DELIVER_STATION` passes (`routing.ts` forwards to headless, old, and core runners); rejections log a `tab close failed` timeline note. Non-final transitions, failures, and escalations keep the tab/terminal open.
 - `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted, mode `0o600`) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` best-effort per directory and per file before reporting or aborting (`loop.ts`). Missing `step.log` and `gate.log` are skipped silently; other read/write errors record an `archive failed` timeline note and continue. Unexpected errors and aborts (`CellStopped` or aborted signal) with a non-empty message also write redacted `error.txt` (`0o600`).
 - On delivery or escalation, Cell writes `.genba-local/runs/<orderId>/summary.md` (order, report, commit message up to 2000 chars redacted, and `failures.log` notes).
