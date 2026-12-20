@@ -8,7 +8,10 @@ import { parseRole } from '../domain/role.ts';
 import type { RoleDefinition } from '../domain/role.ts';
 import {
   CELL_DIR,
+  DB_NAME_ENV,
   MANIFEST_PATH,
+  PORT_BASE_ENV,
+  SLOT_ENV,
   isAssetName,
   linePathOf,
   rolePathOf,
@@ -28,6 +31,12 @@ import { redactSecrets } from '@repo/line/secrets';
 
 const TAIL_CHARS = 4_000;
 
+export type CellResources = {
+  slotIndex: number;
+  portBase: number;
+  dbName: string;
+};
+
 export type CellDeps = {
   cellId: string;
   repoRoot: string;
@@ -44,6 +53,7 @@ export type CellDeps = {
     runner: { pid: number; command: string } | null,
   ) => Promise<void>;
   signal: AbortSignal;
+  resources?: CellResources;
   deliver?: boolean;
   baseRef?: string;
   branch?: string;
@@ -197,3 +207,14 @@ export const deliversOf = (deps: Pick<CellDeps, 'deliver'>): boolean =>
 export const herdrOf = (
   deps: Pick<JobContext, 'herdr' | 'manifest'>,
 ): boolean => deps.herdr ?? deps.manifest.herdr;
+
+export const resourceEnvOf = (
+  job: Pick<JobContext, 'resources'>,
+): Record<string, string> =>
+  job.resources === undefined
+    ? {}
+    : {
+        [SLOT_ENV]: String(job.resources.slotIndex),
+        [PORT_BASE_ENV]: String(job.resources.portBase),
+        [DB_NAME_ENV]: job.resources.dbName,
+      };

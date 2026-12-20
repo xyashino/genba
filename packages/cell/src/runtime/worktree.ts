@@ -3,7 +3,7 @@ import { orderBranchOf } from '@repo/line/branch';
 import { CELL_DIR, DATA_DIR, WORKTREES_DIR } from '@repo/line/runtime-paths';
 import type { Hook } from '@repo/line/line';
 import type { JobContext, Workspace } from './context.ts';
-import { runTracked, tailOf } from './context.ts';
+import { resourceEnvOf, runTracked, tailOf } from './context.ts';
 
 const ROOT_MARKER = 'changeover-root.done';
 const WORKTREE_MARKER = 'changeover-worktree.done';
@@ -26,7 +26,7 @@ const runHook = async (
         command: 'sh',
         args: ['-c', command],
         cwd,
-        env: {},
+        env: resourceEnvOf(job),
         inherit: job.manifest.envAllowlist,
         logPath,
       },

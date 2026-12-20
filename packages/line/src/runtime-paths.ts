@@ -24,6 +24,9 @@ export const PORT_ENV = 'GENBA_PORT';
 export const CELL_TOKEN_ENV = 'GENBA_CELL_TOKEN';
 export const DAEMON_URL_ENV = 'GENBA_DAEMON_URL';
 export const REPO_ROOT_ENV = 'GENBA_REPO_ROOT';
+export const SLOT_ENV = 'GENBA_SLOT';
+export const PORT_BASE_ENV = 'GENBA_PORT_BASE';
+export const DB_NAME_ENV = 'GENBA_DB_NAME';
 
 // Names come from order files and line YAML, so they must not escape their folder.
 export const isAssetName = (name: string): boolean =>
@@ -56,6 +59,15 @@ export const portOf = (value: string | undefined): number | null => {
 
 export const daemonUrlOf = (port: number): string =>
   `http://${DAEMON_HOST}:${port}`;
+
+export const dbNameOf = (project: string, slotIndex: number): string => {
+  const sanitized = project
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `${sanitized === '' ? 'genba' : sanitized}_slot_${slotIndex}`;
+};
 
 export const toPosixPath = (path: string): string => path.replaceAll('\\', '/');
 

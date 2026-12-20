@@ -7,12 +7,14 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { ensurePrivateDir } from '@repo/host/fs/private-dir';
+import { parseRepoManifest } from '@repo/line/manifest';
 import {
   ADDR_FILE,
   CLI_TOKEN_FILE,
   DAEMON_HOST,
   DATA_DIR,
   DB_FILE,
+  MANIFEST_PATH,
   PORT_ENV,
   daemonUrlOf,
   portOf,
@@ -26,6 +28,16 @@ import { MAX_BODY_BYTES, RECONCILE_MS, TOKEN_BYTES } from './config.ts';
 import { createSupervisor } from './application/services/cells/supervisor.ts';
 
 const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
+
+const projectOf = (readRepo: (path: string) => string | undefined): string => {
+  const raw = readRepo(MANIFEST_PATH);
+  if (raw === undefined) return 'genba';
+  try {
+    return parseRepoManifest(JSON.parse(raw)).project;
+  } catch {
+    return 'genba';
+  }
+};
 
 export type FactoryOptions = {
   repoRoot: string;
@@ -50,12 +62,13 @@ export const startFactory = async ({
     console.error('a genba daemon already serves this repo');
     return 1;
   }
+  const readRepo = (path: string): string | undefined => {
+    const full = join(root, path);
+    return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
+  };
   const { events, context } = createFactoryCore({
     dbPath: join(dataDir, DB_FILE),
-    readRepo: (path) => {
-      const full = join(root, path);
-      return existsSync(full) ? readFileSync(full, 'utf8') : undefined;
-    },
+    readRepo,
   });
   const cliToken = newToken();
   const stopped = Promise.withResolvers<void>();
@@ -108,6 +121,7 @@ export const startFactory = async ({
     daemonUrl,
     cellCommand: [...selfCommand, cellVerb],
     newToken,
+    project: projectOf(readRepo),
   });
   appRef.current = createApp(
     createTransport({

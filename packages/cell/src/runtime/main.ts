@@ -2,10 +2,35 @@ import { createLoopbackApi } from '../adapters/http/loopback-api.ts';
 import {
   CELL_TOKEN_ENV,
   DAEMON_URL_ENV,
+  DB_NAME_ENV,
+  PORT_BASE_ENV,
   REPO_ROOT_ENV,
+  SLOT_ENV,
 } from '@repo/line/runtime-paths';
+import type { CellResources } from './context.ts';
 import { cellDepsOf } from './deps.ts';
 import { runCellLoop } from './loop.ts';
+
+const parseResources = (env: NodeJS.ProcessEnv): CellResources | undefined => {
+  const slotRaw = env[SLOT_ENV];
+  const portBaseRaw = env[PORT_BASE_ENV];
+  const dbName = env[DB_NAME_ENV];
+  if (slotRaw === undefined || portBaseRaw === undefined || !dbName) {
+    return undefined;
+  }
+  const slotIndex = Number(slotRaw);
+  const portBase = Number(portBaseRaw);
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    !Number.isInteger(portBase) ||
+    portBase < 1 ||
+    portBase > 65_535
+  ) {
+    return undefined;
+  }
+  return { slotIndex, portBase, dbName };
+};
 
 export const runCell = async (cellId: string): Promise<number> => {
   const url = process.env[DAEMON_URL_ENV];
@@ -26,6 +51,7 @@ export const runCell = async (cellId: string): Promise<number> => {
       repoRoot,
       api,
       signal: stop.signal,
+      resources: parseResources(process.env),
       trackRunner: async (runner) => {
         await api.request('POST', '/cells/runner', { runner });
       },

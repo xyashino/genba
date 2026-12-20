@@ -386,7 +386,10 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     });
     expect(events.find((e) => e['event'] === 'start')!['genbaEnv']).toEqual([
       'GENBA_CYCLE_TOKEN',
+      'GENBA_DB_NAME',
       'GENBA_OPERATOR_URL',
+      'GENBA_PORT_BASE',
+      'GENBA_SLOT',
     ]);
   });
 
@@ -770,7 +773,10 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       expect(starts.map((e) => e['interactive'])).toEqual([true, true]);
       expect(starts[0]!['genbaEnv']).toEqual([
         'GENBA_CYCLE_TOKEN',
+        'GENBA_DB_NAME',
         'GENBA_OPERATOR_URL',
+        'GENBA_PORT_BASE',
+        'GENBA_SLOT',
       ]);
       genba('stop');
       expect(readFileSync(herdrLog, 'utf8')).toMatch(/^workspace close /m);

@@ -18,6 +18,7 @@ import type { JobContext, ProcessEnd, Workspace } from './context.ts';
 import {
   herdrOf,
   readIfPresent,
+  resourceEnvOf,
   roleOf,
   runTracked,
   stationDirOf,
@@ -380,7 +381,7 @@ export const runAgent = async (
       {
         ...line,
         cwd: workspace.path,
-        env: session.env,
+        env: { ...resourceEnvOf(job), ...session.env },
         inherit: [
           ...job.catalog.authEnv(agent.runner),
           ...job.manifest.envAllowlist,
