@@ -20,6 +20,7 @@ const RECONNECT_MAX_MS = 2_000;
 const PID_WAIT_MS = 10_000;
 const KILL_AFTER_MS = 5_000;
 const LOG_LINES = '500';
+const LOGS_TAB = 'logs';
 const LOST_EXIT = -1;
 const MAX_NAME_LEN = 32;
 const MAX_LABEL_LEN = 64;
@@ -244,6 +245,60 @@ const sanitizeLabel = (value: string): string =>
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, MAX_LABEL_LEN);
+
+const splitCommand = (command: string): string[] => {
+  const tokens: string[] = [];
+  let current = '';
+  let inToken = false;
+  let quote: "'" | '"' | undefined;
+
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = undefined;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = undefined;
+      } else if (ch === '\\' && i + 1 < command.length) {
+        const next = command[i + 1]!;
+        if (next === '"' || next === '\\') {
+          current += next;
+          i += 1;
+        } else {
+          current += ch;
+        }
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (inToken) {
+        tokens.push(current);
+        current = '';
+        inToken = false;
+      }
+      continue;
+    }
+    inToken = true;
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '\\' && i + 1 < command.length) {
+      current += command[i + 1]!;
+      i += 1;
+    } else {
+      current += ch;
+    }
+  }
+  if (inToken) tokens.push(current);
+  return tokens;
+};
 
 const paneSpecOf = (
   spec: RunSpec,
@@ -609,6 +664,76 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
     return result.stdout;
   };
 
+  const hasLiveLogsTerminal = async (workspace: string): Promise<boolean> => {
+    const result = await processes.run(
+      HC,
+      [
+        'ls',
+        '--json',
+        '--label',
+        'genba=true',
+        '--label',
+        `genba_workspace=${workspace}`,
+        '--label',
+        `herdr.tab=${LOGS_TAB}`,
+      ],
+      deps.repoRoot,
+    );
+    if (result.exitCode !== 0) return false;
+    const parsed = parseJsonObject(result.stdout);
+    if (parsed === undefined || !Array.isArray(parsed['terminals'])) {
+      return false;
+    }
+    return parsed['terminals'].some(
+      (item) =>
+        isRecord(item) &&
+        typeof item['address'] === 'string' &&
+        (item['state'] === undefined || item['state'] === 'live'),
+    );
+  };
+
+  const ensureLogsTerminal = async (
+    workspace: string,
+    logsCommand: string,
+  ): Promise<void> => {
+    const logsArgv = splitCommand(logsCommand);
+    if (logsArgv.length === 0) return;
+    try {
+      if (await hasLiveLogsTerminal(workspace)) return;
+      await processes.run(
+        HC,
+        [
+          'run',
+          '--bg',
+          '--json',
+          '--no-parent',
+          '--no-notify',
+          '--cwd',
+          deps.repoRoot,
+          '--name',
+          sanitizeName(`${workspace}-${LOGS_TAB}`, LOGS_TAB),
+          '--label',
+          'genba=true',
+          '--label',
+          `genba_tab=${LOGS_TAB}`,
+          '--label',
+          `genba_workspace=${workspace}`,
+          '--label',
+          `herdr.space=${workspace}`,
+          '--label',
+          `herdr.tab=${LOGS_TAB}`,
+          '--label',
+          `where=${workspace} / ${LOGS_TAB}`,
+          '--',
+          ...logsArgv,
+        ],
+        deps.repoRoot,
+      );
+    } catch {
+      // Best-effort: failing to spawn the logs tab must not block the station run.
+    }
+  };
+
   const killTerminal = async (address: string): Promise<void> => {
     try {
       await processes.run(HC, ['kill', address], deps.repoRoot);
@@ -686,6 +811,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       const name = sanitizeName(spec.pane.tab, id);
       const workspace = sanitizeLabel(spec.pane.workspace);
       const tab = sanitizeLabel(spec.pane.tab);
+      await ensureLogsTerminal(workspace, spec.pane.logsCommand);
       const args = [
         'run',
         '--bg',
@@ -706,6 +832,8 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         `herdr.space=${workspace}`,
         '--label',
         `herdr.tab=${tab}`,
+        '--label',
+        `where=${workspace} / ${tab}`,
         '--',
         ...deps.execCommand,
         specPath,
