@@ -273,7 +273,7 @@ const ensureHerdrRunning = async (
   if (!state.checked) {
     const check = await herdrCheck(deps, root);
     state.checked = true;
-    state.ok = check.level === 'ok';
+    state.ok = check.level !== 'fail';
   }
   return state.ok;
 };
