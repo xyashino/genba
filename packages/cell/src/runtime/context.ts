@@ -16,7 +16,10 @@ import {
 import type { ForgePort } from '../ports/forge.port.ts';
 import type { FsPort, LockPort } from '@repo/host/ports/fs.port';
 import type { GitPort } from '../ports/git.port.ts';
-import type { OperatorEndpointPort } from '../ports/operator.port.ts';
+import type {
+  OperatorEndpointPort,
+  OperatorHandler,
+} from '../ports/operator.port.ts';
 import type {
   RunHandle,
   RunnerCatalogPort,
@@ -27,6 +30,27 @@ import type { JobAssignment } from '@repo/contracts/jobs.contract';
 import { redactSecrets } from '@repo/line/secrets';
 
 const TAIL_CHARS = 4_000;
+export const MAX_WARM_RETRIES = 2;
+
+export type WarmSession = {
+  handle: RunHandle;
+  orderId: string;
+  stationId: string;
+  runner: string;
+  model?: string;
+  profile: string;
+  permission: 'read' | 'write';
+  command: string;
+  warmRetriesUsed: number;
+  setHandler: (handler: OperatorHandler) => void;
+  closeEndpoint: () => Promise<void>;
+};
+
+export type WarmSessionHolder = {
+  get: () => WarmSession | undefined;
+  set: (session: WarmSession | undefined) => void;
+  teardown: () => Promise<void>;
+};
 
 export type CellDeps = {
   cellId: string;
@@ -51,6 +75,7 @@ export type CellDeps = {
   herdr?: HerdrMode;
   replacesSha?: string;
   fallbackLine?: { name: string; text: string };
+  warmSession?: WarmSessionHolder;
 };
 
 export type JobContext = CellDeps & {
@@ -74,7 +99,7 @@ export type ProcessEnd =
 
 export class CellStopped extends Error {}
 
-const raceEnd = async (
+export const raceEnd = async (
   deps: CellDeps,
   handle: RunHandle,
   command: string,

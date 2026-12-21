@@ -21,6 +21,10 @@ export const createRoutingRunner = (
     },
     abort: (handle) => ownerOf(handle.id).abort(handle),
     wait: (handle) => ownerOf(handle.id).wait(handle),
+    send: (handle, text) =>
+      ownerOf(handle.id).send?.(handle, text) ?? Promise.resolve(false),
+    interrupt: (handle) =>
+      ownerOf(handle.id).interrupt?.(handle) ?? Promise.resolve(false),
     closeFinished: async () => {
       await headless.closeFinished?.();
       await pane.closeFinished?.();

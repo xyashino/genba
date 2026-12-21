@@ -21,7 +21,13 @@ import type { RunSummary } from '@repo/line/memory';
 import type { ClockPort } from '@repo/host/ports/clock.port';
 import { ApiError, ApiUnreachableError } from '../ports/loopback-api.port.ts';
 import type { LoopbackApiPort } from '../ports/loopback-api.port.ts';
-import type { CellDeps, JobContext } from './context.ts';
+import type {
+  CellDeps,
+  JobContext,
+  WarmSession,
+  WarmSessionHolder,
+} from './context.ts';
+import type { LineDefinition } from '@repo/line/line';
 import { CellStopped, deliversOf, loadLine, loadManifest } from './context.ts';
 import { writeLocalRun } from './local-run.ts';
 import { runDeliverStation, runEscalation } from './station-deliver.ts';
@@ -322,6 +328,43 @@ const report = async (
   }
 };
 
+const createWarmSessionHolder = (deps: LoopDeps): WarmSessionHolder => {
+  let current: WarmSession | undefined;
+  return {
+    get: () => current,
+    set: (session) => {
+      current = session;
+    },
+    teardown: async () => {
+      const session = current;
+      if (session === undefined) return;
+      current = undefined;
+      await deps.runner.abort(session.handle).catch(() => false);
+      await session.closeEndpoint().catch(() => undefined);
+      await deps.trackRunner(null).catch(() => undefined);
+    },
+  };
+};
+
+const shouldTeardownBefore = (
+  session: WarmSession,
+  assignment: JobAssignment,
+  line: LineDefinition,
+): boolean => {
+  if (session.orderId !== assignment.order.id) return true;
+  const { stationId } = assignment.job;
+  if (
+    stationId === ESCALATE_STATION ||
+    stationId === MECHANIC_STATION ||
+    stationId === DELIVER_STATION
+  ) {
+    return true;
+  }
+  const station = line.stations.find((entry) => entry.id === stationId);
+  if (station?.kind === 'inspection') return false;
+  return stationId !== session.stationId;
+};
+
 const runJob = async (
   deps: LoopDeps,
   assignment: JobAssignment,
@@ -335,22 +378,31 @@ const runJob = async (
   let caughtError: unknown;
   try {
     const manifest = await loadManifest(deps.fs, deps.repoRoot);
+    const line = await loadLine(
+      deps.fs,
+      deps.repoRoot,
+      order.line,
+      manifest?.operators,
+      deps.fallbackLine,
+    );
+    const active = deps.warmSession?.get();
+    if (
+      active !== undefined &&
+      shouldTeardownBefore(active, assignment, line)
+    ) {
+      await deps.warmSession?.teardown();
+    }
     run = await runStation({
       ...deps,
       note,
       assignment,
       manifest,
-      line: await loadLine(
-        deps.fs,
-        deps.repoRoot,
-        order.line,
-        manifest?.operators,
-        deps.fallbackLine,
-      ),
+      line,
     });
   } catch (error) {
     // A stopping Cell reports nothing: the daemon requeues the job once this process is gone.
     if (error instanceof CellStopped || deps.signal.aborted) {
+      await deps.warmSession?.teardown();
       await archiveOrNote(deps, assignment, note);
       await archiveError(deps, assignment, error, note);
       return;
@@ -404,35 +456,41 @@ const runJob = async (
 };
 
 export const runCellLoop = async (input: LoopDeps): Promise<void> => {
-  const deps: LoopDeps = {
+  const base: LoopDeps = {
     ...input,
     log: (line) => input.log(redactSecrets(line)),
   };
+  const warmSession = input.warmSession ?? createWarmSessionHolder(base);
+  const deps: LoopDeps = { ...base, warmSession };
   let unreachable = 0;
-  while (!deps.signal.aborted) {
-    try {
-      const reply = claimJobContract.out[200].parse(
-        await deps.api.request('POST', '/cells/claims', {
-          cellId: deps.cellId,
-        }),
-      );
-      unreachable = 0;
-      if (reply.assignment === null) {
+  try {
+    while (!deps.signal.aborted) {
+      try {
+        const reply = claimJobContract.out[200].parse(
+          await deps.api.request('POST', '/cells/claims', {
+            cellId: deps.cellId,
+          }),
+        );
+        unreachable = 0;
+        if (reply.assignment === null) {
+          await deps.clock.sleep(IDLE_MS);
+        } else {
+          await runJob(deps, reply.assignment);
+        }
+      } catch (error) {
+        if (error instanceof ReportLost) return;
+        if (error instanceof ApiUnreachableError) {
+          unreachable += 1;
+          if (unreachable >= MAX_UNREACHABLE) return;
+        } else if (error instanceof ApiError && error.status === 401) {
+          return;
+        } else {
+          deps.log(error instanceof Error ? error.message : String(error));
+        }
         await deps.clock.sleep(IDLE_MS);
-      } else {
-        await runJob(deps, reply.assignment);
       }
-    } catch (error) {
-      if (error instanceof ReportLost) return;
-      if (error instanceof ApiUnreachableError) {
-        unreachable += 1;
-        if (unreachable >= MAX_UNREACHABLE) return;
-      } else if (error instanceof ApiError && error.status === 401) {
-        return;
-      } else {
-        deps.log(error instanceof Error ? error.message : String(error));
-      }
-      await deps.clock.sleep(IDLE_MS);
     }
+  } finally {
+    await warmSession.teardown();
   }
 };
