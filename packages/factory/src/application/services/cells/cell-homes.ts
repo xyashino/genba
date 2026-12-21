@@ -41,7 +41,7 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
       JSON.parse(await deps.fs.readText(at(MANIFEST_PATH))) as unknown,
     );
 
-  // Cleanup must finish even when herdr is down.
+  // Cleanup must finish even when hc is unavailable.
   const dropWorkspace = async (cellId: string): Promise<void> => {
     try {
       const { project } = await manifest();
