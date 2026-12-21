@@ -23,6 +23,7 @@ const ADAPTERS: readonly RunnerAdapter[] = [
 ];
 const PROBE_TIMEOUT_MS = 15_000;
 const SPAWN_FAILED_EXIT = 127;
+const PLAIN_SHELL_TOKEN_RE = /^[A-Za-z0-9_./:@=+-]+$/;
 
 export type BinaryProbe = (binary: string) => Promise<boolean>;
 
@@ -77,6 +78,14 @@ const modesOf = (adapter: RunnerAdapter): readonly RunnerMode[] => {
   if (adapter.buildInteractiveCommand !== undefined) modes.push('interactive');
   return modes;
 };
+
+const quoteShellArg = (token: string): string =>
+  PLAIN_SHELL_TOKEN_RE.test(token)
+    ? token
+    : `'${token.replaceAll("'", "'\\''")}'`;
+
+const formatShellCommand = (argv: readonly string[]): string =>
+  argv.map(quoteShellArg).join(' ');
 
 export const createRunnerCatalog = (
   binaryProbe: BinaryProbe = onPath,
@@ -151,6 +160,23 @@ export const createRunnerCatalog = (
       if (argv === undefined) return undefined;
       const [command = '', ...args] = argv;
       return { command, args };
+    },
+    interactiveLaunch: (name, options = {}) => {
+      const adapter = byName.get(name);
+      if (adapter?.buildInteractiveLaunch === undefined) return undefined;
+      const argv = adapter.buildInteractiveLaunch({
+        model: options.model,
+        permission: options.permission ?? 'write',
+      });
+      const [command = '', ...args] = argv;
+      return {
+        command,
+        args,
+        shellCommand: formatShellCommand(argv),
+        ...(adapter.terminalProfile === undefined
+          ? {}
+          : { terminal: adapter.terminalProfile }),
+      };
     },
     parseOutput: (name, log) => {
       const adapter = byName.get(name);

@@ -250,6 +250,7 @@ const makeCatalog = (): RunnerCatalogPort => ({
   restrictsReadMode: () => true,
   authEnv: () => [],
   commandLine: () => ({ command: 'claude', args: [] }),
+  interactiveLaunch: () => undefined,
   parseOutput: () => undefined,
 });
 

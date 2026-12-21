@@ -65,6 +65,25 @@ export type CommandOptions = {
   headless?: boolean;
 };
 
+export type InteractiveLaunchOptions = {
+  model?: string;
+  permission?: 'read' | 'write';
+};
+
+export type TerminalProfile = {
+  ready?: 'quiet';
+  submit?: string;
+  stop?: string;
+  pasteGapMs?: number;
+};
+
+export type InteractiveLaunchSpec = {
+  command: string;
+  args: readonly string[];
+  shellCommand: string;
+  terminal?: TerminalProfile;
+};
+
 export type TokenUsage = {
   inputTokens: number;
   outputTokens: number;
@@ -149,5 +168,13 @@ export type RunnerCatalogPort = {
     promptFile: string,
     options?: CommandOptions,
   ): CommandLine | undefined;
+  /**
+   * Builds a prompt-less interactive launch spec and POSIX shell command.
+   * Returns `undefined` if the runner is unknown or lacks `buildInteractiveLaunch`.
+   */
+  interactiveLaunch(
+    name: string,
+    options?: InteractiveLaunchOptions,
+  ): InteractiveLaunchSpec | undefined;
   parseOutput(name: string, log: string): RunnerReport | undefined;
 };

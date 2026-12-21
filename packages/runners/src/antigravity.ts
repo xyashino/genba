@@ -24,7 +24,7 @@ const resultSchema = z.object({
   usage: usageSchema.optional(),
 });
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['--model', model];
 
 const parseOutput = (log: string): RunnerReport => {
@@ -81,6 +81,15 @@ export const antigravityRunner: RunnerAdapter = {
     '-i',
     promptFor(spec.promptFile),
   ],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
+    '--new-project',
+    '--mode',
+    'auto',
+    '--dangerously-skip-permissions',
+    ...modelArgs(spec),
+  ],
+  terminalProfile: { ready: 'quiet' },
   buildHeadlessCommand: (spec) => [
     BINARY,
     '--new-project',
