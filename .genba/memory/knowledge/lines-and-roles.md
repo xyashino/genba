@@ -63,7 +63,8 @@ sources:
   - .genba/memory/decisions/20261221-191600-runners-rename-herdr-app-spaces.md
   - .genba/memory/decisions/20261221-185327-genba-simplify-herdr-config.md
   - .genba/memory/decisions/20261221-213500-genba-require-herdr-core.md
-verifiedAt: bb2527e
+  - .genba/memory/decisions/20261221-213702-runners-add-blocked-agent-detection.md
+verifiedAt: 56e9352
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -138,6 +139,7 @@ Omitted `--feedback` / `--diagnosis` reads `audit.md` / `diagnosis.md`. Exit cod
 - Mechanic agent: `job.line.mechanic ?? job.manifest.mechanic` (`mechanic-agent.ts`).
 - Per Cell: timeline `.genba-local/cells/<cell>/events.jsonl`, process log `.genba-local/logs/<cell>.log`. Legacy `herdr: 'old'` runner and workspace creation on `CellHomes.open` were removed. Crash preserves `crash.jsonl`.
 - `RunnerPort.closeFinished?.()` removes the finished terminal best-effort via `hc rm` (`herdr-core.ts`) after `archiveOrNote` when `DELIVER_STATION` passes (`routing.ts` forwards to headless and core runners); rejections log a `tab close failed` timeline note. Non-final transitions, failures, and escalations keep the terminal open.
+- Agent status & blocked detection: `RunSpec.onStatus` emits deduplicated `(status, turn, msg)` transitions (`working`, `idle`, `done`, `blocked`, `error`) from `herdr-core` (`hc events`, snapshot sync, `hc get` fallback; forwarded by `routing.ts`, ignored by `headless.ts`). `station-operator.ts` logs redacted `agent status` notes via `job.note`, rebinds the callback on warm retries via `WarmSession.setStatusHandler`, debounces `blocked` for `BLOCKED_DEBOUNCE_MS = 3_000` (cancelled if status leaves `blocked` or report is accepted), and races it in `ProcessEnd`/`raceEnd`/`runTracked`. On sustained `blocked`, warm sessions abort before reading `step.log` so `hc read --lines 500` captures the screen tail: `turn === 0` returns `env_error` (skips Mechanic) and `turn > 0` returns `blocked` (Draft PR + Andon handoff), both with redacted tail.
 - Warm retries: `loop.ts` owns `WarmSessionHolder` lifecycle (`context.ts`, `MAX_WARM_RETRIES = 2`), parking live sessions across `inspection` stations and tearing down before a different order, different operator station, `mechanic`, `deliver`, `escalate`, stop signal, or loop exit. `station-operator.ts` reuses an eligible session (same order/station/runner/model/profile/permission, non-empty feedback, under cap) via `interrupt` then `send` without logging raw feedback text; absent/`false` `send` or hitting the cap falls back to cold `abort` + `start`. `headless.ts` stays cold-only.
 - `genba watch --full [--clear] [--cell <name>] [--order <slug>]` replays saved Cell entries then streams live (no daemon needed). `--clear` emits `\x1b[2J\x1b[3J\x1b[H` before the header only on a TTY; `logsCommandOf` passes it for `herdr` `logs` tabs, and `genba watch --clear` without `--full` is rejected.
 - `archive()` copies `.cell/<station>/` and hook logs (excluding `*.sh*`, secrets redacted, mode `0o600`) to `.genba-local/runs/<orderId>/<stationId>/<jobId>/` best-effort per directory and per file before reporting or aborting (`loop.ts`). Missing `step.log` and `gate.log` are skipped silently; other read/write errors record an `archive failed` timeline note and continue. Unexpected errors and aborts (`CellStopped` or aborted signal) with a non-empty message also write redacted `error.txt` (`0o600`).

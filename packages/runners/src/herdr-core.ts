@@ -8,7 +8,12 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ProcessPort } from '@repo/host/ports/process.port';
-import type { RunHandle, RunnerPort, RunSpec } from './runner.port.ts';
+import type {
+  AgentStatus,
+  RunHandle,
+  RunnerPort,
+  RunSpec,
+} from './runner.port.ts';
 import { childEnvOf } from './child-env.ts';
 import type { PaneSpec } from './pane-exec.ts';
 
@@ -35,6 +40,13 @@ const EVENT_KINDS = new Set<string>([
   'removed',
 ]);
 const TERMINAL_END_KINDS = new Set<string>(['finished', 'removed', 'lost']);
+const AGENT_STATUSES = new Set<string>([
+  'working',
+  'idle',
+  'done',
+  'blocked',
+  'error',
+]);
 
 export type HerdrCoreFactKind =
   'created' | 'status' | 'turn' | 'finished' | 'lost' | 'restarted' | 'removed';
@@ -96,6 +108,11 @@ type CoreRun = {
   pid: number;
   aborted: boolean;
   ended?: RunEnd;
+  turn: number;
+  lastStatus?: AgentStatus;
+  lastStatusTurn?: number;
+  lastStatusMsg?: string;
+  onStatus?: RunSpec['onStatus'];
   waiters: Set<() => void>;
   screenSave?: Promise<void>;
   finishing?: Promise<void>;
@@ -124,6 +141,64 @@ const stringOrNull = (value: unknown): string | null | undefined => {
 
 const isFactKind = (value: unknown): value is HerdrCoreFactKind =>
   typeof value === 'string' && EVENT_KINDS.has(value);
+
+const isAgentStatus = (value: unknown): value is AgentStatus =>
+  typeof value === 'string' && AGENT_STATUSES.has(value);
+
+const agentStatusOf = (
+  value: unknown,
+): { status: AgentStatus; msg?: string } | undefined => {
+  if (isAgentStatus(value)) return { status: value };
+  if (!isRecord(value)) return undefined;
+  const raw = value['state'] ?? value['status'];
+  if (!isAgentStatus(raw)) return undefined;
+  const msg = typeof value['msg'] === 'string' ? value['msg'] : undefined;
+  return msg !== undefined ? { status: raw, msg } : { status: raw };
+};
+
+const recordStatus = (
+  run: CoreRun,
+  status: AgentStatus,
+  msg?: string,
+): void => {
+  if (run.aborted || run.ended !== undefined) return;
+  if (
+    run.lastStatus === status &&
+    run.lastStatusTurn === run.turn &&
+    run.lastStatusMsg === msg
+  ) {
+    return;
+  }
+  run.lastStatus = status;
+  run.lastStatusTurn = run.turn;
+  run.lastStatusMsg = msg;
+  run.onStatus?.({
+    status,
+    turn: run.turn,
+    ...(msg !== undefined ? { msg } : {}),
+  });
+};
+
+const applyTerminalSnapshot = (
+  run: CoreRun,
+  item: Record<string, unknown>,
+): void => {
+  if (typeof item['turn'] === 'number' && Number.isFinite(item['turn'])) {
+    run.turn = item['turn'];
+  }
+  if (item['state'] === 'finished') {
+    run.ended = {
+      kind: 'finished',
+      exitCode: numberOrNull(item['exit_code']),
+    };
+    wakeRun(run);
+    return;
+  }
+  const parsed = agentStatusOf(item['status']);
+  if (parsed !== undefined) {
+    recordStatus(run, parsed.status, parsed.msg);
+  }
+};
 
 const statusOf = (value: unknown): HerdrCoreFactStatus | undefined => {
   if (!isRecord(value) || typeof value['state'] !== 'string') return undefined;
@@ -446,13 +521,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       seen.add(item['address']);
       const run = findRunByAddress(item['address']);
       if (run === undefined) continue;
-      if (item['state'] === 'finished') {
-        run.ended = {
-          kind: 'finished',
-          exitCode: numberOrNull(item['exit_code']),
-        };
-        wakeRun(run);
-      }
+      applyTerminalSnapshot(run, item);
     }
     if (!markMissing) return;
     for (const run of runs.values()) {
@@ -544,14 +613,30 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
 
     emitFact(kind, address, data, seq);
 
-    if (TERMINAL_END_KINDS.has(kind)) {
-      const run = findRunByAddress(address);
-      if (run !== undefined) {
+    const run = findRunByAddress(address);
+    if (run !== undefined) {
+      if (TERMINAL_END_KINDS.has(kind)) {
         run.ended = {
           kind,
           exitCode: numberOrNull(data?.['exit_code']),
         };
         wakeRun(run);
+      } else {
+        if (
+          typeof data?.['turn'] === 'number' &&
+          Number.isFinite(data['turn'])
+        ) {
+          run.turn = data['turn'];
+        }
+        if (kind === 'status') {
+          const parsed = agentStatusOf(data?.['status']) ?? agentStatusOf(data);
+          if (parsed !== undefined) {
+            const msg =
+              parsed.msg ??
+              (typeof data?.['msg'] === 'string' ? data['msg'] : undefined);
+            recordStatus(run, parsed.status, msg);
+          }
+        }
       }
     }
   };
@@ -647,11 +732,8 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       );
       if (result.exitCode !== 0) return;
       const parsed = parseJsonObject(result.stdout);
-      if (parsed !== undefined && parsed['state'] === 'finished') {
-        run.ended = {
-          kind: 'finished',
-          exitCode: numberOrNull(parsed['exit_code']),
-        };
+      if (parsed !== undefined) {
+        applyTerminalSnapshot(run, parsed);
       }
     } catch {
       // Best-effort: fallback probe failure retries on next bounded tick.
@@ -895,6 +977,8 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         exitFile,
         pid,
         aborted: false,
+        turn: 0,
+        onStatus: spec.onStatus,
         waiters: new Set(),
       });
       return { id, pid, marker: specPath };

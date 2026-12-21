@@ -17,7 +17,7 @@ import type {
 } from '../herdr-core.ts';
 import { runPaneSpec } from '../pane-exec.ts';
 import { createRoutingRunner } from '../routing.ts';
-import type { RunnerPort } from '../runner.port.ts';
+import type { AgentStatusEvent, RunnerPort } from '../runner.port.ts';
 
 const PRINT_ENV_AND_CHECK_SPEC = [
   'const fs = require("node:fs");',
@@ -1540,5 +1540,163 @@ describe('herdr-core runner', () => {
 
     expect(closeHeadless).toHaveBeenCalledTimes(1);
     expect(closeCore).toHaveBeenCalledTimes(1);
+  });
+
+  it('tracks status and turn events, deduplicates repeats, and stops after abort', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-status-'));
+    const events = createFakeEventStream();
+    const statuses: AgentStatusEvent[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      onStatus: (event) => statuses.push(event),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+      },
+    });
+    events.emitEvent('status', 't7', 1, { state: 'working', msg: 'editing' });
+    events.emitEvent('status', 't7', 2, { state: 'working', msg: 'editing' });
+    events.emitEvent('status', 't7', 3, { status: 'unknown-state' });
+    events.emitEvent('turn', 't7', 4, { turn: 1 });
+    events.emitEvent('status', 't7', 5, { status: 'blocked', msg: 'confirm?' });
+    events.emitEvent('status', 't7', 6, { state: 'done' });
+    await runner.abort(handle);
+    events.emitEvent('status', 't7', 7, { state: 'error', msg: 'after abort' });
+
+    expect(statuses).toEqual([
+      { status: 'working', turn: 0, msg: 'editing' },
+      { status: 'blocked', turn: 1, msg: 'confirm?' },
+      { status: 'done', turn: 1 },
+    ]);
+  });
+
+  it('reports status and turn from hc get fallback when event stream drops', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-status-get-'));
+    const streams: FakeStreamController[] = [];
+    const statuses: AgentStatusEvent[] = [];
+    let getCalls = 0;
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        [],
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onGet: async () => {
+            getCalls += 1;
+            if (getCalls === 1) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify({
+                  address: 't7',
+                  state: 'live',
+                  turn: 2,
+                  status: { state: 'blocked', msg: 'awaiting approval' },
+                }),
+                stderr: '',
+              };
+            }
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                address: 't7',
+                state: 'finished',
+                exit_code: 0,
+              }),
+              stderr: '',
+            };
+          },
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => {
+        const ctrl = createFakeEventStream();
+        streams.push(ctrl);
+        if (streams.length === 2) {
+          queueMicrotask(() => ctrl.drop());
+        }
+        return ctrl.stream;
+      },
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      onStatus: (event) => statuses.push(event),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+      },
+    });
+    const waitPromise = runner.wait(handle);
+    streams[0]!.drop();
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+    await runner.closeFinished?.();
+
+    expect(outcome).toEqual({ exitCode: 0 });
+    expect(statuses).toEqual([
+      { status: 'blocked', turn: 2, msg: 'awaiting approval' },
+    ]);
+  });
+
+  it('forwards onStatus through routing runner to core and ignores it in headless', async () => {
+    const received: string[] = [];
+    const headless: RunnerPort = {
+      start: async () => ({ id: 'h-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+    };
+    const core: RunnerPort = {
+      start: async (spec) => {
+        spec.onStatus?.({ status: 'working', turn: 0 });
+        return { id: 'c-1' };
+      },
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+    };
+    const routed = createRoutingRunner(headless, core);
+    const onStatus = (event: AgentStatusEvent): void => {
+      received.push(`${event.status}:${event.turn}`);
+    };
+
+    await routed.start({
+      command: 'echo',
+      args: [],
+      cwd: '/tmp',
+      env: {},
+      logPath: '/tmp/h.log',
+      onStatus,
+    });
+    await routed.start({
+      command: 'echo',
+      args: [],
+      cwd: '/tmp',
+      env: {},
+      logPath: '/tmp/c.log',
+      onStatus,
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+
+    expect(received).toEqual(['working:0']);
   });
 });

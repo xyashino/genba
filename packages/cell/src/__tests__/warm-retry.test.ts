@@ -441,6 +441,7 @@ describe('warm retry', () => {
       setHandler: (next) => {
         handlers.current = next;
       },
+      setStatusHandler: () => undefined,
       closeEndpoint: async () => {
         closes.push('close-1');
       },
@@ -515,6 +516,7 @@ describe('warm retry', () => {
       setHandler: (next) => {
         handlers.current = next;
       },
+      setStatusHandler: () => undefined,
       closeEndpoint: async () => {
         closes.push('close-1');
       },
@@ -597,6 +599,7 @@ describe('warm retry', () => {
       command: 'claude',
       warmRetriesUsed: 0,
       setHandler: () => undefined,
+      setStatusHandler: () => undefined,
       closeEndpoint: async () => {
         events.push(`close:${id}`);
       },

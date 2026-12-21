@@ -43,6 +43,7 @@ export type WarmSession = {
   command: string;
   warmRetriesUsed: number;
   setHandler: (handler: OperatorHandler) => void;
+  setStatusHandler: (handler: RunSpec['onStatus']) => void;
   closeEndpoint: () => Promise<void>;
 };
 
@@ -94,7 +95,8 @@ export type Workspace = {
 export type ProcessEnd =
   | { kind: 'exited'; exitCode: number }
   | { kind: 'timeout' }
-  | { kind: 'signalled' };
+  | { kind: 'signalled' }
+  | { kind: 'blocked'; turn: number; msg?: string };
 
 export class CellStopped extends Error {}
 
@@ -104,6 +106,7 @@ export const raceEnd = async (
   command: string,
   timeoutMs: number,
   finished: Promise<unknown>,
+  blocked?: Promise<{ turn: number; msg?: string }>,
 ): Promise<ProcessEnd> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stopped = Promise.withResolvers<'stopped'>();
@@ -116,7 +119,7 @@ export const raceEnd = async (
         command: handle.marker ?? command,
       });
     }
-    const end = await Promise.race([
+    const racers: Promise<ProcessEnd | 'stopped'>[] = [
       deps.runner
         .wait(handle)
         .then(({ exitCode }) => ({ kind: 'exited' as const, exitCode })),
@@ -125,7 +128,13 @@ export const raceEnd = async (
         timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs);
       }),
       stopped.promise,
-    ]);
+    ];
+    if (blocked !== undefined) {
+      racers.push(
+        blocked.then((event) => ({ kind: 'blocked' as const, ...event })),
+      );
+    }
+    const end = await Promise.race(racers);
     if (end === 'stopped') throw new CellStopped();
     return end;
   } finally {
@@ -164,6 +173,7 @@ export const runTracked = async (
   spec: RunSpec,
   timeoutMs: number,
   finished: Promise<unknown> = new Promise(() => undefined),
+  blocked?: Promise<{ turn: number; msg?: string }>,
 ): Promise<ProcessEnd> => {
   if (deps.signal.aborted) throw new CellStopped();
   const handle = await deps.runner.start(spec);
@@ -175,7 +185,14 @@ export const runTracked = async (
   };
   let end: ProcessEnd;
   try {
-    end = await raceEnd(deps, handle, spec.command, timeoutMs, finished);
+    end = await raceEnd(
+      deps,
+      handle,
+      spec.command,
+      timeoutMs,
+      finished,
+      blocked,
+    );
   } catch (error) {
     await sweep();
     throw error;

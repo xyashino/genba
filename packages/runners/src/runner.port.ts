@@ -1,3 +1,11 @@
+export type AgentStatus = 'working' | 'idle' | 'done' | 'blocked' | 'error';
+
+export type AgentStatusEvent = {
+  status: AgentStatus;
+  turn: number;
+  msg?: string;
+};
+
 export type RunSpec = {
   command: string;
   args: readonly string[];
@@ -7,6 +15,7 @@ export type RunSpec = {
   inherit?: readonly string[];
   protectedPrefixes?: readonly string[];
   logPath: string;
+  onStatus?: (event: AgentStatusEvent) => void;
   /** set for an interactive run the user can watch */
   pane?: {
     workspace: string;
