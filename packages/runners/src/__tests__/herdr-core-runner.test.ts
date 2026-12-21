@@ -113,6 +113,11 @@ const fakeHc = (
       stdout: string;
       stderr: string;
     }>;
+    onLogsRun?: (args: readonly string[]) => Promise<{
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+    }>;
     runOutput?: string;
     runExitCode?: number;
   },
@@ -124,6 +129,16 @@ const fakeHc = (
   run: async (_command, args) => {
     calls.push([...args]);
     if (args[0] === 'run') {
+      if (args.includes('herdr.tab=logs')) {
+        if (options?.onLogsRun !== undefined) {
+          return options.onLogsRun(args);
+        }
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({ address: 'tlogs', state: 'live' }),
+          stderr: '',
+        };
+      }
       if ((options?.runExitCode ?? 0) !== 0) {
         return {
           exitCode: options!.runExitCode!,
@@ -245,6 +260,8 @@ describe('herdr-core runner', () => {
         'herdr.space=my-repo-/-cell-1',
         '--label',
         'herdr.tab=Build:Add_Very-Long-Order-Slug-Name-Here',
+        '--label',
+        'where=my-repo-/-cell-1 / Build:Add_Very-Long-Order-Slug-Name-Here',
       ]),
     );
     expect(terminalName).toMatch(/^[a-z0-9_-]{1,32}$/);
@@ -1213,5 +1230,159 @@ describe('herdr-core runner', () => {
     await runner2.abort(handle2);
     await runner2.closeFinished?.();
     expect(secondStream.closed()).toBe(true);
+  });
+
+  it('spawns one logs terminal per workspace with quoted argv and skips duplicates when live', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-logs-'));
+    const calls: string[][] = [];
+    let logsLive = false;
+    const logsRuns: string[][] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onLs: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({
+              terminals: logsLive ? [{ address: 'tlogs', state: 'live' }] : [],
+            }),
+            stderr: '',
+          }),
+          onLogsRun: async (args) => {
+            logsLive = true;
+            logsRuns.push([...args]);
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({ address: 'tlogs', state: 'live' }),
+              stderr: '',
+            };
+          },
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
+    });
+
+    const first = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step1.log'),
+      pane: {
+        workspace: 'my repo / cell 1',
+        tab: 'build-1',
+        logsCommand: "'/tmp/it'\\''s genba' watch --full --clear --cell cell-1",
+        mode: 'core',
+      },
+    });
+    const second = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step2.log'),
+      pane: {
+        workspace: 'my repo / cell 1',
+        tab: 'build-2',
+        logsCommand: "'/tmp/it'\\''s genba' watch --full --clear --cell cell-1",
+        mode: 'core',
+      },
+    });
+
+    await runner.abort(first);
+    await runner.abort(second);
+    await runner.closeFinished?.();
+
+    expect(calls).toContainEqual([
+      'ls',
+      '--json',
+      '--label',
+      'genba=true',
+      '--label',
+      'genba_workspace=my-repo-/-cell-1',
+      '--label',
+      'herdr.tab=logs',
+    ]);
+    expect(logsRuns).toHaveLength(1);
+    const sep = logsRuns[0]!.indexOf('--');
+    const flags = logsRuns[0]!.slice(0, sep);
+    const argv = logsRuns[0]!.slice(sep + 1);
+    expect(flags).toEqual(
+      expect.arrayContaining([
+        'run',
+        '--bg',
+        '--json',
+        '--label',
+        'genba=true',
+        '--label',
+        'genba_workspace=my-repo-/-cell-1',
+        '--label',
+        'genba_tab=logs',
+        '--label',
+        'herdr.space=my-repo-/-cell-1',
+        '--label',
+        'herdr.tab=logs',
+        '--label',
+        'where=my-repo-/-cell-1 / logs',
+      ]),
+    );
+    expect(argv).toEqual([
+      "/tmp/it's genba",
+      'watch',
+      '--full',
+      '--clear',
+      '--cell',
+      'cell-1',
+    ]);
+    expect(calls).not.toContainEqual(['rm', 'tlogs']);
+    expect(calls).not.toContainEqual(['kill', 'tlogs']);
+  });
+
+  it('ignores logs spawn failure so station start still succeeds', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-logs-fail-'));
+    const calls: string[][] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onLs: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({ terminals: [] }),
+            stderr: '',
+          }),
+          onLogsRun: async () => {
+            throw new Error('logs spawn crashed');
+          },
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'genba watch --full --cell cell-1',
+        mode: 'core',
+      },
+    });
+    await runner.abort(handle);
+
+    expect(handle.id).toBe('hc-1');
   });
 });
