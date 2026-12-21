@@ -320,7 +320,7 @@ describe('Cell rebase runtime', () => {
     );
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
-        pane: expect.objectContaining({ tab: `rebase:${SLUG}`, mode: 'core' }),
+        pane: expect.objectContaining({ tab: `rebase:${SLUG}` }),
       }),
     );
   });

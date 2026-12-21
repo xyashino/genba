@@ -109,9 +109,7 @@ const checksOf = async (
     },
     ...(await lineChecks(deps, root, manifest)),
     await memoryCheck(deps, root, manifest),
-    ...(manifest.herdr !== false
-      ? [await herdrCheck(deps, root, manifest.herdr)]
-      : []),
+    ...(manifest.herdr !== false ? [await herdrCheck(deps, root)] : []),
   ];
 };
 

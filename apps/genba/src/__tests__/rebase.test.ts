@@ -45,7 +45,7 @@ const makeRepoWithOrigin = (options?: {
   withRebaseLine?: boolean;
   verify?: string[];
   withRebaserOperator?: boolean;
-  herdr?: false | true | 'old' | 'core';
+  herdr?: false | 'core';
 }): { root: string; origin: string } => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'genba-rebase-')));
   tempDirs.push(base);
@@ -242,9 +242,16 @@ const makeDeps = (
     process: {
       ...baseProcess,
       run: async (command, args, cwd, env) => {
-        if (command === 'herdr' && args[0] === 'status') {
+        if (command === 'hc' && args[0] === 'server') {
           return options?.herdrRunning
-            ? { exitCode: 0, stdout: 'status: running\n', stderr: '' }
+            ? {
+                exitCode: 0,
+                stdout: JSON.stringify({
+                  core: { id: 'core-1', name: 'local' },
+                  pid: 1234,
+                }),
+                stderr: '',
+              }
             : { exitCode: 1, stdout: '', stderr: 'not running' };
         }
         return baseProcess.run(command, args, cwd, env);
@@ -374,7 +381,7 @@ describe('genba rebase', () => {
   });
 
   it('skips clean, merged, and closed PRs during multi-PR scan', async () => {
-    const { root, origin } = makeRepoWithOrigin({ herdr: 'old' });
+    const { root, origin } = makeRepoWithOrigin({ herdr: 'core' });
     const conflictSha = createRemotePrBranch(
       origin,
       join(root, '..'),
@@ -467,7 +474,7 @@ describe('genba rebase', () => {
       replacesSha: conflictSha,
       skipOrderRemoval: true,
       allowExistingBranch: true,
-      herdr: 'old',
+      herdr: 'core',
     });
     expect(onceOpts?.fallbackLine?.name).toBe('rebase');
   });
@@ -524,7 +531,7 @@ describe('genba rebase', () => {
   it('falls back to headless with a single note when herdr server is not running', async () => {
     const { root, origin } = makeRepoWithOrigin({
       withRebaserOperator: false,
-      herdr: 'old',
+      herdr: 'core',
     });
     const conflictSha = createRemotePrBranch(
       origin,

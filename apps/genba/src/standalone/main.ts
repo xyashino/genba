@@ -4,8 +4,8 @@ import { createFileLock } from '@repo/host/fs/lock';
 import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
-import { onceIdOf, workspaceLabelOf } from '@repo/line/cells';
-import type { HerdrMode, RepoManifest } from '@repo/line/manifest';
+import { onceIdOf } from '@repo/line/cells';
+import type { HerdrMode } from '@repo/line/manifest';
 import { orderSlugOf } from '@repo/line/order';
 import type { ParsedOrder } from '@repo/line/order';
 import {
@@ -22,7 +22,6 @@ import { EMBEDDED_URL, createEmbeddedFactory } from '@repo/factory/embedded';
 import {
   CliError,
   isTtyOf,
-  manifestOf,
   onSignalOf,
   realpathOf,
   repoRootOf,
@@ -152,13 +151,10 @@ const startTimelineStream = (
 
 const reportOnceOutcome = async (
   deps: CliDeps,
-  manifest: RepoManifest,
-  root: string,
   order: ParsedOrder,
   cellId: string,
   factory: ReturnType<typeof createEmbeddedFactory>,
   interrupted: boolean,
-  herdrOverride?: HerdrMode,
 ): Promise<number> => {
   const result = factory.order(order.slug)!;
   const delivered = result.status === 'delivered';
@@ -178,11 +174,6 @@ const reportOnceOutcome = async (
       deps.err(`${job.stationId} #${job.attempt}: ${job.summary ?? ''}`);
     }
   }
-  if ((herdrOverride ?? manifest.herdr) === 'old') {
-    deps.err(
-      `workspace ${workspaceLabelOf(manifest.project, root, cellId)} is kept so you can look: close it when done`,
-    );
-  }
   return EXIT.refused;
 };
 
@@ -192,7 +183,6 @@ export const runOrderOnce = async (
   options?: RunOptions,
 ): Promise<number> => {
   const root = realpathOf(deps, await repoRootOf(deps));
-  const manifest = await manifestOf(deps, root);
   const dataDir = join(root, DATA_DIR);
   await deps.git.excludeLocally(root, `${DATA_DIR}/`);
   const lock = createPidFile(`once-${order.slug}.lock`);
@@ -242,7 +232,6 @@ export const runOrderOnce = async (
     });
     await factory.homes.open(cellId, {
       crashed: false,
-      herdr: options?.herdr,
     });
     for (const signal of STOP_SIGNALS) {
       offSignals.push(onSignalOf(deps, signal, interrupt));
@@ -279,16 +268,7 @@ export const runOrderOnce = async (
       await flushTimeline();
     }
 
-    return await reportOnceOutcome(
-      deps,
-      manifest,
-      root,
-      order,
-      cellId,
-      factory,
-      interrupted,
-      options?.herdr,
-    );
+    return await reportOnceOutcome(deps, order, cellId, factory, interrupted);
   } finally {
     for (const off of offSignals) off();
     await lock.remove(dataDir);

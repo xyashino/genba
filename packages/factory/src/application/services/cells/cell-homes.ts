@@ -3,13 +3,11 @@ import {
   CELLS_DIR,
   cellDirOf,
   crashPathOf,
-  logsCommandOf,
   slotOf,
   timelinePathOf,
   workspaceLabelOf,
 } from '@repo/line/cells';
 import { parseRepoManifest } from '@repo/line/manifest';
-import type { HerdrMode } from '@repo/line/manifest';
 import { DATA_DIR, MANIFEST_PATH } from '@repo/line/runtime-paths';
 import { timelineLineOf } from '@repo/line/timeline';
 import type { FsPort } from '@repo/host/ports/fs.port';
@@ -17,10 +15,7 @@ import type { WorkspacePort } from '@repo/host/ports/workspace.port';
 
 export type CellHomes = {
   /** a fresh log and workspace; after a crash the old log is kept */
-  open(
-    cellId: string,
-    options: { crashed: boolean; herdr?: HerdrMode },
-  ): Promise<void>;
+  open(cellId: string, options: { crashed: boolean }): Promise<void>;
   close(cellId: string): Promise<void>;
   /** every Cell that left something behind */
   known(): Promise<string[]>;
@@ -59,7 +54,7 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
   };
 
   return {
-    open: async (cellId, { crashed, herdr: herdrOverride }) => {
+    open: async (cellId, { crashed }) => {
       const events = at(timelinePathOf(cellId));
       let kept = '';
       if (crashed) {
@@ -74,13 +69,6 @@ export const createCellHomes = (deps: CellHomeDeps): CellHomes => {
         await deps.fs.writeText(at(crashPathOf(cellId)), kept, 0o600);
       }
       await deps.fs.writeText(events, '', 0o600);
-      const { herdr, project } = await manifest();
-      if ((herdrOverride ?? herdr) === 'old') {
-        await deps.workspaces.ensure(
-          workspaceLabelOf(project, deps.repoRoot, cellId),
-          logsCommandOf(deps.selfCommand, cellId),
-        );
-      }
     },
     close: async (cellId) => {
       await dropWorkspace(cellId);

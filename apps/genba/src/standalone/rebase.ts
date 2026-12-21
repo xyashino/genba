@@ -274,7 +274,7 @@ const resolveHerdr = async (
 ): Promise<HerdrMode> => {
   if (configured === false) return false;
   if (!state.checked) {
-    const check = await herdrCheck(deps, root, configured);
+    const check = await herdrCheck(deps, root);
     state.checked = true;
     state.mode = check.level === 'ok' ? configured : false;
   }
