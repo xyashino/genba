@@ -12,11 +12,17 @@ import { guidanceOf, renderRole } from '../domain/role.ts';
 import { logsCommandOf, workspaceLabelOf } from '@repo/line/cells';
 import { decisionsDirOf, toPosixPath } from '@repo/line/runtime-paths';
 import { rankMemoryPages } from '@repo/line/memory';
+import { redactSecrets } from '@repo/line/secrets';
 import type {
   OperatorHandler,
   OperatorResponse,
 } from '../ports/operator.port.ts';
-import type { RunHandle, RunnerReport } from '@repo/runners/runner.port';
+import type {
+  AgentStatusEvent,
+  RunHandle,
+  RunnerReport,
+  RunSpec,
+} from '@repo/runners/runner.port';
 import type {
   JobContext,
   ProcessEnd,
@@ -56,6 +62,7 @@ export const CHECKPOINT_FILE = 'checkpoint';
 
 // After an accepted report the agent gets this long to exit before it is stopped.
 const EXIT_GRACE_MS = 10_000;
+export const BLOCKED_DEBOUNCE_MS = 3_000;
 const SPAWN_FAILED_EXIT = 127;
 const GATE_OUTPUT = 'gate';
 const GATE_FILE = 'gate.log';
@@ -107,9 +114,71 @@ const guardFailed = (violations: string[]): OperatorResponse => ({
   violations,
 });
 
+const statusDetailOf = (event: AgentStatusEvent): string => {
+  const base = `${event.status} turn=${event.turn}`;
+  const raw = event.msg === undefined ? base : `${base} ${event.msg}`;
+  return redactSecrets(raw.replaceAll(/\s+/g, ' ').trim());
+};
+
+const createStatusObserver = (
+  job: JobContext,
+  isAccepted: () => boolean,
+): {
+  onStatus: NonNullable<RunSpec['onStatus']>;
+  blocked: Promise<{ turn: number; msg?: string }>;
+  cancel: () => void;
+} => {
+  const blocked = Promise.withResolvers<{ turn: number; msg?: string }>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolved = false;
+
+  const cancel = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  const onStatus = (event: AgentStatusEvent): void => {
+    void job.note('agent status', statusDetailOf(event));
+    if (event.status !== 'blocked') {
+      cancel();
+      return;
+    }
+    if (resolved || isAccepted()) return;
+    cancel();
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (resolved || isAccepted()) return;
+      resolved = true;
+      blocked.resolve({
+        turn: event.turn,
+        ...(event.msg !== undefined ? { msg: event.msg } : {}),
+      });
+    }, BLOCKED_DEBOUNCE_MS);
+  };
+
+  return { onStatus, blocked: blocked.promise, cancel };
+};
+
 const endDetailOf = (end: ProcessEnd, log: string): JobOutcome => {
   if (end.kind === 'exited' && end.exitCode === SPAWN_FAILED_EXIT) {
     return { kind: 'env_error', detail: `the runner did not start\n${log}` };
+  }
+  if (end.kind === 'blocked') {
+    const suffix = end.msg ? `: ${redactSecrets(end.msg)}` : '';
+    const tail = tailOf(log);
+    const body = tail.length > 0 ? `\n${tail}` : '';
+    if (end.turn === 0) {
+      return {
+        kind: 'env_error',
+        detail: `agent blocked at startup${suffix}${body}`,
+      };
+    }
+    return {
+      kind: 'blocked',
+      reason: `agent blocked on turn ${end.turn}${suffix}${body}`,
+    };
   }
   const cause =
     end.kind === 'timeout'
@@ -395,6 +464,10 @@ export const runAgent = async (
   const logPath = join(stationDir, LOG_FILE);
   // Each attempt is archived on its own, so its log starts empty.
   await job.fs.remove(logPath);
+  const statusObserver = createStatusObserver(
+    job,
+    () => accepted !== undefined,
+  );
   const canWarm =
     job.runner.send !== undefined && job.warmSession !== undefined;
   let end: ProcessEnd | undefined;
@@ -404,6 +477,7 @@ export const runAgent = async (
         command: string;
         warmRetriesUsed: number;
         setHandler: (next: OperatorHandler) => void;
+        setStatusHandler: (next: RunSpec['onStatus']) => void;
         closeEndpoint: () => Promise<void>;
       }
     | undefined;
@@ -421,6 +495,7 @@ export const runAgent = async (
     ) {
       if (job.signal.aborted) throw new CellStopped();
       existing.setHandler(handle);
+      existing.setStatusHandler(statusObserver.onStatus);
       existing.warmRetriesUsed += 1;
       await job.note(
         'agent warm retry',
@@ -441,6 +516,7 @@ export const runAgent = async (
           command: existing.command,
           warmRetriesUsed: existing.warmRetriesUsed,
           setHandler: existing.setHandler,
+          setStatusHandler: existing.setStatusHandler,
           closeEndpoint: existing.closeEndpoint,
         };
         try {
@@ -450,8 +526,10 @@ export const runAgent = async (
             existing.command,
             agent.timeoutMs,
             reported.promise,
+            statusObserver.blocked,
           );
         } catch (error) {
+          statusObserver.cancel();
           job.warmSession!.set(undefined);
           await job.runner.abort(existing.handle).catch(() => false);
           await existing.closeEndpoint().catch(() => undefined);
@@ -483,8 +561,12 @@ export const runAgent = async (
     }
     if (canWarm) {
       let currentHandler: OperatorHandler = handle;
+      let currentStatusHandler: RunSpec['onStatus'] = statusObserver.onStatus;
       const setHandler = (next: OperatorHandler): void => {
         currentHandler = next;
+      };
+      const setStatusHandler = (next: RunSpec['onStatus']): void => {
+        currentStatusHandler = next;
       };
       const session = await job.operator.open((request) =>
         currentHandler(request),
@@ -502,6 +584,7 @@ export const runAgent = async (
             ...job.manifest.envAllowlist,
           ],
           logPath,
+          onStatus: (event) => currentStatusHandler?.(event),
           pane: {
             workspace: workspaceLabelOf(
               job.manifest.project,
@@ -521,6 +604,7 @@ export const runAgent = async (
         command: line.command,
         warmRetriesUsed: 0,
         setHandler,
+        setStatusHandler,
         closeEndpoint,
       };
       try {
@@ -530,8 +614,10 @@ export const runAgent = async (
           line.command,
           agent.timeoutMs,
           reported.promise,
+          statusObserver.blocked,
         );
       } catch (error) {
+        statusObserver.cancel();
         await job.runner.abort(startedHandle).catch(() => false);
         await closeEndpoint().catch(() => undefined);
         await job.trackRunner(null).catch(() => undefined);
@@ -551,6 +637,7 @@ export const runAgent = async (
               ...job.manifest.envAllowlist,
             ],
             logPath,
+            onStatus: statusObserver.onStatus,
             pane: {
               workspace: workspaceLabelOf(
                 job.manifest.project,
@@ -563,16 +650,31 @@ export const runAgent = async (
           },
           agent.timeoutMs,
           reported.promise,
+          statusObserver.blocked,
         );
       } finally {
+        statusObserver.cancel();
         await job.operator.close();
       }
     }
   }
+  statusObserver.cancel();
   await job.note(
     'agent end',
     end.kind === 'exited' ? `exit ${end.exitCode}` : end.kind,
   );
+  if (
+    activeWarm !== undefined &&
+    job.warmSession !== undefined &&
+    end.kind === 'blocked'
+  ) {
+    // Abort before reading step.log so herdr-core captures the screen tail first.
+    job.warmSession.set(undefined);
+    await job.runner.abort(activeWarm.handle).catch(() => false);
+    await activeWarm.closeEndpoint().catch(() => undefined);
+    await job.trackRunner(null).catch(() => undefined);
+    activeWarm = undefined;
+  }
   const log = (await readIfPresent(job.fs, logPath)) ?? '';
   let outcome = accepted ?? endDetailOf(end, log);
   // The agent kept running after its report, so check again now that it is gone.
@@ -601,6 +703,7 @@ export const runAgent = async (
         command: activeWarm.command,
         warmRetriesUsed: activeWarm.warmRetriesUsed,
         setHandler: activeWarm.setHandler,
+        setStatusHandler: activeWarm.setStatusHandler,
         closeEndpoint: activeWarm.closeEndpoint,
       });
     } else {
