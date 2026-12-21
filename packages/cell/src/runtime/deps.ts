@@ -61,6 +61,7 @@ export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
         process: processes,
         repoRoot: wiring.repoRoot,
         execCommand: [...self, '__exec'],
+        signal: wiring.signal,
       }),
     ),
     catalog: createRunnerCatalog(),
