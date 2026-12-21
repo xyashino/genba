@@ -1752,4 +1752,102 @@ describe('herdr-core runner', () => {
     expect(fgFacts[0]!.payload.foreground).toBe('node');
     expect(fgFacts[1]!.payload.foreground).toBe('vitest');
   });
+
+  it('forwards --if idle on send and returns false on status mismatch exit 10', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-send-if-'));
+    const calls: string[][] = [];
+    let reply = {
+      exitCode: 0,
+      stdout: JSON.stringify({ started: false, status: 'idle', turn: 1 }),
+      stderr: '',
+    };
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onSend: async () => reply,
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+      },
+    });
+
+    expect(
+      await runner.send?.(handle, 'report now', { ifStatus: 'idle' }),
+    ).toBe(true);
+    expect(calls).toContainEqual([
+      'send',
+      '--json',
+      '--if',
+      'idle',
+      't7',
+      'report now',
+    ]);
+
+    reply = {
+      exitCode: 10,
+      stdout: '',
+      stderr: JSON.stringify({
+        error: {
+          hint: 'nothing was typed',
+          kind: 'status_mismatch',
+          message: 't7 is working, not idle',
+        },
+      }),
+    };
+    expect(
+      await runner.send?.(handle, 'report now', { ifStatus: 'idle' }),
+    ).toBe(false);
+
+    await runner.abort(handle);
+  });
+
+  it('forwards send options through routing runner to owning runner', async () => {
+    const calls: Array<{ id: string; text: string; ifStatus?: string }> = [];
+    const headless: RunnerPort = {
+      start: async () => ({ id: 'h-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+    };
+    const core: RunnerPort = {
+      start: async () => ({ id: 'c-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      send: async (handle, text, options) => {
+        calls.push({ id: handle.id, text, ifStatus: options?.ifStatus });
+        return true;
+      },
+    };
+    const routed = createRoutingRunner(headless, core);
+    const coreHandle = await routed.start({
+      command: 'echo',
+      args: [],
+      cwd: '/tmp',
+      env: {},
+      logPath: '/tmp/c.log',
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+
+    expect(await routed.send?.(coreHandle, 'nudge', { ifStatus: 'idle' })).toBe(
+      true,
+    );
+    expect(calls).toEqual([{ id: 'c-1', text: 'nudge', ifStatus: 'idle' }]);
+  });
 });

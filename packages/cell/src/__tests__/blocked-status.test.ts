@@ -22,7 +22,11 @@ import type {
   WarmSessionHolder,
   Workspace,
 } from '../runtime/context.ts';
-import { BLOCKED_DEBOUNCE_MS, runAgent } from '../runtime/station-operator.ts';
+import {
+  BLOCKED_DEBOUNCE_MS,
+  IDLE_NUDGE_SETTLE_MS,
+  runAgent,
+} from '../runtime/station-operator.ts';
 
 vi.mock('../builtin/registry.ts', () => ({ BUILTIN_ROLES: {} }));
 
@@ -494,5 +498,201 @@ describe('blocked agent status handling', () => {
       expect(secondResult.outcome.reason).toContain('warm retry prompt');
     }
     expect(notes).toContainEqual(['agent status', 'blocked turn=3 approval']);
+  });
+
+  it('nudges silent idle agent once with --if idle and passes when it reports done', async () => {
+    vi.useFakeTimers();
+    const { fs } = makeFs();
+    const handlers: { current?: OperatorHandler } = {};
+    const notes: Array<[string, string | undefined]> = [];
+    const sends: Array<{
+      id: string;
+      text: string;
+      ifStatus?: 'idle' | 'working';
+    }> = [];
+    let emitStatus: ((event: AgentStatusEvent) => void) | undefined;
+    const runner: RunnerPort = {
+      start: async (spec) => {
+        emitStatus = spec.onStatus;
+        return { id: 'hc-1', pid: 101 };
+      },
+      abort: async () => true,
+      wait: () => new Promise(() => undefined),
+      send: async (handle, text, options) => {
+        sends.push({ id: handle.id, text, ifStatus: options?.ifStatus });
+        return true;
+      },
+    };
+
+    const run = runAgent(
+      makeContext({
+        fs,
+        runner,
+        operator: makeOperator(handlers),
+        warmSession: makeHolder(runner),
+        note: async (action, detail) => {
+          notes.push([action, detail]);
+        },
+      }),
+      makeTask(),
+    );
+    await vi.waitFor(() => expect(emitStatus).toBeDefined());
+    emitStatus?.({ status: 'idle', turn: 1 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]?.ifStatus).toBe('idle');
+    expect(sends[0]?.text).toContain('genba operator done');
+    expect(notes).toContainEqual(['agent idle nudge', 'idle turn=1']);
+
+    emitStatus?.({ status: 'working', turn: 2 });
+    queueMicrotask(() => {
+      void handlers.current?.({ verb: 'done', summary: 'ok' });
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const result = await run;
+
+    expect(result.outcome.kind).toBe('passed');
+    expect(sends).toHaveLength(1);
+  });
+
+  it('nudges silent done agent with plain send without --if idle', async () => {
+    vi.useFakeTimers();
+    const { fs } = makeFs();
+    const handlers: { current?: OperatorHandler } = {};
+    const sends: Array<{ ifStatus?: 'idle' | 'working' }> = [];
+    let emitStatus: ((event: AgentStatusEvent) => void) | undefined;
+    const runner: RunnerPort = {
+      start: async (spec) => {
+        emitStatus = spec.onStatus;
+        return { id: 'hc-1', pid: 101 };
+      },
+      abort: async () => true,
+      wait: () => new Promise(() => undefined),
+      send: async (_handle, _text, options) => {
+        sends.push({ ifStatus: options?.ifStatus });
+        return true;
+      },
+    };
+
+    const run = runAgent(
+      makeContext({
+        fs,
+        runner,
+        operator: makeOperator(handlers),
+        warmSession: makeHolder(runner),
+      }),
+      makeTask(),
+    );
+    await vi.waitFor(() => expect(emitStatus).toBeDefined());
+    emitStatus?.({ status: 'done', turn: 1 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS);
+    expect(sends).toEqual([{ ifStatus: undefined }]);
+
+    queueMicrotask(() => {
+      void handlers.current?.({ verb: 'done', summary: 'ok' });
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await run).outcome.kind).toBe('passed');
+  });
+
+  it('fails early when agent returns to idle again after one nudge', async () => {
+    vi.useFakeTimers();
+    const { fs, files } = makeFs();
+    const aborts: string[] = [];
+    const sends: string[] = [];
+    let emitStatus: ((event: AgentStatusEvent) => void) | undefined;
+    let logPath = '';
+    const runner: RunnerPort = {
+      start: async (spec) => {
+        emitStatus = spec.onStatus;
+        logPath = spec.logPath;
+        return { id: 'hc-1', pid: 101 };
+      },
+      abort: async (handle) => {
+        aborts.push(handle.id);
+        files.set(logPath, 'agent stopped talking');
+        return true;
+      },
+      wait: () => new Promise(() => undefined),
+      send: async (_handle, text) => {
+        sends.push(text);
+        return true;
+      },
+    };
+    const holder = makeHolder(runner);
+
+    const run = runAgent(
+      makeContext({
+        fs,
+        runner,
+        operator: makeOperator({}),
+        warmSession: holder,
+      }),
+      makeTask(),
+    );
+    await vi.waitFor(() => expect(emitStatus).toBeDefined());
+    emitStatus?.({ status: 'idle', turn: 1 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS);
+    expect(sends).toHaveLength(1);
+
+    emitStatus?.({ status: 'working', turn: 2 });
+    emitStatus?.({ status: 'idle', turn: 2 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS);
+    const result = await run;
+
+    expect(aborts).toEqual(['hc-1']);
+    expect(sends).toHaveLength(1);
+    expect(holder.get()).toBeUndefined();
+    expect(result.outcome.kind).toBe('failed');
+    if (result.outcome.kind === 'failed') {
+      expect(result.outcome.feedback).toContain('idle on turn 2');
+      expect(result.outcome.feedback).toContain('agent stopped talking');
+    }
+  });
+
+  it('does not nudge at turn 0 and cancels nudge if agent resumes working', async () => {
+    vi.useFakeTimers();
+    const { fs } = makeFs();
+    const handlers: { current?: OperatorHandler } = {};
+    const sends: string[] = [];
+    let emitStatus: ((event: AgentStatusEvent) => void) | undefined;
+    const runner: RunnerPort = {
+      start: async (spec) => {
+        emitStatus = spec.onStatus;
+        return { id: 'hc-1', pid: 101 };
+      },
+      abort: async () => true,
+      wait: () => new Promise(() => undefined),
+      send: async (_handle, text) => {
+        sends.push(text);
+        return true;
+      },
+    };
+
+    const run = runAgent(
+      makeContext({
+        fs,
+        runner,
+        operator: makeOperator(handlers),
+        warmSession: makeHolder(runner),
+      }),
+      makeTask(),
+    );
+    await vi.waitFor(() => expect(emitStatus).toBeDefined());
+    emitStatus?.({ status: 'idle', turn: 0 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS + 1_000);
+    expect(sends).toEqual([]);
+
+    emitStatus?.({ status: 'idle', turn: 1 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS - 500);
+    emitStatus?.({ status: 'working', turn: 1 });
+    await vi.advanceTimersByTimeAsync(IDLE_NUDGE_SETTLE_MS + 1_000);
+    expect(sends).toEqual([]);
+
+    queueMicrotask(() => {
+      void handlers.current?.({ verb: 'done', summary: 'ok' });
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await run).outcome.kind).toBe('passed');
   });
 });

@@ -1050,17 +1050,17 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         await waitForSignal(run, FALLBACK_POLL_MS);
       }
     },
-    send: async (handle, text) => {
+    send: async (handle, text, options) => {
       const run = runs.get(handle.id);
       if (run === undefined || run.aborted || !processes.isAlive(run.pid)) {
         return false;
       }
+      const args =
+        options?.ifStatus !== undefined
+          ? ['send', '--json', '--if', options.ifStatus, run.address, text]
+          : ['send', '--json', run.address, text];
       try {
-        const result = await processes.run(
-          HC,
-          ['send', '--json', run.address, text],
-          deps.repoRoot,
-        );
+        const result = await processes.run(HC, args, deps.repoRoot);
         if (result.exitCode !== 0) return false;
         return isSendAccepted(result.stdout);
       } catch {

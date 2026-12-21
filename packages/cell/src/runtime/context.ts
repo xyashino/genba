@@ -21,6 +21,7 @@ import type {
   OperatorHandler,
 } from '../ports/operator.port.ts';
 import type {
+  AgentStatus,
   RunHandle,
   RunnerCatalogPort,
   RunnerPort,
@@ -42,6 +43,7 @@ export type WarmSession = {
   permission: 'read' | 'write';
   command: string;
   warmRetriesUsed: number;
+  lastStatus?: AgentStatus;
   setHandler: (handler: OperatorHandler) => void;
   setStatusHandler: (handler: RunSpec['onStatus']) => void;
   closeEndpoint: () => Promise<void>;
@@ -107,7 +109,8 @@ export type ProcessEnd =
   | { kind: 'exited'; exitCode: number }
   | { kind: 'timeout' }
   | { kind: 'signalled' }
-  | { kind: 'blocked'; turn: number; msg?: string };
+  | { kind: 'blocked'; turn: number; msg?: string }
+  | { kind: 'silent_idle'; turn: number };
 
 export class CellStopped extends Error {}
 
@@ -118,6 +121,7 @@ export const raceEnd = async (
   timeoutMs: number,
   finished: Promise<unknown>,
   blocked?: Promise<{ turn: number; msg?: string }>,
+  silentIdle?: Promise<{ turn: number }>,
 ): Promise<ProcessEnd> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stopped = Promise.withResolvers<'stopped'>();
@@ -143,6 +147,14 @@ export const raceEnd = async (
     if (blocked !== undefined) {
       racers.push(
         blocked.then((event) => ({ kind: 'blocked' as const, ...event })),
+      );
+    }
+    if (silentIdle !== undefined) {
+      racers.push(
+        silentIdle.then((event) => ({
+          kind: 'silent_idle' as const,
+          ...event,
+        })),
       );
     }
     const end = await Promise.race(racers);
@@ -185,6 +197,7 @@ export const runTracked = async (
   timeoutMs: number,
   finished: Promise<unknown> = new Promise(() => undefined),
   blocked?: Promise<{ turn: number; msg?: string }>,
+  silentIdle?: Promise<{ turn: number }>,
 ): Promise<ProcessEnd> => {
   if (deps.signal.aborted) throw new CellStopped();
   const handle = await deps.runner.start(spec);
@@ -203,6 +216,7 @@ export const runTracked = async (
       timeoutMs,
       finished,
       blocked,
+      silentIdle,
     );
   } catch (error) {
     await sweep();
