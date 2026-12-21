@@ -18,6 +18,7 @@ import type {
   OperatorResponse,
 } from '../ports/operator.port.ts';
 import type {
+  AgentStatus,
   AgentStatusEvent,
   RunHandle,
   RunnerReport,
@@ -63,6 +64,8 @@ export const CHECKPOINT_FILE = 'checkpoint';
 // After an accepted report the agent gets this long to exit before it is stopped.
 const EXIT_GRACE_MS = 10_000;
 export const BLOCKED_DEBOUNCE_MS = 3_000;
+export const IDLE_NUDGE_SETTLE_MS = 5_000;
+const MAX_IDLE_NUDGES = 1;
 const SPAWN_FAILED_EXIT = 127;
 const GATE_OUTPUT = 'gate';
 const GATE_FILE = 'gate.log';
@@ -120,45 +123,109 @@ const statusDetailOf = (event: AgentStatusEvent): string => {
   return redactSecrets(raw.replaceAll(/\s+/g, ' ').trim());
 };
 
+const idleNudgeMessage = (
+  operatorCommand: string,
+  verbs: readonly string[],
+): string => {
+  const options = verbs.map((verb) => `${operatorCommand} ${verb}`).join(' | ');
+  return `You finished your turn without reporting. Report your result now using one of: ${options}`;
+};
+
 const createStatusObserver = (
   job: JobContext,
   isAccepted: () => boolean,
+  sendNudge: (event: AgentStatusEvent) => Promise<boolean>,
 ): {
   onStatus: NonNullable<RunSpec['onStatus']>;
   blocked: Promise<{ turn: number; msg?: string }>;
+  silentIdle: Promise<{ turn: number }>;
+  lastStatus: () => AgentStatus | undefined;
   cancel: () => void;
 } => {
   const blocked = Promise.withResolvers<{ turn: number; msg?: string }>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let resolved = false;
+  const silentIdle = Promise.withResolvers<{ turn: number }>();
+  let blockedTimer: ReturnType<typeof setTimeout> | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let blockedResolved = false;
+  let idleFailed = false;
+  let nudgesSent = 0;
+  let latestStatus: AgentStatus | undefined;
+
+  const clearBlocked = (): void => {
+    if (blockedTimer !== undefined) {
+      clearTimeout(blockedTimer);
+      blockedTimer = undefined;
+    }
+  };
+
+  const clearIdle = (): void => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
 
   const cancel = (): void => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
+    clearBlocked();
+    clearIdle();
   };
 
   const onStatus = (event: AgentStatusEvent): void => {
+    latestStatus = event.status;
     void job.note('agent status', statusDetailOf(event));
     if (event.status !== 'blocked') {
-      cancel();
+      clearBlocked();
+    } else if (!blockedResolved && !isAccepted()) {
+      clearBlocked();
+      blockedTimer = setTimeout(() => {
+        blockedTimer = undefined;
+        if (blockedResolved || isAccepted()) return;
+        blockedResolved = true;
+        blocked.resolve({
+          turn: event.turn,
+          ...(event.msg !== undefined ? { msg: event.msg } : {}),
+        });
+      }, BLOCKED_DEBOUNCE_MS);
+    }
+
+    clearIdle();
+    if (
+      (event.status !== 'idle' && event.status !== 'done') ||
+      event.turn <= 0 ||
+      idleFailed ||
+      isAccepted()
+    ) {
       return;
     }
-    if (resolved || isAccepted()) return;
-    cancel();
-    timer = setTimeout(() => {
-      timer = undefined;
-      if (resolved || isAccepted()) return;
-      resolved = true;
-      blocked.resolve({
-        turn: event.turn,
-        ...(event.msg !== undefined ? { msg: event.msg } : {}),
-      });
-    }, BLOCKED_DEBOUNCE_MS);
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (idleFailed || isAccepted()) return;
+      if (nudgesSent < MAX_IDLE_NUDGES) {
+        nudgesSent += 1;
+        void sendNudge(event)
+          .then((sent) => {
+            if (sent) {
+              void job.note(
+                'agent idle nudge',
+                `${event.status} turn=${event.turn}`,
+              );
+            }
+          })
+          .catch(() => undefined);
+        return;
+      }
+      idleFailed = true;
+      silentIdle.resolve({ turn: event.turn });
+    }, IDLE_NUDGE_SETTLE_MS);
   };
 
-  return { onStatus, blocked: blocked.promise, cancel };
+  return {
+    onStatus,
+    blocked: blocked.promise,
+    silentIdle: silentIdle.promise,
+    lastStatus: () => latestStatus,
+    cancel,
+  };
 };
 
 const endDetailOf = (end: ProcessEnd, log: string): JobOutcome => {
@@ -178,6 +245,14 @@ const endDetailOf = (end: ProcessEnd, log: string): JobOutcome => {
     return {
       kind: 'blocked',
       reason: `agent blocked on turn ${end.turn}${suffix}${body}`,
+    };
+  }
+  if (end.kind === 'silent_idle') {
+    const tail = tailOf(log);
+    const body = tail.length > 0 ? `\n${tail}` : '';
+    return {
+      kind: 'failed',
+      feedback: `the agent became idle on turn ${end.turn} again after a nudge without calling \`genba operator\`${body}`,
     };
   }
   const cause =
@@ -464,13 +539,24 @@ export const runAgent = async (
   const logPath = join(stationDir, LOG_FILE);
   // Each attempt is archived on its own, so its log starts empty.
   await job.fs.remove(logPath);
-  const statusObserver = createStatusObserver(
-    job,
-    () => accepted !== undefined,
-  );
   const canWarm =
     job.runner.send !== undefined && job.warmSession !== undefined;
   let end: ProcessEnd | undefined;
+  let activeHandle: RunHandle | undefined;
+  const nudgeText = idleNudgeMessage(operatorCommand, task.verbs);
+  const statusObserver = createStatusObserver(
+    job,
+    () => accepted !== undefined,
+    async (event) => {
+      if (activeHandle === undefined || job.runner.send === undefined) {
+        return false;
+      }
+      // herdr-core rejects --if idle with exit 10 when status is done.
+      const options =
+        event.status === 'idle' ? { ifStatus: 'idle' as const } : undefined;
+      return job.runner.send(activeHandle, nudgeText, options);
+    },
+  );
   let activeWarm:
     | {
         handle: RunHandle;
@@ -501,16 +587,25 @@ export const runAgent = async (
         'agent warm retry',
         `${agent.runner} ${agent.model ?? 'default'} ${existing.warmRetriesUsed}/${MAX_WARM_RETRIES}`,
       );
-      await job.runner.interrupt?.(existing.handle).catch(() => false);
-      const sent = await job.runner.send!(
-        existing.handle,
-        warmFeedbackMessage(
-          job.assignment.feedback!,
-          operatorCommand,
-          promptPath,
-        ),
-      ).catch(() => false);
+      const message = warmFeedbackMessage(
+        job.assignment.feedback!,
+        operatorCommand,
+        promptPath,
+      );
+      let sent = false;
+      if (existing.lastStatus === 'idle') {
+        sent = await job.runner.send!(existing.handle, message, {
+          ifStatus: 'idle',
+        }).catch(() => false);
+      }
+      if (!sent) {
+        await job.runner.interrupt?.(existing.handle).catch(() => false);
+        sent = await job.runner.send!(existing.handle, message).catch(
+          () => false,
+        );
+      }
       if (sent) {
+        activeHandle = existing.handle;
         activeWarm = {
           handle: existing.handle,
           command: existing.command,
@@ -527,6 +622,7 @@ export const runAgent = async (
             agent.timeoutMs,
             reported.promise,
             statusObserver.blocked,
+            statusObserver.silentIdle,
           );
         } catch (error) {
           statusObserver.cancel();
@@ -599,6 +695,7 @@ export const runAgent = async (
         await closeEndpoint().catch(() => undefined);
         throw error;
       }
+      activeHandle = startedHandle;
       activeWarm = {
         handle: startedHandle,
         command: line.command,
@@ -615,6 +712,7 @@ export const runAgent = async (
           agent.timeoutMs,
           reported.promise,
           statusObserver.blocked,
+          statusObserver.silentIdle,
         );
       } catch (error) {
         statusObserver.cancel();
@@ -651,6 +749,7 @@ export const runAgent = async (
           agent.timeoutMs,
           reported.promise,
           statusObserver.blocked,
+          statusObserver.silentIdle,
         );
       } finally {
         statusObserver.cancel();
@@ -666,7 +765,7 @@ export const runAgent = async (
   if (
     activeWarm !== undefined &&
     job.warmSession !== undefined &&
-    end.kind === 'blocked'
+    (end.kind === 'blocked' || end.kind === 'silent_idle')
   ) {
     // Abort before reading step.log so herdr-core captures the screen tail first.
     job.warmSession.set(undefined);
@@ -702,6 +801,7 @@ export const runAgent = async (
         permission: agent.permission,
         command: activeWarm.command,
         warmRetriesUsed: activeWarm.warmRetriesUsed,
+        lastStatus: statusObserver.lastStatus(),
         setHandler: activeWarm.setHandler,
         setStatusHandler: activeWarm.setStatusHandler,
         closeEndpoint: activeWarm.closeEndpoint,

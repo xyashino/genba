@@ -35,12 +35,20 @@ export type RunOutcome = {
   exitCode: number;
 };
 
+export type SendOptions = {
+  ifStatus?: 'idle' | 'working';
+};
+
 export type RunnerPort = {
   start(spec: RunSpec): Promise<RunHandle>;
   /** Resolves once the run's processes are gone, including ones left behind after exit; false when they outlive the adapter's limit. */
   abort(handle: RunHandle): Promise<boolean>;
   wait(handle: RunHandle): Promise<RunOutcome>;
-  send?(handle: RunHandle, text: string): Promise<boolean>;
+  send?(
+    handle: RunHandle,
+    text: string,
+    options?: SendOptions,
+  ): Promise<boolean>;
   interrupt?(handle: RunHandle): Promise<boolean>;
   closeFinished?(): Promise<void>;
 };

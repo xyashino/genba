@@ -653,4 +653,148 @@ describe('warm retry', () => {
       'deliver',
     ]);
   });
+
+  it('skips interrupt and sends with --if idle when warm session is idle', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const handlers: { current?: OperatorHandler } = {};
+    const closes: string[] = [];
+    const runner: RunnerPort = {
+      start: async () => {
+        calls.push('start');
+        return { id: 'hc-2', pid: 200 };
+      },
+      abort: async () => true,
+      wait: () => new Promise(() => undefined),
+      interrupt: async () => {
+        calls.push('interrupt');
+        return true;
+      },
+      send: async (handle, _text, options) => {
+        calls.push(`send:${handle.id}:${options?.ifStatus ?? 'plain'}`);
+        return true;
+      },
+    };
+    const holder = makeHolder(runner, {
+      handle: { id: 'hc-1', pid: 100 },
+      orderId: 'order-1',
+      stationId: 'build',
+      runner: 'claude',
+      model: 'sonnet',
+      profile: 'builder',
+      permission: 'write',
+      command: 'claude',
+      warmRetriesUsed: 0,
+      lastStatus: 'idle',
+      setHandler: (next) => {
+        handlers.current = next;
+      },
+      setStatusHandler: () => undefined,
+      closeEndpoint: async () => {
+        closes.push('close-1');
+      },
+    });
+
+    const retry = runAgent(
+      makeAgentContext({
+        runner,
+        operator: makeOperator(handlers, closes),
+        warmSession: holder,
+        assignment: assignmentOf('build', 'fix lint', 'order-1', 2),
+      }),
+      {
+        workspace,
+        stationId: 'build',
+        agent: {
+          runner: 'claude',
+          model: 'sonnet',
+          profile: 'builder',
+          permission: 'write',
+          timeoutMs: 60_000,
+        },
+        inputs: { order: 'build login', feedback: 'fix lint' },
+        stationInputs: [],
+        verbs: ['done'],
+        accept: () => ({ kind: 'passed', summary: 'ok' }),
+      },
+    );
+    await vi.waitFor(() => expect(calls).toEqual(['send:hc-1:idle']));
+    triggerDone(handlers);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await retry).outcome.kind).toBe('passed');
+    expect(calls).toEqual(['send:hc-1:idle']);
+  });
+
+  it('falls back to interrupt and plain send when conditional idle send is rejected', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const handlers: { current?: OperatorHandler } = {};
+    const closes: string[] = [];
+    const runner: RunnerPort = {
+      start: async () => {
+        calls.push('start');
+        return { id: 'hc-2', pid: 200 };
+      },
+      abort: async () => true,
+      wait: () => new Promise(() => undefined),
+      interrupt: async () => {
+        calls.push('interrupt');
+        return true;
+      },
+      send: async (handle, _text, options) => {
+        calls.push(`send:${handle.id}:${options?.ifStatus ?? 'plain'}`);
+        return options?.ifStatus !== 'idle';
+      },
+    };
+    const holder = makeHolder(runner, {
+      handle: { id: 'hc-1', pid: 100 },
+      orderId: 'order-1',
+      stationId: 'build',
+      runner: 'claude',
+      model: 'sonnet',
+      profile: 'builder',
+      permission: 'write',
+      command: 'claude',
+      warmRetriesUsed: 0,
+      lastStatus: 'idle',
+      setHandler: (next) => {
+        handlers.current = next;
+      },
+      setStatusHandler: () => undefined,
+      closeEndpoint: async () => {
+        closes.push('close-1');
+      },
+    });
+
+    const retry = runAgent(
+      makeAgentContext({
+        runner,
+        operator: makeOperator(handlers, closes),
+        warmSession: holder,
+        assignment: assignmentOf('build', 'fix lint', 'order-1', 2),
+      }),
+      {
+        workspace,
+        stationId: 'build',
+        agent: {
+          runner: 'claude',
+          model: 'sonnet',
+          profile: 'builder',
+          permission: 'write',
+          timeoutMs: 60_000,
+        },
+        inputs: { order: 'build login', feedback: 'fix lint' },
+        stationInputs: [],
+        verbs: ['done'],
+        accept: () => ({ kind: 'passed', summary: 'ok' }),
+      },
+    );
+    await vi.waitFor(() =>
+      expect(calls).toEqual(['send:hc-1:idle', 'interrupt', 'send:hc-1:plain']),
+    );
+    triggerDone(handlers);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await retry).outcome.kind).toBe('passed');
+    expect(calls).toEqual(['send:hc-1:idle', 'interrupt', 'send:hc-1:plain']);
+  });
 });
