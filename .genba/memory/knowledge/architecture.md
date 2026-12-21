@@ -39,7 +39,8 @@ sources:
   - packages/factory/src/adapters/eda/event-bus.adapter.ts
   - .genba/memory/decisions/20261220-213800-genba-add-factory-events-outbox.md
   - .genba/memory/decisions/20261221-215150-runners-add-interactive-launch-profiles.md
-verifiedAt: 7978ce8
+  - .genba/memory/decisions/20261221-220520-genba-add-herdr-template-compiler.md
+verifiedAt: 30bc41c
 ---
 
 # Architecture and Tooling
@@ -169,7 +170,7 @@ packages/factory/src/
 
 ```text
 packages/cell/src/
-├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota
+├── domain/                 # Role parsing, guidance, memory check, pr-body, pr-template, quota, herdr-template
 ├── builtin/                # Built-in ROLE.md templates (builder, doctor, kaizen, mechanic, planner)
 ├── ports/                  # git, forge, operator, loopback-api
 ├── adapters/
@@ -188,7 +189,7 @@ packages/cell/src/
 │   ├── guard-validator.ts  # Live ROLE.md guards
 │   ├── prompt.ts           # ROLE.md footer: inputs, outputs, verbs
 │   └── main.ts             # `genba __cell` composition root
-└── probes.ts               # Narrow read-only host probes for CLI `init` / `doctor`
+└── probes.ts               # Narrow read-only probes, role/guidance helpers & herdr template compiler for CLI
 ```
 
 Exports `@repo/cell/main`, `@repo/cell/loop`, `@repo/cell/deps`, `@repo/cell/probes`.
