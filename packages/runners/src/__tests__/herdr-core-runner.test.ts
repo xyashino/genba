@@ -1,10 +1,20 @@
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import { createHerdrCoreRunner } from '../herdr-core.ts';
+import type {
+  HerdrCoreEventStream,
+  HerdrCoreFactEvent,
+} from '../herdr-core.ts';
 import { runPaneSpec } from '../pane-exec.ts';
 import { createRoutingRunner } from '../routing.ts';
 import type { RunnerPort } from '../runner.port.ts';
@@ -14,6 +24,55 @@ const PRINT_ENV_AND_CHECK_SPEC = [
   'const out = { env: process.env, specExists: fs.existsSync(process.argv[1]) };',
   'fs.writeFileSync(process.argv[2], JSON.stringify(out));',
 ].join(' ');
+
+type FakeStreamController = {
+  stream: HerdrCoreEventStream;
+  emitLine: (line: string) => void;
+  emitEvent: (
+    type: string,
+    terminal: string,
+    seq: number,
+    data?: Record<string, unknown>,
+  ) => void;
+  drop: () => void;
+  closed: () => boolean;
+};
+
+const createFakeEventStream = (): FakeStreamController => {
+  const lineListeners = new Set<(line: string) => void>();
+  const closeListeners = new Set<() => void>();
+  let isClosed = false;
+
+  return {
+    stream: {
+      onLine: (listener) => {
+        lineListeners.add(listener);
+      },
+      onClose: (listener) => {
+        closeListeners.add(listener);
+      },
+      close: () => {
+        isClosed = true;
+      },
+    },
+    emitLine: (line) => {
+      for (const listener of lineListeners) listener(line);
+    },
+    emitEvent: (type, terminal, seq, data = {}) => {
+      const line = JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'event',
+        params: { type, terminal, seq, data },
+      });
+      for (const listener of lineListeners) listener(line);
+    },
+    drop: () => {
+      isClosed = true;
+      for (const listener of closeListeners) listener();
+    },
+    closed: () => isClosed,
+  };
+};
 
 const fakeHc = (
   calls: string[][],
@@ -40,6 +99,16 @@ const fakeHc = (
       stderr: string;
     }>;
     onInterrupt?: (args: readonly string[]) => Promise<{
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+    }>;
+    onGet?: (args: readonly string[]) => Promise<{
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+    }>;
+    onLs?: (args: readonly string[]) => Promise<{
       exitCode: number;
       stdout: string;
       stderr: string;
@@ -88,6 +157,12 @@ const fakeHc = (
     if (args[0] === 'interrupt' && options?.onInterrupt !== undefined) {
       return options.onInterrupt(args);
     }
+    if (args[0] === 'get' && options?.onGet !== undefined) {
+      return options.onGet(args);
+    }
+    if (args[0] === 'ls' && options?.onLs !== undefined) {
+      return options.onLs(args);
+    }
     return { exitCode: 0, stdout: '', stderr: '' };
   },
 });
@@ -105,16 +180,23 @@ describe('herdr-core runner', () => {
     const outFile = join(dir, 'out.json');
     const calls: string[][] = [];
     let runArgs: string[] = [];
+    const events = createFakeEventStream();
     const runner = createHerdrCoreRunner({
       process: fakeHc(calls, (specPath, flags) => {
         runArgs = flags;
         if (process.platform !== 'win32') {
           expect(statSync(specPath).mode & 0o777).toBe(0o600);
         }
-        void runPaneSpec(specPath);
+        void runPaneSpec(specPath).then((code) => {
+          events.emitEvent('finished', 't7', 1, {
+            exit_code: code,
+            reason: 'exited',
+          });
+        });
       }),
       repoRoot: dir,
       execCommand: ['/usr/local/bin/genba', '__exec'],
+      eventStream: () => events.stream,
     });
 
     const handle = await runner.start({
@@ -180,11 +262,17 @@ describe('herdr-core runner', () => {
   it('captures terminal output via hc read --lines 500 on wait', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'herdr-core-read-'));
     const calls: string[][] = [];
+    const events = createFakeEventStream();
     const runner = createHerdrCoreRunner({
       process: fakeHc(
         calls,
         (specPath) => {
-          void runPaneSpec(specPath);
+          void runPaneSpec(specPath).then((code) => {
+            events.emitEvent('finished', 't7', 1, {
+              exit_code: code,
+              reason: 'exited',
+            });
+          });
         },
         {
           onRead: async () => ({
@@ -196,6 +284,7 @@ describe('herdr-core runner', () => {
       ),
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
     });
     const logPath = join(dir, 'build', 'step.log');
 
@@ -251,6 +340,7 @@ describe('herdr-core runner', () => {
       },
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
     });
     const logPath = join(dir, 'build', 'step.log');
 
@@ -277,11 +367,17 @@ describe('herdr-core runner', () => {
   it('removes finished terminal once on closeFinished and ignores rm errors', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'herdr-core-rm-'));
     let rmCalls = 0;
+    const events = createFakeEventStream();
     const runner = createHerdrCoreRunner({
       process: fakeHc(
         [],
         (specPath) => {
-          void runPaneSpec(specPath);
+          void runPaneSpec(specPath).then((code) => {
+            events.emitEvent('finished', 't7', 1, {
+              exit_code: code,
+              reason: 'exited',
+            });
+          });
         },
         {
           onRm: async () => {
@@ -292,6 +388,7 @@ describe('herdr-core runner', () => {
       ),
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
     });
 
     const handle = await runner.start({
@@ -319,12 +416,14 @@ describe('herdr-core runner', () => {
     vi.useFakeTimers();
     const dir = mkdtempSync(join(tmpdir(), 'herdr-core-fail-'));
     const calls: string[][] = [];
+    const events = createFakeEventStream();
     const runner = createHerdrCoreRunner({
       process: fakeHc(calls, () => {
         // Never invoke runPaneSpec so pidFile is never written.
       }),
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
     });
 
     const startPromise = runner.start({
@@ -409,6 +508,7 @@ describe('herdr-core runner', () => {
       ),
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
     });
 
     const handle = await runner.start({
@@ -457,6 +557,7 @@ describe('herdr-core runner', () => {
       },
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
     });
 
     const handle = await runner.start({
@@ -512,6 +613,7 @@ describe('herdr-core runner', () => {
       ),
       repoRoot: dir,
       execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
     });
 
     const handle = await runner.start({
@@ -595,5 +697,521 @@ describe('herdr-core runner', () => {
     expect(await routed.interrupt?.(headlessHandle)).toBe(false);
     expect(sent).toEqual(['core-1:fix lint']);
     expect(interrupted).toEqual(['core-1']);
+  });
+
+  it('resolves wait from a finished event without polling hc get', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-finish-'));
+    const calls: string[][] = [];
+    const events = createFakeEventStream();
+    const emitted: HerdrCoreFactEvent[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(calls, (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+      createId: () => 'ev-1',
+      now: () => Date.UTC(2026, 11, 21, 17, 0, 0),
+      onEvent: (event) => emitted.push(event),
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    const waitPromise = runner.wait(handle);
+    events.emitEvent('finished', 't7', 12, {
+      exit_code: 3,
+      reason: 'exited',
+      signal: null,
+    });
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+
+    expect(outcome).toEqual({ exitCode: 3 });
+    expect(calls.some((call) => call[0] === 'get')).toBe(false);
+    expect(emitted).toEqual([
+      {
+        id: 'ev-1',
+        occurredAt: '2026-12-21T17:00:00.000Z',
+        type: '[FACT]_HERDR_FINISHED',
+        payload: {
+          kind: 'finished',
+          address: 't7',
+          seq: 12,
+          exitCode: 3,
+          reason: 'exited',
+          signal: null,
+        },
+      },
+    ]);
+  });
+
+  it('emits normalized UTC fact events without leaking env, secrets, prompts, or argv', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-facts-'));
+    const events = createFakeEventStream();
+    const emitted: HerdrCoreFactEvent[] = [];
+    let seq = 0;
+    const runner = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+      createId: () => `ev-${++seq}`,
+      now: () => Date.UTC(2026, 11, 21, 17, 1, 2),
+      onEvent: (event) => emitted.push(event),
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 200)'],
+      cwd: dir,
+      env: { SECRET_KEY: 'top-secret' },
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    events.emitEvent('created', 't7', 10, {
+      address: 't7',
+      state: 'live',
+      turn: 0,
+      argv: ['claude', 'secret prompt'],
+      env: { TOKEN: 'leak' },
+    });
+    events.emitEvent('status', 't7', 11, {
+      state: 'working',
+      kind: null,
+      msg: 'running tests',
+      progress: 40,
+    });
+    events.emitEvent('turn', 't7', 12, { turn: 2 });
+    events.emitEvent('lost', 't7', 13, { reason: 'holder_lost' });
+    events.emitEvent('restarted', 't7', 14, { state: 'live' });
+    events.emitEvent('removed', 't7', 15, {});
+    events.emitEvent('title', 't7', 16, { title: 'ignored' });
+    events.emitLine(JSON.stringify({ jsonrpc: '2.0', method: 'heartbeat' }));
+    await runner.abort(handle);
+
+    const serialized = JSON.stringify(emitted);
+    expect(emitted.map((event) => event.type)).toEqual([
+      '[FACT]_HERDR_CREATED',
+      '[FACT]_HERDR_STATUS',
+      '[FACT]_HERDR_TURN',
+      '[FACT]_HERDR_LOST',
+      '[FACT]_HERDR_RESTARTED',
+      '[FACT]_HERDR_REMOVED',
+    ]);
+    expect(emitted[0]?.occurredAt).toBe('2026-12-21T17:01:02.000Z');
+    expect(emitted[1]?.payload.status).toEqual({
+      state: 'working',
+      kind: null,
+      msg: 'running tests',
+      progress: 40,
+    });
+    expect(emitted[2]?.payload.turn).toBe(2);
+    expect(emitted[3]?.payload.reason).toBe('holder_lost');
+    expect(serialized).not.toContain('secret prompt');
+    expect(serialized).not.toContain('argv');
+    expect(serialized).not.toContain('leak');
+    expect(serialized).not.toContain('top-secret');
+  });
+
+  it('recovers from missed events with hc ls snapshot and ignores stale sequences', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-missed-'));
+    const calls: string[][] = [];
+    const events = createFakeEventStream();
+    const emitted: HerdrCoreFactEvent[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onLs: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({
+              terminals: [{ address: 't7', state: 'finished', exit_code: 7 }],
+            }),
+            stderr: '',
+          }),
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+      onEvent: (event) => emitted.push(event),
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    events.emitLine(JSON.stringify({ seq: 20, terminals: [] }));
+    events.emitEvent('status', 't7', 19, { state: 'working' });
+    events.emitEvent('status', 't7', 20, { state: 'working' });
+    const waitPromise = runner.wait(handle);
+    events.emitLine(JSON.stringify({ jsonrpc: '2.0', method: 'missed' }));
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+
+    expect(outcome).toEqual({ exitCode: 7 });
+    expect(calls).toContainEqual([
+      'ls',
+      '--all',
+      '--json',
+      '--label',
+      'genba=true',
+    ]);
+    expect(emitted).toHaveLength(0);
+  });
+
+  it('ends wait as lost when missed snapshot omits the active terminal', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-missing-'));
+    const calls: string[][] = [];
+    const events = createFakeEventStream();
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onLs: async () => ({
+            exitCode: 0,
+            stdout: JSON.stringify({
+              terminals: [{ address: 't99', state: 'live' }],
+            }),
+            stderr: '',
+          }),
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    const waitPromise = runner.wait(handle);
+    events.emitLine(JSON.stringify({ jsonrpc: '2.0', method: 'missed' }));
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+
+    expect(outcome).toEqual({ exitCode: -1 });
+    expect(calls).toContainEqual([
+      'ls',
+      '--all',
+      '--json',
+      '--label',
+      'genba=true',
+    ]);
+  });
+
+  it('resets lastSeq from fresh snapshot after reconnect with lower sequence', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-reset-seq-'));
+    const events = createFakeEventStream();
+    const emitted: HerdrCoreFactEvent[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+      onEvent: (event) => emitted.push(event),
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    events.emitLine(JSON.stringify({ seq: 50, terminals: [] }));
+    events.emitLine(JSON.stringify({ seq: 1, terminals: [] }));
+    const waitPromise = runner.wait(handle);
+    events.emitEvent('finished', 't7', 2, { exit_code: 0, reason: 'exited' });
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+
+    expect(outcome).toEqual({ exitCode: 0 });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]?.payload.seq).toBe(2);
+  });
+
+  it('falls back to bounded hc get and reconnects after event stream drops', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-drop-'));
+    const calls: string[][] = [];
+    const streams: FakeStreamController[] = [];
+    let getCalls = 0;
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        calls,
+        (specPath) => {
+          void runPaneSpec(specPath);
+        },
+        {
+          onGet: async () => {
+            getCalls += 1;
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                address: 't7',
+                state: getCalls >= 1 ? 'finished' : 'live',
+                exit_code: 5,
+              }),
+              stderr: '',
+            };
+          },
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => {
+        const ctrl = createFakeEventStream();
+        streams.push(ctrl);
+        return ctrl.stream;
+      },
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    const waitPromise = runner.wait(handle);
+    streams[0]!.drop();
+    const outcome = await waitPromise;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await runner.abort(handle);
+    await runner.closeFinished?.();
+
+    expect(outcome).toEqual({ exitCode: 5 });
+    expect(calls).toContainEqual(['get', '--json', 't7']);
+    expect(streams.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('increases reconnect delay across consecutive immediate disconnects and resets after valid JSON', async () => {
+    vi.useFakeTimers();
+    try {
+      const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-backoff-'));
+      const streams: FakeStreamController[] = [];
+      const runner = createHerdrCoreRunner({
+        process: fakeHc([], (specPath) => {
+          writeFileSync(`${specPath}.pid`, String(process.pid));
+        }),
+        repoRoot: dir,
+        execCommand: ['genba', '__exec'],
+        eventStream: () => {
+          const ctrl = createFakeEventStream();
+          streams.push(ctrl);
+          return ctrl.stream;
+        },
+      });
+
+      const handle = await runner.start({
+        command: process.execPath,
+        args: [],
+        cwd: dir,
+        env: {},
+        logPath: join(dir, 'build', 'step.log'),
+        pane: {
+          workspace: 'ws',
+          tab: 'build',
+          logsCommand: 'logs',
+          mode: 'core',
+        },
+      });
+
+      expect(streams).toHaveLength(1);
+
+      streams[0]!.drop();
+      await vi.advanceTimersByTimeAsync(99);
+      expect(streams).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streams).toHaveLength(2);
+
+      streams[1]!.drop();
+      await vi.advanceTimersByTimeAsync(199);
+      expect(streams).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streams).toHaveLength(3);
+
+      streams[2]!.emitLine(
+        JSON.stringify({ jsonrpc: '2.0', method: 'heartbeat' }),
+      );
+      streams[2]!.drop();
+      await vi.advanceTimersByTimeAsync(99);
+      expect(streams).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streams).toHaveLength(4);
+
+      await runner.abort(handle);
+      await runner.closeFinished?.();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores malformed NDJSON lines without crashing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-bad-'));
+    const events = createFakeEventStream();
+    const emitted: HerdrCoreFactEvent[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => events.stream,
+      onEvent: (event) => emitted.push(event),
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    const waitPromise = runner.wait(handle);
+    events.emitLine('not-json{{{');
+    events.emitLine('[]');
+    events.emitLine('{"jsonrpc":"2.0","method":"event","params":"bad"}');
+    events.emitEvent('finished', 't7', 1, { exit_code: 0, reason: 'exited' });
+    const outcome = await waitPromise;
+    await runner.abort(handle);
+
+    expect(outcome).toEqual({ exitCode: 0 });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]?.type).toBe('[FACT]_HERDR_FINISHED');
+  });
+
+  it('starts event stream lazily once per runner and tears it down on abort signal or closeFinished', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-ev-life-'));
+    const controller = new AbortController();
+    const streams: FakeStreamController[] = [];
+    let openCalls = 0;
+    const runner = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      signal: controller.signal,
+      eventStream: () => {
+        openCalls += 1;
+        const ctrl = createFakeEventStream();
+        streams.push(ctrl);
+        return ctrl.stream;
+      },
+    });
+
+    expect(openCalls).toBe(0);
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    expect(openCalls).toBe(1);
+
+    await runner.abort(handle);
+    expect(streams[0]?.closed()).toBe(false);
+
+    controller.abort();
+    expect(streams[0]?.closed()).toBe(true);
+
+    const secondStream = createFakeEventStream();
+    const runner2 = createHerdrCoreRunner({
+      process: fakeHc([], (specPath) => {
+        void runPaneSpec(specPath);
+      }),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => secondStream.stream,
+    });
+    const handle2 = await runner2.start({
+      command: process.execPath,
+      args: ['-e', 'setTimeout(() => process.exit(0), 500)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step2.log'),
+      pane: {
+        workspace: 'ws',
+        tab: 'build-2',
+        logsCommand: 'logs',
+        mode: 'core',
+      },
+    });
+    await runner2.abort(handle2);
+    await runner2.closeFinished?.();
+    expect(secondStream.closed()).toBe(true);
   });
 });

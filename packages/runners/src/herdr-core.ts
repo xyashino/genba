@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -13,17 +14,75 @@ import type { PaneSpec } from './pane-exec.ts';
 
 const HC = 'hc';
 const POLL_MS = 200;
+const FALLBACK_POLL_MS = 250;
+const RECONNECT_BASE_MS = 100;
+const RECONNECT_MAX_MS = 2_000;
 const PID_WAIT_MS = 10_000;
 const KILL_AFTER_MS = 5_000;
 const LOG_LINES = '500';
 const LOST_EXIT = -1;
 const MAX_NAME_LEN = 32;
 const MAX_LABEL_LEN = 64;
+const EVENT_KINDS = new Set<string>([
+  'created',
+  'status',
+  'turn',
+  'finished',
+  'lost',
+  'restarted',
+  'removed',
+]);
+const TERMINAL_END_KINDS = new Set<string>(['finished', 'removed', 'lost']);
+
+export type HerdrCoreFactKind =
+  'created' | 'status' | 'turn' | 'finished' | 'lost' | 'restarted' | 'removed';
+
+export type HerdrCoreFactStatus = {
+  state: string;
+  kind?: string | null;
+  msg?: string;
+  progress?: number | null;
+};
+
+export type HerdrCoreFactPayload = {
+  kind: HerdrCoreFactKind;
+  address: string;
+  state?: string;
+  exitCode?: number | null;
+  signal?: number | null;
+  reason?: string | null;
+  status?: HerdrCoreFactStatus;
+  turn?: number;
+  seq?: number;
+};
+
+export type HerdrCoreFactEvent = {
+  id: string;
+  occurredAt: string;
+  type: `[FACT]_HERDR_${Uppercase<HerdrCoreFactKind>}`;
+  payload: HerdrCoreFactPayload;
+};
+
+export type HerdrCoreEventStream = {
+  onLine: (listener: (line: string) => void) => void;
+  onClose: (listener: () => void) => void;
+  close: () => void;
+};
 
 export type HerdrCoreDeps = {
   process: ProcessPort;
   repoRoot: string;
   execCommand: readonly string[];
+  onEvent?: (event: HerdrCoreFactEvent) => void;
+  signal?: AbortSignal;
+  eventStream?: () => HerdrCoreEventStream;
+  createId?: () => string;
+  now?: () => number;
+};
+
+type RunEnd = {
+  kind: HerdrCoreFactKind;
+  exitCode?: number | null;
 };
 
 type CoreRun = {
@@ -34,12 +93,139 @@ type CoreRun = {
   exitFile: string;
   pid: number;
   aborted: boolean;
+  ended?: RunEnd;
+  waiters: Set<() => void>;
   screenSave?: Promise<void>;
   finishing?: Promise<void>;
 };
 
+const defaultCreateId = (): string => crypto.randomUUID();
+const defaultNow = (): number => Date.now();
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const numberOrNull = (value: unknown): number | null | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value === null) return null;
+  return undefined;
+};
+
+const stringOrNull = (value: unknown): string | null | undefined => {
+  if (typeof value === 'string') return value;
+  if (value === null) return null;
+  return undefined;
+};
+
+const isFactKind = (value: unknown): value is HerdrCoreFactKind =>
+  typeof value === 'string' && EVENT_KINDS.has(value);
+
+const statusOf = (value: unknown): HerdrCoreFactStatus | undefined => {
+  if (!isRecord(value) || typeof value['state'] !== 'string') return undefined;
+  const status: HerdrCoreFactStatus = { state: value['state'] };
+  const kind = stringOrNull(value['kind']);
+  if (kind !== undefined) status.kind = kind;
+  if (typeof value['msg'] === 'string') status.msg = value['msg'];
+  const progress = numberOrNull(value['progress']);
+  if (progress !== undefined) status.progress = progress;
+  return status;
+};
+
+const factPayloadOf = (
+  kind: HerdrCoreFactKind,
+  address: string,
+  data: Record<string, unknown> | undefined,
+  seq: number | undefined,
+): HerdrCoreFactPayload => {
+  const payload: HerdrCoreFactPayload = { kind, address };
+  if (seq !== undefined) payload.seq = seq;
+  if (data === undefined) return payload;
+  if (typeof data['state'] === 'string') payload.state = data['state'];
+  const exitCode = numberOrNull(data['exit_code']);
+  if (exitCode !== undefined) payload.exitCode = exitCode;
+  const signal = numberOrNull(data['signal']);
+  if (signal !== undefined) payload.signal = signal;
+  const reason = stringOrNull(data['reason']);
+  if (reason !== undefined) payload.reason = reason;
+  const status =
+    statusOf(data['status']) ??
+    (kind === 'status' ? statusOf(data) : undefined);
+  if (status !== undefined) payload.status = status;
+  if (typeof data['turn'] === 'number' && Number.isFinite(data['turn'])) {
+    payload.turn = data['turn'];
+  }
+  return payload;
+};
+
+const defaultEventStream = (repoRoot: string): HerdrCoreEventStream => {
+  const child = spawn(HC, ['events', '--json', '--label', 'genba=true'], {
+    cwd: repoRoot,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const lineListeners = new Set<(line: string) => void>();
+  const closeListeners = new Set<() => void>();
+  let buffer = '';
+  let closed = false;
+
+  const notifyClose = (): void => {
+    if (closed) return;
+    closed = true;
+    for (const listener of closeListeners) listener();
+  };
+
+  child.stdout?.setEncoding('utf8');
+  child.stdout?.on('data', (chunk: string) => {
+    if (closed) return;
+    buffer += chunk;
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) continue;
+      for (const listener of lineListeners) listener(trimmed);
+    }
+  });
+  child.once('error', notifyClose);
+  child.once('close', notifyClose);
+
+  return {
+    onLine: (listener) => {
+      lineListeners.add(listener);
+    },
+    onClose: (listener) => {
+      closeListeners.add(listener);
+    },
+    close: () => {
+      if (closed) return;
+      closed = true;
+      child.stdout?.removeAllListeners();
+      child.removeAllListeners();
+      child.kill('SIGTERM');
+    },
+  };
+};
+
+const wakeRun = (run: CoreRun): void => {
+  for (const resolve of run.waiters) resolve();
+  run.waiters.clear();
+};
+
+const waitForSignal = (run: CoreRun, timeoutMs?: number): Promise<void> =>
+  new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = (): void => {
+      if (timer !== undefined) clearTimeout(timer);
+      run.waiters.delete(done);
+      resolve();
+    };
+    run.waiters.add(done);
+    if (timeoutMs !== undefined) {
+      timer = setTimeout(done, timeoutMs);
+    }
+  });
 
 const sanitizeName = (value: string, fallback: string): string => {
   const cleaned = value
@@ -149,9 +335,271 @@ const parseAddress = (output: string): string => {
 
 export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
   const processes = deps.process;
+  const createId = deps.createId ?? defaultCreateId;
+  const now = deps.now ?? defaultNow;
+  const openEventStream =
+    deps.eventStream ?? (() => defaultEventStream(deps.repoRoot));
   const runs = new Map<string, CoreRun>();
   let started = 0;
   let finished: string | undefined;
+  let activeStream: HerdrCoreEventStream | undefined;
+  let streamConnected = false;
+  let streamStopped = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let reconnectAttempts = 0;
+  let lastSeq = -1;
+  let reconciling = false;
+  let reconcileAgain = false;
+
+  const findRunByAddress = (address: string): CoreRun | undefined => {
+    for (const run of runs.values()) {
+      if (run.address === address) return run;
+    }
+    return undefined;
+  };
+
+  const wakeAllRuns = (): void => {
+    for (const run of runs.values()) wakeRun(run);
+  };
+
+  const emitFact = (
+    kind: HerdrCoreFactKind,
+    address: string,
+    data: Record<string, unknown> | undefined,
+    seq: number | undefined,
+  ): void => {
+    if (deps.onEvent === undefined) return;
+    const type =
+      `[FACT]_HERDR_${kind.toUpperCase()}` as HerdrCoreFactEvent['type'];
+    deps.onEvent({
+      id: createId(),
+      occurredAt: new Date(now()).toISOString(),
+      type,
+      payload: factPayloadOf(kind, address, data, seq),
+    });
+  };
+
+  const reconcileTerminals = (
+    terminals: readonly unknown[],
+    markMissing = false,
+  ): void => {
+    const seen = new Set<string>();
+    for (const item of terminals) {
+      if (!isRecord(item) || typeof item['address'] !== 'string') continue;
+      seen.add(item['address']);
+      const run = findRunByAddress(item['address']);
+      if (run === undefined) continue;
+      if (item['state'] === 'finished') {
+        run.ended = {
+          kind: 'finished',
+          exitCode: numberOrNull(item['exit_code']),
+        };
+        wakeRun(run);
+      }
+    }
+    if (!markMissing) return;
+    for (const run of runs.values()) {
+      if (run.ended !== undefined || run.aborted) continue;
+      if (!seen.has(run.address)) {
+        run.ended = { kind: 'lost' };
+        wakeRun(run);
+      }
+    }
+  };
+
+  const reconcileSnapshot = async (): Promise<void> => {
+    if (reconciling) {
+      reconcileAgain = true;
+      return;
+    }
+    reconciling = true;
+    try {
+      do {
+        reconcileAgain = false;
+        const result = await processes.run(
+          HC,
+          ['ls', '--all', '--json', '--label', 'genba=true'],
+          deps.repoRoot,
+        );
+        if (result.exitCode === 0) {
+          const parsed = parseJsonObject(result.stdout);
+          if (parsed !== undefined && Array.isArray(parsed['terminals'])) {
+            reconcileTerminals(parsed['terminals'], true);
+          }
+        }
+      } while (reconcileAgain);
+    } catch {
+      // Best-effort: snapshot recovery failure must not crash the cell.
+    } finally {
+      reconciling = false;
+    }
+  };
+
+  const handleEventLine = (line: string): void => {
+    const msg = parseJsonObject(line);
+    if (msg === undefined || Array.isArray(msg)) return;
+    reconnectAttempts = 0;
+
+    if (Array.isArray(msg['terminals']) && typeof msg['seq'] === 'number') {
+      lastSeq = msg['seq'];
+      reconcileTerminals(msg['terminals'], false);
+      return;
+    }
+
+    const method = msg['method'];
+    if (method === 'heartbeat') return;
+
+    if (method === 'missed') {
+      const params = isRecord(msg['params']) ? msg['params'] : undefined;
+      if (params !== undefined && typeof params['seq'] === 'number') {
+        lastSeq = Math.max(lastSeq, params['seq']);
+      }
+      if (params !== undefined && Array.isArray(params['terminals'])) {
+        reconcileTerminals(params['terminals'], true);
+      } else {
+        void reconcileSnapshot();
+      }
+      return;
+    }
+
+    if (method !== 'event' || !isRecord(msg['params'])) return;
+    const params = msg['params'];
+    const seq =
+      typeof params['seq'] === 'number' && Number.isFinite(params['seq'])
+        ? params['seq']
+        : undefined;
+    if (seq !== undefined) {
+      if (seq <= lastSeq) return;
+      lastSeq = seq;
+    }
+
+    const kind = params['type'];
+    if (!isFactKind(kind)) return;
+
+    const data = isRecord(params['data']) ? params['data'] : undefined;
+    const address =
+      typeof params['terminal'] === 'string' && params['terminal'].length > 0
+        ? params['terminal']
+        : typeof data?.['address'] === 'string' && data['address'].length > 0
+          ? data['address']
+          : undefined;
+    if (address === undefined) return;
+
+    emitFact(kind, address, data, seq);
+
+    if (TERMINAL_END_KINDS.has(kind)) {
+      const run = findRunByAddress(address);
+      if (run !== undefined) {
+        run.ended = {
+          kind,
+          exitCode: numberOrNull(data?.['exit_code']),
+        };
+        wakeRun(run);
+      }
+    }
+  };
+
+  const clearReconnect = (): void => {
+    if (reconnectTimer !== undefined) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+    }
+  };
+
+  const stopEventStream = (): void => {
+    streamStopped = true;
+    clearReconnect();
+    const stream = activeStream;
+    activeStream = undefined;
+    streamConnected = false;
+    stream?.close();
+    wakeAllRuns();
+  };
+
+  const scheduleReconnect = (): void => {
+    if (streamStopped || deps.signal?.aborted || runs.size === 0) return;
+    if (reconnectTimer !== undefined) return;
+    const delay = Math.min(
+      RECONNECT_BASE_MS * 2 ** reconnectAttempts,
+      RECONNECT_MAX_MS,
+    );
+    reconnectAttempts += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = undefined;
+      ensureEventStream();
+    }, delay);
+  };
+
+  const ensureEventStream = (): void => {
+    if (deps.signal?.aborted) return;
+    if (activeStream !== undefined) return;
+    streamStopped = false;
+    clearReconnect();
+    let stream: HerdrCoreEventStream;
+    try {
+      stream = openEventStream();
+    } catch {
+      streamConnected = false;
+      scheduleReconnect();
+      return;
+    }
+    activeStream = stream;
+    streamConnected = true;
+    stream.onLine(handleEventLine);
+    stream.onClose(() => {
+      if (activeStream !== stream) return;
+      activeStream = undefined;
+      streamConnected = false;
+      wakeAllRuns();
+      scheduleReconnect();
+    });
+  };
+
+  if (deps.signal !== undefined) {
+    if (deps.signal.aborted) {
+      streamStopped = true;
+    } else {
+      deps.signal.addEventListener('abort', stopEventStream, { once: true });
+    }
+  }
+
+  const checkRunDone = (run: CoreRun): { exitCode: number } | undefined => {
+    const code = numberIn(run.exitFile);
+    if (code !== undefined) return { exitCode: code };
+    if (run.ended !== undefined) {
+      return {
+        exitCode:
+          run.ended.kind === 'finished' &&
+          typeof run.ended.exitCode === 'number'
+            ? run.ended.exitCode
+            : LOST_EXIT,
+      };
+    }
+    if (run.aborted || !processes.isAlive(run.pid)) {
+      return { exitCode: LOST_EXIT };
+    }
+    return undefined;
+  };
+
+  const pollFallbackGet = async (run: CoreRun): Promise<void> => {
+    try {
+      const result = await processes.run(
+        HC,
+        ['get', '--json', run.address],
+        deps.repoRoot,
+      );
+      if (result.exitCode !== 0) return;
+      const parsed = parseJsonObject(result.stdout);
+      if (parsed !== undefined && parsed['state'] === 'finished') {
+        run.ended = {
+          kind: 'finished',
+          exitCode: numberOrNull(parsed['exit_code']),
+        };
+      }
+    } catch {
+      // Best-effort: fallback probe failure retries on next bounded tick.
+    }
+  };
 
   const hc = async (args: string[]): Promise<string> => {
     const result = await processes.run(HC, args, deps.repoRoot);
@@ -234,6 +682,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         finished = undefined;
         await removeTerminal(stale);
       }
+      ensureEventStream();
       const name = sanitizeName(spec.pane.tab, id);
       const workspace = sanitizeLabel(spec.pane.workspace);
       const tab = sanitizeLabel(spec.pane.tab);
@@ -285,6 +734,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
         exitFile,
         pid,
         aborted: false,
+        waiters: new Set(),
       });
       return { id, pid, marker: specPath };
     },
@@ -292,6 +742,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       const run = runs.get(handle.id);
       if (run === undefined) return true;
       run.aborted = true;
+      wakeRun(run);
       const wasAlive = processes.isGroupAlive(run.pid);
       let stopped = false;
       const finishing = (async () => {
@@ -312,19 +763,19 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       const run = runs.get(handle.id);
       if (run === undefined) throw new Error(`unknown run ${handle.id}`);
       for (;;) {
-        const gone = !processes.isAlive(run.pid);
-        const code = numberIn(run.exitFile);
-        if (code !== undefined) {
+        const done = checkRunDone(run);
+        if (done !== undefined) {
           if (run.finishing !== undefined) await run.finishing;
           await saveScreen(run);
-          return { exitCode: code };
+          return done;
         }
-        if (gone || run.aborted) {
-          if (run.finishing !== undefined) await run.finishing;
-          await saveScreen(run);
-          return { exitCode: LOST_EXIT };
+        if (streamConnected) {
+          await waitForSignal(run);
+          continue;
         }
-        await sleep(POLL_MS);
+        await pollFallbackGet(run);
+        if (checkRunDone(run) !== undefined) continue;
+        await waitForSignal(run, FALLBACK_POLL_MS);
       }
     },
     send: async (handle, text) => {
@@ -362,10 +813,14 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       }
     },
     closeFinished: async () => {
-      if (finished === undefined) return;
-      const address = finished;
-      finished = undefined;
-      await removeTerminal(address);
+      if (finished !== undefined) {
+        const address = finished;
+        finished = undefined;
+        await removeTerminal(address);
+      }
+      if (runs.size === 0) {
+        stopEventStream();
+      }
     },
   };
 };
