@@ -197,7 +197,7 @@ beforeEach(() => {
     mkdtempSync(join(tmpdir(), 'genba-runtime-')),
   );
   tempDirs.push(runtimeDir);
-  vi.stubEnv('XDG_RUNTIME_DIR', runtimeDir);
+  vi.stubEnv('XDG_STATE_HOME', runtimeDir);
 });
 
 afterEach(async () => {

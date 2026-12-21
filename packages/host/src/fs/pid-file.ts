@@ -8,18 +8,19 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import type { PidFilePort } from '../ports/fs.port.ts';
-import type { ProcessPort } from '../ports/process.port.ts';
 import { createProcessAdapter } from '../process/spawn.ts';
 
 const PID_FILE_NAME = 'daemon.pid';
 const PID_MODE = 0o600;
+
+type IsAlive = (pid: number) => boolean | Promise<boolean>;
 
 const isExistsError = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'EEXIST';
 
 export const createPidFile = (
   fileName = PID_FILE_NAME,
-  isAlive: ProcessPort['isAlive'] = createProcessAdapter().isAlive,
+  isAlive: IsAlive = createProcessAdapter().isAlive,
 ): PidFilePort => {
   const pidPathOf = (dataDir: string): string => join(dataDir, fileName);
   const readPid = async (dataDir: string): Promise<number | null> => {
@@ -51,7 +52,7 @@ export const createPidFile = (
           }
         }
         const holder = await readPid(dataDir);
-        if (holder !== null && isAlive(holder)) {
+        if (holder !== null && (await isAlive(holder))) {
           return false;
         }
         rmSync(path, { force: true });

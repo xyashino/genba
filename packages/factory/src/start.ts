@@ -25,12 +25,24 @@ import { createFactoryCore, createTransport } from './bootstrap/transport.ts';
 import { MAX_BODY_BYTES, RECONCILE_MS, TOKEN_BYTES } from './config.ts';
 import { createSupervisor } from './application/services/cells/supervisor.ts';
 
-const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
+const DAEMON_MARKER = '__daemon';
 
 export type FactoryOptions = {
   repoRoot: string;
   selfCommand: readonly string[];
   cellVerb: string;
+};
+
+const newToken = (): string => randomBytes(TOKEN_BYTES).toString('hex');
+
+const isDaemonAlive = async (
+  processes: ReturnType<typeof createProcessAdapter>,
+  pid: number,
+): Promise<boolean> => {
+  if (!processes.isAlive(pid)) return false;
+  if (pid === process.pid) return true;
+  const command = await processes.commandOf(pid);
+  return command !== null && command.includes(DAEMON_MARKER);
 };
 
 export const startFactory = async ({
@@ -45,7 +57,9 @@ export const startFactory = async ({
   const bindPort = requestedPort ?? 0;
   const fs = createNodeFs();
   const processes = createProcessAdapter();
-  const pidFile = createPidFile();
+  const pidFile = createPidFile('daemon.pid', (pid) =>
+    isDaemonAlive(processes, pid),
+  );
   if (!(await pidFile.acquire(dataDir, process.pid))) {
     console.error('a genba daemon already serves this repo');
     return 1;
