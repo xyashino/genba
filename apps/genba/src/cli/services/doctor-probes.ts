@@ -2,6 +2,7 @@ import { join, relative } from 'node:path';
 import { BUILTIN_ROLES } from '@repo/cell/builtin/registry';
 import { guidanceKeyOf, resolveGuidance } from '@repo/cell/domain/guidance';
 import type { GuidanceEntry } from '@repo/cell/domain/guidance';
+import { parseHerdrTemplateMeta } from '@repo/cell/domain/herdr-template';
 import { memoryProblemsOf } from '@repo/cell/domain/memory';
 import { templateProblemsOf } from '@repo/cell/domain/pr-template';
 import { guidanceOf, parseRole } from '@repo/cell/domain/role';
@@ -16,6 +17,10 @@ import {
   toPosixPath,
 } from '@repo/line/runtime-paths';
 import type { CliDeps } from '../context.ts';
+import {
+  herdrTemplatesDirOf,
+  inspectTemplates,
+} from '../commands/templates.ts';
 import { mapLimit } from './concurrency.ts';
 
 const SHORT_SHA = 7;
@@ -35,6 +40,13 @@ const COMMIT_ID = /^[0-9a-f]{4,40}$/i;
 export type CheckLevel = 'ok' | 'warn' | 'fail';
 
 export type DoctorCheck = { level: CheckLevel; name: string; detail: string };
+
+const sanitizeProject = (value: string): string =>
+  value
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9-]+/g, '-')
+    .replaceAll(/-+/g, '-')
+    .replaceAll(/^-+|-+$/g, '') || 'project';
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -279,6 +291,60 @@ export const templateCheck = async (
   return problems.length === 0
     ? { level: 'ok', name: 'pr template', detail: 'valid' }
     : { level: 'fail', name: 'pr template', detail: problems.join('; ') };
+};
+
+export const herdrTemplatesCheck = async (
+  deps: CliDeps,
+  root: string,
+  manifest: RepoManifest,
+  dir?: string,
+): Promise<DoctorCheck> => {
+  const targetDir = herdrTemplatesDirOf({ dir });
+  const check = (level: CheckLevel, detail: string): DoctorCheck => ({
+    level,
+    name: 'herdr templates',
+    detail,
+  });
+  if (!(await deps.fs.exists(targetDir))) {
+    return check('ok', 'none synced');
+  }
+  const files = (await deps.fs.list(targetDir)).filter((file) =>
+    file.endsWith('.md'),
+  );
+  const project = sanitizeProject(manifest.project);
+  let hasManaged = false;
+  for (const file of files) {
+    const meta = parseHerdrTemplateMeta(
+      await deps.fs.readText(join(targetDir, file)),
+    );
+    if (
+      meta?.generatedBy === 'genba' &&
+      meta.project === project &&
+      meta.line === undefined
+    ) {
+      hasManaged = true;
+      break;
+    }
+  }
+  if (!hasManaged) {
+    return check('ok', 'none synced');
+  }
+  const inspected = await inspectTemplates(deps, root, manifest, {
+    dir: targetDir,
+  });
+  const stale = inspected.templates
+    .filter((entry) => entry.status === 'stale')
+    .map((entry) => entry.fileName);
+  const orphaned = inspected.templates
+    .filter((entry) => entry.status === 'orphaned')
+    .map((entry) => entry.fileName);
+  if (stale.length === 0 && orphaned.length === 0) {
+    return check('ok', 'up to date');
+  }
+  const parts: string[] = [];
+  if (stale.length > 0) parts.push(`stale: ${stale.join(', ')}`);
+  if (orphaned.length > 0) parts.push(`orphaned: ${orphaned.join(', ')}`);
+  return check('warn', `${parts.join('; ')} (run \`genba templates sync\`)`);
 };
 
 export const buildChecks = async (
