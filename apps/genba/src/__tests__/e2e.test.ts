@@ -16,6 +16,7 @@ import { DEFAULT_PR_TEMPLATE } from '@repo/cell/domain/pr-template';
 import { EXIT } from '../domain/exit-codes.ts';
 import { FORGE_STATE_ENV } from '@repo/cell/__tests__/support/forge-state';
 import type { FakeForgeState } from '@repo/cell/__tests__/support/forge-state';
+import { HC_STATE_ENV } from '@repo/cell/__tests__/support/fake-hc';
 import { installStub, tempDir } from '@repo/cell/__tests__/support/stub-bin';
 import { CLI_TOKEN_FILE, DATA_DIR } from '@repo/line/runtime-paths';
 import { stateDirOf } from '@repo/line/state-dir';
@@ -32,6 +33,7 @@ const binary = join(work, 'genba');
 const repo = join(work, 'shop');
 const origin = join(work, 'origin.git');
 const forgeState = join(work, 'forge.json');
+const hcState = join(work, 'hc.json');
 const agentLog = join(work, 'agent.log');
 const agentFixed = join(work, 'agent.fixed');
 const hookLog = join(work, 'hooks.log');
@@ -185,6 +187,8 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     const stubs = [
       installStub('./fake-agent.ts', 'claude'),
       installStub('./fake-forge.ts', 'gh'),
+      installStub('./fake-hc.ts', 'hc'),
+      installStub('./fake-herdr-app.ts', 'herdr-app'),
     ];
     env = {
       ...process.env,
@@ -192,6 +196,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       GENBA_PORT: String(await freePort()),
       XDG_STATE_HOME: runtime,
       [FORGE_STATE_ENV]: forgeState,
+      [HC_STATE_ENV]: hcState,
       [AGENT_LOG_ENV]: agentLog,
       [AGENT_FIXED_ENV]: agentFixed,
     };
