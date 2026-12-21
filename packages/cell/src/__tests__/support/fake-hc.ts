@@ -283,9 +283,13 @@ const runCli = (): void => {
       if (term === undefined) return;
       if (term.pid > 0) {
         try {
-          process.kill(term.pid, 'SIGTERM');
+          process.kill(-term.pid, 'SIGTERM');
         } catch {
-          // Process already exited.
+          try {
+            process.kill(term.pid, 'SIGTERM');
+          } catch {
+            // Process already exited.
+          }
         }
       }
       term.state = 'finished';
