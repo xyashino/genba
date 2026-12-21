@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { createFileLock } from '@repo/host/fs/lock';
 import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
@@ -192,9 +191,7 @@ export const runOrderOnce = async (
   const cellId = onceIdOf(randomBytes(ID_BYTES).toString('hex'));
   const workspaces = createHerdrWorkspaces({
     process: deps.process,
-    fs: deps.fs,
-    lock: createFileLock('herdr.lock'),
-    dataDir,
+    repoRoot: root,
   });
   const stop = new AbortController();
   let interrupted = false;

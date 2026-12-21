@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createNodeFs } from '@repo/host/fs/node-fs';
-import { createFileLock } from '@repo/host/fs/lock';
 import { createPidFile } from '@repo/host/fs/pid-file';
 import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
@@ -95,9 +94,7 @@ export const startFactory = async ({
       warn: (message) => console.error(message),
       workspaces: createHerdrWorkspaces({
         process: processes,
-        fs,
-        lock: createFileLock('herdr.lock'),
-        dataDir,
+        repoRoot: root,
       }),
     }),
     context,

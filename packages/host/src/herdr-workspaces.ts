@@ -1,110 +1,91 @@
-import { dirname, join } from 'node:path';
-import { z } from 'zod';
-import type { FsPort, LockPort } from './ports/fs.port.ts';
 import type { ProcessPort } from './ports/process.port.ts';
 import type { WorkspacePort } from './ports/workspace.port.ts';
 
-const HERDR = 'herdr';
-const RECORD_FILE = 'herdr-workspaces.json';
-const LOGS_LABEL = 'logs';
-const WORKSPACE_ID = /"workspace_id"\s*:\s*"([^"]+)"/;
-const TAB_ID = /"tab_id"\s*:\s*"([^"]+)"/;
-const PANE_ID = /"pane_id"\s*:\s*"([^"]+)"/;
-
-const listSchema = z.object({
-  result: z.object({
-    workspaces: z.array(
-      z.object({ label: z.string().nullish(), workspace_id: z.string() }),
-    ),
-  }),
-});
-const recordSchema = z.record(z.string(), z.string());
+const HC = 'hc';
+const MAX_LABEL_LEN = 64;
 
 export type HerdrWorkspaceDeps = {
   process: ProcessPort;
-  fs: FsPort;
-  lock: LockPort;
-  dataDir: string;
+  repoRoot: string;
 };
 
-/** The herdr workspaces genba owns. It only closes the ones it recorded creating. */
+type ListedTerminal = {
+  address: string;
+  state?: string;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const sanitizeLabel = (value: string): string =>
+  value
+    .replace(/[^A-Za-z0-9._:/-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, MAX_LABEL_LEN);
+
+const parseTerminals = (output: string): ListedTerminal[] => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return [];
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed['terminals'])) return [];
+  const terminals: ListedTerminal[] = [];
+  for (const item of parsed['terminals']) {
+    if (!isRecord(item) || typeof item['address'] !== 'string') continue;
+    const address = item['address'].trim();
+    if (address.length === 0) continue;
+    terminals.push({
+      address,
+      state: typeof item['state'] === 'string' ? item['state'] : undefined,
+    });
+  }
+  return terminals;
+};
+
 export const createHerdrWorkspaces = (
   deps: HerdrWorkspaceDeps,
 ): WorkspacePort => {
-  const root = dirname(deps.dataDir);
-  const recordPath = join(deps.dataDir, RECORD_FILE);
-
-  const herdr = async (args: string[]): Promise<string> => {
-    const result = await deps.process.run(HERDR, args, root);
-    if (result.exitCode !== 0) {
-      throw new Error(
-        `herdr ${args.slice(0, 2).join(' ')} failed: ${result.stderr.trim()}`,
-      );
+  const runBestEffort = async (args: string[]): Promise<void> => {
+    try {
+      await deps.process.run(HC, args, deps.repoRoot);
+    } catch {
+      // Best-effort: hc may be absent or the terminal may already be gone.
     }
-    return result.stdout;
-  };
-
-  const readRecord = async (): Promise<Record<string, string>> =>
-    (await deps.fs.exists(recordPath))
-      ? recordSchema.parse(JSON.parse(await deps.fs.readText(recordPath)))
-      : {};
-
-  const writeRecord = (record: Record<string, string>): Promise<void> =>
-    deps.fs.writeText(recordPath, `${JSON.stringify(record)}\n`, 0o600);
-
-  const namedLike = async (label: string): Promise<string[]> =>
-    listSchema
-      .parse(JSON.parse(await herdr(['workspace', 'list'])))
-      .result.workspaces.filter((entry) => entry.label === label)
-      .map((entry) => entry.workspace_id);
-
-  const locked = <T>(work: () => Promise<T>): Promise<T> =>
-    deps.lock.withLock(deps.dataDir, new AbortController().signal, work);
-
-  // The first tab only shows the timeline, so its failure must not stop a Cell.
-  const showLogs = async (created: string, command: string): Promise<void> => {
-    const tabId = TAB_ID.exec(created)?.[1];
-    const paneId = PANE_ID.exec(created)?.[1];
-    if (tabId === undefined || paneId === undefined) return;
-    await deps.process.run(HERDR, ['tab', 'rename', tabId, LOGS_LABEL], root);
-    await deps.process.run(HERDR, ['pane', 'run', paneId, command], root);
   };
 
   return {
-    ensure: (label, logsCommand) =>
-      locked(async () => {
-        const record = await readRecord();
-        const found = await namedLike(label);
-        const owned = found.find((id) => id === record[label]);
-        if (owned !== undefined) return owned;
-        if (found.length > 0) {
-          throw new Error(
-            `herdr workspace "${label}" exists but genba did not create it: close or rename it`,
-          );
+    remove: async (label) => {
+      const workspace = sanitizeLabel(label);
+      if (workspace.length === 0) return;
+      let stdout = '';
+      try {
+        const result = await deps.process.run(
+          HC,
+          [
+            'ls',
+            '--all',
+            '--json',
+            '--label',
+            'genba=true',
+            '--label',
+            `genba_workspace=${workspace}`,
+          ],
+          deps.repoRoot,
+        );
+        if (result.exitCode !== 0) return;
+        stdout = result.stdout;
+      } catch {
+        return;
+      }
+      for (const terminal of parseTerminals(stdout)) {
+        if (terminal.state !== 'finished') {
+          await runBestEffort(['kill', terminal.address]);
         }
-        const created = await herdr([
-          'workspace',
-          'create',
-          '--label',
-          label,
-          '--cwd',
-          root,
-          '--no-focus',
-        ]);
-        const id = WORKSPACE_ID.exec(created)?.[1];
-        if (id === undefined) throw new Error('herdr returned no workspace_id');
-        await writeRecord({ ...record, [label]: id });
-        await showLogs(created, logsCommand);
-        return id;
-      }),
-    remove: (label) =>
-      locked(async () => {
-        const { [label]: id, ...rest } = await readRecord();
-        if (id === undefined) return;
-        if ((await namedLike(label)).includes(id)) {
-          await herdr(['workspace', 'close', id]);
-        }
-        await writeRecord(rest);
-      }),
+        await runBestEffort(['rm', terminal.address]);
+      }
+    },
   };
 };
