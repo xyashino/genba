@@ -240,7 +240,7 @@ export const herdrCheck = async (
     name: 'herdr',
     detail: running
       ? 'server running'
-      : 'config sets herdr: true, but no hc server is running',
+      : 'herdr-core server is not running (run `hc server start`)',
   };
 };
 

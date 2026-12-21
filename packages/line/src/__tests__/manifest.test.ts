@@ -327,20 +327,40 @@ describe('Repo manifest parser', () => {
     ).toThrow();
   });
 
-  it('parses herdr mode values, normalizes core to true, and rejects old', () => {
+  it('normalizes herdr mode values to core and rejects invalid values', () => {
     const omitted = parseRepoManifest({ project: 'demo' });
     const disabled = parseRepoManifest({ project: 'demo', herdr: false });
     const enabled = parseRepoManifest({ project: 'demo', herdr: true });
     const coreMode = parseRepoManifest({ project: 'demo', herdr: 'core' });
 
-    expect(omitted.herdr).toBe(false);
-    expect(disabled.herdr).toBe(false);
-    expect(enabled.herdr).toBe(true);
-    expect(coreMode.herdr).toBe(true);
+    expect(omitted.herdr).toBe('core');
+    expect(disabled.herdr).toBe('core');
+    expect(enabled.herdr).toBe('core');
+    expect(coreMode.herdr).toBe('core');
     expectTypeOf<RepoManifest['herdr']>().toEqualTypeOf<HerdrMode>();
-    expectTypeOf<HerdrMode>().toEqualTypeOf<boolean>();
+    expectTypeOf<HerdrMode>().toEqualTypeOf<'core'>();
+    expect(
+      migrateManifestConfig({
+        configVersion: 1,
+        project: 'demo',
+        herdr: false,
+      }),
+    ).toEqual({
+      config: { configVersion: 1, project: 'demo', herdr: 'core' },
+      fromVersion: 1,
+      toVersion: 1,
+      changed: true,
+    });
+    expect(
+      migrateManifestConfig({ configVersion: 1, project: 'demo', herdr: true }),
+    ).toEqual({
+      config: { configVersion: 1, project: 'demo', herdr: 'core' },
+      fromVersion: 1,
+      toVersion: 1,
+      changed: true,
+    });
     expect(() => parseRepoManifest({ project: 'demo', herdr: 'old' })).toThrow(
-      /use true, false, or \\"core\\"/,
+      /use \\"core\\"/,
     );
     expect(() =>
       parseRepoManifest({ project: 'demo', herdr: 'invalid' }),

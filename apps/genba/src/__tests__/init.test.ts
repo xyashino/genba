@@ -81,7 +81,7 @@ const initRepo = async (installed: string[], hasHc = false) => {
     readFileSync(join(repo, '.genba/config.json'), 'utf8'),
   ) as {
     configVersion: number;
-    herdr: boolean;
+    herdr: string;
     mechanic: Record<string, unknown>;
     operators: Record<string, Record<string, unknown>>;
   };
@@ -147,11 +147,11 @@ describe('init mechanic and operators', () => {
     expect(rebase).toContain('to: branch');
   });
 
-  it('sets herdr based on whether hc is installed', async () => {
+  it('always sets herdr to core regardless of hc installation', async () => {
     const withHc = await initRepo(['claude'], true);
     const withoutHc = await initRepo(['claude'], false);
 
-    expect(withHc.herdr).toBe(true);
-    expect(withoutHc.herdr).toBe(false);
+    expect(withHc.herdr).toBe('core');
+    expect(withoutHc.herdr).toBe('core');
   });
 });

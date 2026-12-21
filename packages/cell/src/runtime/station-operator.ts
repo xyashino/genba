@@ -26,7 +26,6 @@ import type {
 import {
   CellStopped,
   MAX_WARM_RETRIES,
-  herdrOf,
   raceEnd,
   readIfPresent,
   roleOf,
@@ -396,10 +395,8 @@ export const runAgent = async (
   const logPath = join(stationDir, LOG_FILE);
   // Each attempt is archived on its own, so its log starts empty.
   await job.fs.remove(logPath);
-  const herdr = herdrOf(job);
-  const interactive = herdr;
   const canWarm =
-    herdr && job.runner.send !== undefined && job.warmSession !== undefined;
+    job.runner.send !== undefined && job.warmSession !== undefined;
   let end: ProcessEnd | undefined;
   let activeWarm:
     | {
@@ -477,11 +474,11 @@ export const runAgent = async (
     const line = job.catalog.commandLine(
       agent.runner,
       toPosixPath(relative(workspace.path, promptPath)),
-      { model: agent.model, permission, headless: !interactive },
+      { model: agent.model, permission, headless: false },
     );
     if (line === undefined) {
       throw new Error(
-        `Runner "${agent.runner}" does not support ${interactive ? 'interactive or headless' : 'headless'} mode`,
+        `Runner "${agent.runner}" does not support interactive mode`,
       );
     }
     if (canWarm) {
@@ -554,19 +551,15 @@ export const runAgent = async (
               ...job.manifest.envAllowlist,
             ],
             logPath,
-            ...(interactive
-              ? {
-                  pane: {
-                    workspace: workspaceLabelOf(
-                      job.manifest.project,
-                      job.repoRoot,
-                      job.cellId,
-                    ),
-                    tab: `${stationId}:${job.assignment.order.slug}`,
-                    logsCommand: logsCommandOf(job.selfCommand, job.cellId),
-                  },
-                }
-              : {}),
+            pane: {
+              workspace: workspaceLabelOf(
+                job.manifest.project,
+                job.repoRoot,
+                job.cellId,
+              ),
+              tab: `${stationId}:${job.assignment.order.slug}`,
+              logsCommand: logsCommandOf(job.selfCommand, job.cellId),
+            },
           },
           agent.timeoutMs,
           reported.promise,

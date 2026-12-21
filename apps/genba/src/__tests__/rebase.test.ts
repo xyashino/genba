@@ -289,7 +289,7 @@ afterEach(async () => {
 });
 
 describe('genba rebase', () => {
-  it('rebases a single slug target via clean fast-path without invoking an agent', async () => {
+  it('rebases a single slug target via clean fast-path without invoking an agent or requiring hc', async () => {
     const { root, origin } = makeRepoWithOrigin({ withRebaseLine: true });
     const headSha = createRemotePrBranch(
       origin,
@@ -381,7 +381,7 @@ describe('genba rebase', () => {
   });
 
   it('skips clean, merged, and closed PRs during multi-PR scan', async () => {
-    const { root, origin } = makeRepoWithOrigin({ herdr: true });
+    const { root, origin } = makeRepoWithOrigin({ herdr: 'core' });
     const conflictSha = createRemotePrBranch(
       origin,
       join(root, '..'),
@@ -474,7 +474,6 @@ describe('genba rebase', () => {
       replacesSha: conflictSha,
       skipOrderRemoval: true,
       allowExistingBranch: true,
-      herdr: true,
     });
     expect(onceOpts?.fallbackLine?.name).toBe('rebase');
   });
@@ -528,10 +527,10 @@ describe('genba rebase', () => {
     ]);
   });
 
-  it('falls back to headless with a single note when herdr server is not running', async () => {
+  it('fails fast without running agent when herdr-core server is not running on conflict', async () => {
     const { root, origin } = makeRepoWithOrigin({
       withRebaserOperator: false,
-      herdr: true,
+      herdr: 'core',
     });
     const conflictSha = createRemotePrBranch(
       origin,
@@ -541,8 +540,7 @@ describe('genba rebase', () => {
       'branch edit\n',
       { file: 'app.txt', content: 'main edit\n' },
     );
-    vi.mocked(standaloneMain.runOrderOnce).mockResolvedValueOnce(EXIT.ok);
-    const err: string[] = [];
+    const out: string[] = [];
     const deps = makeDeps(
       root,
       1,
@@ -557,17 +555,14 @@ describe('genba rebase', () => {
           mergeable: 'conflicting',
         },
       }),
-      { herdrRunning: false, err },
+      { herdrRunning: false, out },
     );
 
     const code = await runRebase(deps, '55', { dryRun: false, json: false });
 
-    expect(code).toBe(EXIT.ok);
-    expect(err.join('\n')).toContain('headless');
-    const [, , onceOpts] = vi.mocked(standaloneMain.runOrderOnce).mock
-      .calls[0]!;
-    expect(onceOpts?.herdr).toBe(false);
-    expect(onceOpts?.fallbackLine?.text).toContain('rebaser');
+    expect(code).toBe(EXIT.refused);
+    expect(standaloneMain.runOrderOnce).not.toHaveBeenCalled();
+    expect(out.join('\n')).toContain('hc server start');
   });
 
   it('recovers without pushing when quality-gate fails on clean fast-path', async () => {
@@ -687,6 +682,7 @@ describe('genba rebase', () => {
           mergeable: 'conflicting',
         },
       }),
+      { herdrRunning: true },
     );
     vi.spyOn(deps.git, 'push').mockRejectedValueOnce(new Error('lease failed'));
     vi.mocked(standaloneMain.runOrderOnce).mockResolvedValueOnce(EXIT.refused);

@@ -98,7 +98,7 @@ const unused = (): never => {
 
 const manifest: RepoManifest = parseRepoManifest({
   project: 'genba',
-  herdr: true,
+  herdr: 'core',
   memory: { enabled: false, dir: '.genba/memory', autoUpdate: false },
 });
 
@@ -315,7 +315,6 @@ const makeAgentContext = (
   signal: new AbortController().signal,
   manifest,
   line,
-  herdr: true,
   ...overrides,
 });
 

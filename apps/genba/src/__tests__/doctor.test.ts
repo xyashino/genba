@@ -367,12 +367,12 @@ describe('doctor memory checks', () => {
     });
   });
 
-  it('checks hc server status when herdr is enabled', async () => {
+  it('always checks hc server status even when herdr is omitted', async () => {
     const dir = memoryRepo();
     writeFile(
       dir,
       '.genba/config.json',
-      JSON.stringify({ configVersion: 1, project: 'demo', herdr: true }),
+      JSON.stringify({ configVersion: 1, project: 'demo' }),
     );
     const baseProcess = createProcessAdapter();
     const okChecks = await doctorChecksOf(dir, {
@@ -409,7 +409,7 @@ describe('doctor memory checks', () => {
     expect(checkOf(failChecks, 'herdr')).toEqual({
       name: 'herdr',
       level: 'fail',
-      detail: 'config sets herdr: true, but no hc server is running',
+      detail: 'herdr-core server is not running (run `hc server start`)',
     });
   });
 });
