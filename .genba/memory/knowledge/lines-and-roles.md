@@ -56,7 +56,8 @@ sources:
   - .genba/memory/decisions/20261220-133511-genba-add-role-guard-checks.md
   - .genba/memory/decisions/20261220-142121-runners-clean-herdr-tab-on-deliver.md
   - .genba/memory/decisions/20261220-220459-runners-add-herdr-core-adapter.md
-verifiedAt: 525edff
+  - .genba/memory/decisions/20261220-225020-runners-add-herdr-space-tab-labels.md
+verifiedAt: 40160d7
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -72,7 +73,7 @@ Target repos own `.genba/config.json` and `.genba/lines/<name>.yml`; `.genba/rol
 - `memory`: string folder path (legacy, migrated in memory) or `{ enabled, dir, autoUpdate }` (defaults: `enabled: true`, `dir: ".genba/memory"`, `autoUpdate: false`). `wiki` key is rejected.
 - `mechanic`: repo-wide triage agent (`profile`, `runner`, `model`, `timeout`, `permission`). Falls back to `operators.mechanic`, then `DEFAULT_MECHANIC`.
 - `operators`: repo-wide operators (`planner`, `builder`, `doctor`, `kaizen`, `rebaser`, or custom) inherited by every line. Lines omit `operators` to inherit as-is, or set `operators.<name>` with full definition or partial override (`model: null` clears inherited model).
-- `herdr`: `HerdrMode` (`false | 'old' | 'core'`, default `false`). Legacy `true` normalizes to `'old'` via `herdrModeSchema`. `'old'` runs agents in legacy `herdr` tab `<station>:<order>`; `'core'` runs agents in persistent `herdr-core` (`hc`) terminals via `createHerdrCoreRunner` (reuses `0o600` `__exec` `PaneSpec` wrapper, `--name` / non-secret `genba*` labels, `hc read --lines 500`, `hc kill` + `stopGroup`, best-effort `hc rm`). Gates/hooks stay headless. `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`). `genba doctor` checks `hc server status --json` for `'core'` and `herdr status server` for `'old'`.
+- `herdr`: `HerdrMode` (`false | 'old' | 'core'`, default `false`). Legacy `true` normalizes to `'old'` via `herdrModeSchema`. `'old'` runs agents in legacy `herdr` tab `<station>:<order>`; `'core'` runs agents in persistent `herdr-core` (`hc`) terminals via `createHerdrCoreRunner` (reuses `0o600` `__exec` `PaneSpec` wrapper, `--name`, non-secret `genba*` plus `herdr.space`/`herdr.tab` labels for `herdr-app` auto-adoption locally and on VPS hosts without CLI calls, `hc read --lines 500`, `hc kill` + `stopGroup`, best-effort `hc rm`). Gates/hooks stay headless. `CellDeps.herdr` and `CellHomes.open(..., { herdr })` override `manifest.herdr` per run (`herdrOf`). `genba doctor` checks `hc server status --json` for `'core'` and `herdr status server` for `'old'`.
 - `envAllowlist`: `[]` default; plain env variable names (`GENBA_*` and wildcards rejected) forwarded to agents, checks, and hooks.
 - `defaults`: `{ line: "standard", cells: 1, minRemainingUsagePct: 10 }`.
 
