@@ -13,6 +13,7 @@ import { childEnvOf } from './child-env.ts';
 import type { PaneSpec } from './pane-exec.ts';
 
 const HC = 'hc';
+const HERDR_APP = 'herdr-app';
 const POLL_MS = 200;
 const FALLBACK_POLL_MS = 250;
 const RECONNECT_BASE_MS = 100;
@@ -395,6 +396,7 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
   const openEventStream =
     deps.eventStream ?? (() => defaultEventStream(deps.repoRoot));
   const runs = new Map<string, CoreRun>();
+  const renamedSpaces = new Set<string>();
   let started = 0;
   let finished: string | undefined;
   let activeStream: HerdrCoreEventStream | undefined;
@@ -692,6 +694,32 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
     );
   };
 
+  const renameSpace = async (workspace: string): Promise<void> => {
+    if (renamedSpaces.has(workspace)) return;
+    renamedSpaces.add(workspace);
+    try {
+      await processes.run(
+        HERDR_APP,
+        ['do', 'space.rename', '--id', workspace, '--name', workspace],
+        deps.repoRoot,
+      );
+    } catch {
+      // Best-effort: herdr-app is optional and absent on headless hosts.
+    }
+  };
+
+  const renameTab = async (tab: string): Promise<void> => {
+    try {
+      await processes.run(
+        HERDR_APP,
+        ['do', 'tab.rename', '--id', tab, '--name', tab],
+        deps.repoRoot,
+      );
+    } catch {
+      // Best-effort: herdr-app is optional and absent on headless hosts.
+    }
+  };
+
   const ensureLogsTerminal = async (
     workspace: string,
     logsCommand: string,
@@ -699,36 +727,39 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
     const logsArgv = splitCommand(logsCommand);
     if (logsArgv.length === 0) return;
     try {
-      if (await hasLiveLogsTerminal(workspace)) return;
-      await processes.run(
-        HC,
-        [
-          'run',
-          '--bg',
-          '--json',
-          '--no-parent',
-          '--no-notify',
-          '--cwd',
+      if (!(await hasLiveLogsTerminal(workspace))) {
+        await processes.run(
+          HC,
+          [
+            'run',
+            '--bg',
+            '--json',
+            '--no-parent',
+            '--no-notify',
+            '--cwd',
+            deps.repoRoot,
+            '--name',
+            sanitizeName(`${workspace}-${LOGS_TAB}`, LOGS_TAB),
+            '--label',
+            'genba=true',
+            '--label',
+            `genba_tab=${LOGS_TAB}`,
+            '--label',
+            `genba_workspace=${workspace}`,
+            '--label',
+            `herdr.space=${workspace}`,
+            '--label',
+            `herdr.tab=${LOGS_TAB}`,
+            '--label',
+            `where=${workspace} / ${LOGS_TAB}`,
+            '--',
+            ...logsArgv,
+          ],
           deps.repoRoot,
-          '--name',
-          sanitizeName(`${workspace}-${LOGS_TAB}`, LOGS_TAB),
-          '--label',
-          'genba=true',
-          '--label',
-          `genba_tab=${LOGS_TAB}`,
-          '--label',
-          `genba_workspace=${workspace}`,
-          '--label',
-          `herdr.space=${workspace}`,
-          '--label',
-          `herdr.tab=${LOGS_TAB}`,
-          '--label',
-          `where=${workspace} / ${LOGS_TAB}`,
-          '--',
-          ...logsArgv,
-        ],
-        deps.repoRoot,
-      );
+        );
+      }
+      await renameSpace(workspace);
+      await renameTab(LOGS_TAB);
     } catch {
       // Best-effort: failing to spawn the logs tab must not block the station run.
     }
@@ -842,6 +873,8 @@ export const createHerdrCoreRunner = (deps: HerdrCoreDeps): RunnerPort => {
       let pid: number | undefined;
       try {
         address = parseAddress(await hc(args));
+        await renameSpace(workspace);
+        await renameTab(tab);
         pid = await within(() => numberIn(pidFile), PID_WAIT_MS);
         if (pid === undefined) {
           throw new Error('the hc terminal did not start the agent');

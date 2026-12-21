@@ -1346,6 +1346,179 @@ describe('herdr-core runner', () => {
     expect(handle.id).toBe('hc-1');
   });
 
+  it('renames herdr-app spaces and tabs for logs and stations, deduplicating space renames per workspace', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-rename-'));
+    const commands: string[][] = [];
+    const base = fakeHc([], (specPath) => {
+      void runPaneSpec(specPath);
+    });
+    const runner = createHerdrCoreRunner({
+      process: {
+        ...base,
+        run: async (command, args, cwd) => {
+          commands.push([command, ...args]);
+          if (command === 'herdr-app') {
+            return { exitCode: 0, stdout: '', stderr: '' };
+          }
+          return base.run(command, args, cwd);
+        },
+      },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
+    });
+
+    const first = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step1.log'),
+      pane: {
+        workspace: 'my repo / cell 1',
+        tab: 'build:my-order',
+        logsCommand: 'genba logs',
+      },
+    });
+    const second = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'review', 'step2.log'),
+      pane: {
+        workspace: 'my repo / cell 1',
+        tab: 'review:my-order',
+        logsCommand: 'genba logs',
+      },
+    });
+    const third = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step3.log'),
+      pane: {
+        workspace: 'other-ws',
+        tab: 'build:other-order',
+        logsCommand: 'genba logs',
+      },
+    });
+
+    await runner.abort(first);
+    await runner.abort(second);
+    await runner.abort(third);
+
+    const appCalls = commands.filter((entry) => entry[0] === 'herdr-app');
+    expect(appCalls).toEqual([
+      [
+        'herdr-app',
+        'do',
+        'space.rename',
+        '--id',
+        'my-repo-/-cell-1',
+        '--name',
+        'my-repo-/-cell-1',
+      ],
+      ['herdr-app', 'do', 'tab.rename', '--id', 'logs', '--name', 'logs'],
+      [
+        'herdr-app',
+        'do',
+        'tab.rename',
+        '--id',
+        'build:my-order',
+        '--name',
+        'build:my-order',
+      ],
+      ['herdr-app', 'do', 'tab.rename', '--id', 'logs', '--name', 'logs'],
+      [
+        'herdr-app',
+        'do',
+        'tab.rename',
+        '--id',
+        'review:my-order',
+        '--name',
+        'review:my-order',
+      ],
+      [
+        'herdr-app',
+        'do',
+        'space.rename',
+        '--id',
+        'other-ws',
+        '--name',
+        'other-ws',
+      ],
+      ['herdr-app', 'do', 'tab.rename', '--id', 'logs', '--name', 'logs'],
+      [
+        'herdr-app',
+        'do',
+        'tab.rename',
+        '--id',
+        'build:other-order',
+        '--name',
+        'build:other-order',
+      ],
+    ]);
+  });
+
+  it('ignores missing or failing herdr-app during logs creation and station start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-core-rename-fail-'));
+    const base = fakeHc([], (specPath) => {
+      void runPaneSpec(specPath);
+    });
+    let failWithThrow = true;
+    const runner = createHerdrCoreRunner({
+      process: {
+        ...base,
+        run: async (command, args, cwd) => {
+          if (command === 'herdr-app') {
+            if (failWithThrow) {
+              throw new Error('ENOENT: herdr-app not found');
+            }
+            return { exitCode: 1, stdout: '', stderr: 'no window' };
+          }
+          return base.run(command, args, cwd);
+        },
+      },
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      eventStream: () => createFakeEventStream().stream,
+    });
+
+    const first = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step1.log'),
+      pane: {
+        workspace: 'ws-missing',
+        tab: 'build:first',
+        logsCommand: 'genba logs',
+      },
+    });
+    failWithThrow = false;
+    const second = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step2.log'),
+      pane: {
+        workspace: 'ws-nonzero',
+        tab: 'build:second',
+        logsCommand: 'genba logs',
+      },
+    });
+
+    await runner.abort(first);
+    await runner.abort(second);
+
+    expect(first.id).toBe('hc-1');
+    expect(second.id).toBe('hc-2');
+  });
+
   it('forwards closeFinished through the routing runner', async () => {
     const closeHeadless = vi.fn(async () => undefined);
     const closeCore = vi.fn(async () => undefined);
