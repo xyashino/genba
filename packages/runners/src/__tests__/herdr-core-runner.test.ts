@@ -1699,4 +1699,57 @@ describe('herdr-core runner', () => {
 
     expect(received).toEqual(['working:0']);
   });
+
+  it('emits foreground fact with concise command name and strips arguments', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hc-fg-'));
+    const facts: HerdrCoreFactEvent[] = [];
+    const streams: FakeStreamController[] = [];
+    const runner = createHerdrCoreRunner({
+      process: fakeHc(
+        [],
+        (specPath) => {
+          const spec = JSON.parse(readFileSync(specPath, 'utf8')) as {
+            pidFile: string;
+            exitFile: string;
+          };
+          writeFileSync(spec.pidFile, String(process.pid));
+          writeFileSync(spec.exitFile, '0');
+        },
+        {
+          onRead: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+        },
+      ),
+      repoRoot: dir,
+      execCommand: ['genba', '__exec'],
+      onEvent: (event) => facts.push(event),
+      eventStream: () => {
+        const ctrl = createFakeEventStream();
+        streams.push(ctrl);
+        return ctrl.stream;
+      },
+    });
+
+    const handle = await runner.start({
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      cwd: dir,
+      env: {},
+      logPath: join(dir, 'build', 'step.log'),
+      pane: { workspace: 'ws', tab: 'build', logsCommand: 'logs' },
+    });
+    streams[0]!.emitEvent('foreground', 'term-1', 1, {
+      command: '/usr/bin/node script.js --token=sk-secret-value',
+    });
+    streams[0]!.emitEvent('foreground', 'term-1', 2, {
+      name: 'vitest',
+    });
+    await runner.wait(handle);
+    await runner.abort(handle);
+    await runner.closeFinished?.();
+
+    const fgFacts = facts.filter((f) => f.type === '[FACT]_HERDR_FOREGROUND');
+    expect(fgFacts).toHaveLength(2);
+    expect(fgFacts[0]!.payload.foreground).toBe('node');
+    expect(fgFacts[1]!.payload.foreground).toBe('vitest');
+  });
 });

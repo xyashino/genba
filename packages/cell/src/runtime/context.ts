@@ -53,6 +53,16 @@ export type WarmSessionHolder = {
   teardown: () => Promise<void>;
 };
 
+export type ActiveJobTarget = {
+  orderId: string;
+  stationId: string;
+};
+
+export type ActiveTargetHolder = {
+  get: () => ActiveJobTarget | undefined;
+  set: (target: ActiveJobTarget | undefined) => void;
+};
+
 export type CellDeps = {
   cellId: string;
   repoRoot: string;
@@ -76,6 +86,7 @@ export type CellDeps = {
   replacesSha?: string;
   fallbackLine?: { name: string; text: string };
   warmSession?: WarmSessionHolder;
+  activeTarget?: ActiveTargetHolder;
 };
 
 export type JobContext = CellDeps & {

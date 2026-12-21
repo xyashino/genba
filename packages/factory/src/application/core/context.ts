@@ -9,7 +9,8 @@ export type FactoryEvent = {
     | 'job_finished'
     | 'job_requeued'
     | 'incident'
-    | 'cells';
+    | 'cells'
+    | 'agent';
   at: string;
   order?: string;
   station?: string;

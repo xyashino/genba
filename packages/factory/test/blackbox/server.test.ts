@@ -974,4 +974,92 @@ describe('factory server', () => {
 
     expect(reply.status).toBe(400);
   });
+
+  it('rejects unauthenticated (401) and CLI-authenticated (403) POST /cells/events', async () => {
+    const { call } = createTestApp();
+
+    const cliReply = await replyOf(
+      call('POST', '/cells/events', {
+        body: { kind: 'status', state: 'working' },
+      }),
+    );
+    const emptyReply = await replyOf(
+      call('POST', '/cells/events', {
+        token: '',
+        body: { kind: 'status', state: 'working' },
+      }),
+    );
+
+    expect(cliReply.status).toBe(403);
+    expect(emptyReply.status).toBe(401);
+  });
+
+  it('persists cell agent events and replays them with monotonic seq on GET /events', async () => {
+    const { call } = createTestApp();
+
+    const first = await replyOf(
+      call('POST', '/cells/events', {
+        token: CELL_TOKEN,
+        body: {
+          orderId: 'add-login',
+          stationId: 'build',
+          kind: 'status',
+          state: 'working',
+          turn: 1,
+          detail: 'editing auth',
+        },
+      }),
+    );
+    const second = await replyOf(
+      call('POST', '/cells/events', {
+        token: CELL_TOKEN,
+        body: {
+          orderId: 'add-login',
+          stationId: 'build',
+          kind: 'foreground',
+          detail: 'vitest',
+        },
+      }),
+    );
+    expect(first).toEqual({ status: 200, body: { code: 200 } });
+    expect(second).toEqual({ status: 200, body: { code: 200 } });
+
+    const stop = new AbortController();
+    const replay = await call('GET', '/events?since=0', {
+      signal: stop.signal,
+    });
+    const reader = replay.body!.getReader();
+    const decoder = new TextDecoder();
+    let out = '';
+    while ([...out.matchAll(/^id: \d+$/gm)].length < 2) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      out += decoder.decode(chunk.value);
+    }
+    stop.abort();
+
+    const ids = [...out.matchAll(/^id: (\d+)$/gm)].map((m) => m[1]);
+    expect(ids).toEqual(['1', '2']);
+    expect(out).toContain('event: agent');
+    expect(out).toContain('"order":"add-login"');
+    expect(out).toContain('"station":"build"');
+    expect(out).toContain('"status":"working"');
+    expect(out).toContain('"detail":"status turn=1 editing auth"');
+    expect(out).toContain('"detail":"foreground vitest"');
+
+    const headerStop = new AbortController();
+    const fromHeader = await call('GET', '/events', {
+      headers: { 'Last-Event-ID': '1' },
+      signal: headerStop.signal,
+    });
+    const headerReader = fromHeader.body!.getReader();
+    const headerChunk = decoder.decode((await headerReader.read()).value);
+    headerStop.abort();
+
+    expect([...headerChunk.matchAll(/^id: (\d+)$/gm)].map((m) => m[1])).toEqual(
+      ['2'],
+    );
+    expect(headerChunk).toContain('foreground vitest');
+    expect(headerChunk).not.toContain('editing auth');
+  });
 });
