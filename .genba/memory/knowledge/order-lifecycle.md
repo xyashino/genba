@@ -38,10 +38,11 @@ sources:
   - .genba/memory/decisions/20261220-143700-genba-add-rebase-pr-label.md
   - .genba/memory/decisions/20261220-213800-genba-add-factory-events-outbox.md
   - .genba/memory/decisions/20261220-220459-runners-add-herdr-core-adapter.md
+  - .genba/memory/decisions/20261221-190800-runners-remove-legacy-herdr.md
   - packages/factory/src/db/schema.ts
   - packages/factory/src/adapters/eda/event-bus.adapter.ts
   - packages/factory/src/adapters/hono/routes/events.route.ts
-verifiedAt: 525edff
+verifiedAt: cbf1cb2
 ---
 # Order Lifecycle and Factory
 
@@ -72,7 +73,7 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - `genba rebase [slug|pr] [--line <name>] [--dry-run] [--json]` rebases open PRs (`apps/genba/src/standalone/rebase.ts`):
   - Numeric `<pr>` queries `forge.getPrInfo` directly with no daemon; `<slug>` or no-arg queries delivered orders from the running daemon (no-arg rebases conflicting PRs only; explicit target also rebases behind branches).
   - Clean fast-path fetches origin into `.worktrees/rebase-pr-<n>`, runs `changeover.worktree`, `quality-gate`, and `outgoingFindings` secret scan, then force-pushes with lease (`replacesSha = origin/<headBranch>`) at zero LLM cost; failure aborts without pushing.
-  - Conflict path leaves worktree conflicted, probes configured `herdr` mode via `herdrCheck` (`hc server status --json` for `'core'`, `herdr status server` for `'old'`) with headless fallback when unavailable, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`. On escalation, rebase orders preserve the PR title and attach `genba:rebase` ([Forge Delivery and Safety](./forge-delivery-and-safety.md)).
+  - Conflict path leaves worktree conflicted, probes configured `herdr` mode via `herdrCheck` (`hc server status --json` when `'core'`) with headless fallback when unavailable, and runs the `rebase` line in embedded Cell `once-<hex>`; missing `.genba/lines/rebase.yml` falls back in-memory to `BUILTIN_LINES.rebase` with default line checks/changeover and `DEFAULT_OPERATORS.rebaser`. On escalation, rebase orders preserve the PR title and attach `genba:rebase` ([Forge Delivery and Safety](./forge-delivery-and-safety.md)).
 
 ## Stats & Metrics (`genba stats`)
 
