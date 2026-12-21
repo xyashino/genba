@@ -1,4 +1,10 @@
-import type { CommandOptions, ModelInfo, RunnerReport } from './runner.port.ts';
+import type {
+  CommandOptions,
+  InteractiveLaunchOptions,
+  ModelInfo,
+  RunnerReport,
+  TerminalProfile,
+} from './runner.port.ts';
 
 const ANSI_RE = new RegExp(
   `${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`,
@@ -24,6 +30,12 @@ export type RunnerAdapter = {
   buildHeadlessCommand?(spec: CommandSpec): string[];
   /** argv for an interactive run, binary first */
   buildInteractiveCommand?(spec: CommandSpec): string[];
+  /** argv for a prompt-less interactive launch, binary first */
+  buildInteractiveLaunch?(spec: {
+    model?: string;
+    permission: NonNullable<InteractiveLaunchOptions['permission']>;
+  }): string[];
+  terminalProfile?: TerminalProfile;
   buildModelsCommand?(): string[];
   parseModels?(stdout: string): readonly ModelInfo[];
   parseOutput?(log: string): RunnerReport;

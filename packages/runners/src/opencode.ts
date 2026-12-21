@@ -29,10 +29,12 @@ const eventSchema = z.object({
     .optional(),
 });
 
-const agentArgs = ({ permission }: CommandSpec): string[] =>
+const agentArgs = ({
+  permission,
+}: Pick<CommandSpec, 'permission'>): string[] =>
   permission === 'read' ? ['--agent', 'plan'] : [];
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['-m', model];
 
 const buildArgv = (spec: CommandSpec): string[] => [
@@ -97,6 +99,12 @@ export const opencodeRunner: RunnerAdapter = {
     'GOOGLE_*',
     'OPENROUTER_*',
   ],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
+    ...agentArgs(spec),
+    ...modelArgs(spec),
+  ],
+  terminalProfile: { ready: 'quiet' },
   buildHeadlessCommand: buildArgv,
   buildModelsCommand: () => [BINARY, 'models'],
   parseModels: (stdout) => parseModelLines(stdout, true),

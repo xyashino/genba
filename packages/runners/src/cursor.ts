@@ -12,10 +12,10 @@ const resultSchema = z.object({
 });
 
 // Every run approves tool calls unattended; read mode also plans without edits.
-const modeArgs = ({ permission }: CommandSpec): string[] =>
+const modeArgs = ({ permission }: Pick<CommandSpec, 'permission'>): string[] =>
   permission === 'read' ? ['--mode', 'plan', '--force'] : ['--force'];
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['--model', model];
 
 const buildArgv = (spec: CommandSpec): string[] => [
@@ -54,6 +54,14 @@ export const cursorRunner: RunnerAdapter = {
   binary: BINARY,
   restrictsReadMode: true,
   authEnv: ['CURSOR_*'],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
+    ...modeArgs(spec),
+    '--trust',
+    '--approve-mcps',
+    ...modelArgs(spec),
+  ],
+  terminalProfile: { ready: 'quiet' },
   buildHeadlessCommand: buildArgv,
   parseOutput,
 };

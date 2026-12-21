@@ -35,10 +35,12 @@ const eventSchema = z.object({
     .optional(),
 });
 
-const permissionArgs = ({ permission }: CommandSpec): string[] =>
+const permissionArgs = ({
+  permission,
+}: Pick<CommandSpec, 'permission'>): string[] =>
   permission === 'read' ? READ_DENY_ARGS : [];
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['--model', model];
 
 const buildArgv = (spec: CommandSpec): string[] => [
@@ -108,6 +110,14 @@ export const copilotRunner: RunnerAdapter = {
   binary: BINARY,
   restrictsReadMode: true,
   authEnv: ['COPILOT_*'],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
+    '--allow-all-tools',
+    '--trust-folder',
+    ...modelArgs(spec),
+    ...permissionArgs(spec),
+  ],
+  terminalProfile: { ready: 'quiet' },
   buildHeadlessCommand: buildArgv,
   parseOutput,
 };

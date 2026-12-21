@@ -38,7 +38,8 @@ sources:
   - packages/eda/package.json
   - packages/factory/src/adapters/eda/event-bus.adapter.ts
   - .genba/memory/decisions/20261220-213800-genba-add-factory-events-outbox.md
-verifiedAt: 5d54aa0
+  - .genba/memory/decisions/20261221-215150-runners-add-interactive-launch-profiles.md
+verifiedAt: 7978ce8
 ---
 
 # Architecture and Tooling
@@ -77,7 +78,7 @@ Only `apps/genba` exists; `apps/hub` and `apps/web` are planned ([Migration Plan
 | **0: Kits & OS**     | `packages/prompt`                                                          | Typed frontmatter + Handlebars renderer (`stage: sync`, `stage: runtime`)                                                                                                                                                                                                              |
 | **0: Kits & OS**     | `packages/host`                                                            | OS primitives & ports: `fs`, `lock`, `pid-file`, `process/spawn`, `process/self`, `clock`, `herdr-workspaces`                                                                                                                                                                          |
 | **0: Kits & OS**     | `packages/forge`                                                           | Unified git + gh/glab client (`createForge` with `markers: { prefix, issueLabel }`; subpaths `client`, `body`, `cli`, `git`, `gh`, `glab`, `detect`, `types`); needs only `@repo/host`                                                                                                 |
-| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`), `RunnerPort`, `exec`, `pane-exec` (`runPaneSpec`), and `childEnvOf`; needs only `@repo/host` and `zod`                                                                                              |
+| **0: Kits & OS**     | `packages/runners`                                                         | Headless and interactive runner adapters, `RunnerCatalogPort` (`runtimes`, `models`, `interactiveLaunch`), `RunnerPort`, `exec`, `pane-exec` (`runPaneSpec`), and `childEnvOf`; needs only `@repo/host` and `zod`                                                                      |
 | **1: Shared Domain** | `packages/contracts`                                                       | Unified wire schemas (`orders`, `jobs`, `incidents`, `operator`, `factory`, `hub`, `enums`)                                                                                                                                                                                            |
 | **1: Shared Domain** | `packages/line`                                                            | Pure blueprint & shared conventions: `line`, `stations`, `order`, `manifest`, `branch`, `cells`, `runtime-paths`, `timeline`, `memory`, `secrets` (zero IO)                                                                                                                            |
 | **2: Runtimes**      | `packages/factory`                                                         | Local control plane: Hono server (`app.ts`, `start.ts`), `embedded.ts`, Drizzle SQLite store, pure scheduler (`domain/schedule.ts`), procedures, Cell supervisor & cell homes                                                                                                          |

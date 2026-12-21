@@ -31,11 +31,25 @@ const READ_ARGS = [
   'sandbox_workspace_write.network_access=true',
 ];
 const WRITE_ARGS = ['exec', '--dangerously-bypass-approvals-and-sandbox'];
+const INTERACTIVE_READ_ARGS = [
+  '--ask-for-approval',
+  'never',
+  '--sandbox',
+  'workspace-write',
+  '-c',
+  'sandbox_workspace_write.network_access=true',
+];
+const INTERACTIVE_WRITE_ARGS = ['--dangerously-bypass-approvals-and-sandbox'];
 
 const sandboxArgs = ({ permission }: CommandSpec): string[] =>
   permission === 'read' ? READ_ARGS : WRITE_ARGS;
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const interactiveSandboxArgs = ({
+  permission,
+}: Pick<CommandSpec, 'permission'>): string[] =>
+  permission === 'read' ? INTERACTIVE_READ_ARGS : INTERACTIVE_WRITE_ARGS;
+
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['-m', model];
 
 const buildArgv = (spec: CommandSpec): string[] => [
@@ -88,6 +102,12 @@ export const codexRunner: RunnerAdapter = {
   binary: BINARY,
   restrictsReadMode: true,
   authEnv: ['OPENAI_*', 'CODEX_*'],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
+    ...interactiveSandboxArgs(spec),
+    ...modelArgs(spec),
+  ],
+  terminalProfile: { ready: 'quiet' },
   buildHeadlessCommand: buildArgv,
   parseOutput,
 };

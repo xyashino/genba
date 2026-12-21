@@ -33,12 +33,14 @@ const resultSchema = z.object({
 const promptArg = ({ promptFile, permission }: CommandSpec): string =>
   `${promptFor(promptFile)} ${GUIDANCE[permission]}`;
 
-const permissionArgs = ({ permission }: CommandSpec): string[] =>
+const permissionArgs = ({
+  permission,
+}: Pick<CommandSpec, 'permission'>): string[] =>
   permission === 'read'
     ? ['--dangerously-skip-permissions', '--disallowedTools', READ_DENIED_TOOLS]
     : ['--dangerously-skip-permissions'];
 
-const modelArgs = ({ model }: CommandSpec): string[] =>
+const modelArgs = ({ model }: Pick<CommandSpec, 'model'>): string[] =>
   model === undefined ? [] : ['--model', model];
 
 const parseOutput = (log: string): RunnerReport => {
@@ -81,6 +83,11 @@ export const claudeRunner: RunnerAdapter = {
   buildInteractiveCommand: (spec) => [
     BINARY,
     promptArg(spec),
+    ...permissionArgs(spec),
+    ...modelArgs(spec),
+  ],
+  buildInteractiveLaunch: (spec) => [
+    BINARY,
     ...permissionArgs(spec),
     ...modelArgs(spec),
   ],

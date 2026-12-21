@@ -1,6 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { createRunnerCatalog } from '../catalog.ts';
 import type { CommandProbe } from '../catalog.ts';
+import type {
+  InteractiveLaunchOptions,
+  InteractiveLaunchSpec,
+  RunnerCatalogPort,
+  TerminalProfile,
+} from '../runner.port.ts';
 import { promptFor } from '../runner.ts';
 import type { RunnerAdapter } from '../runner.ts';
 
@@ -592,4 +598,221 @@ describe('runner runtimes and models', () => {
       expect(commandProbe).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('runner interactive launch', () => {
+  it.each([
+    [
+      'claude',
+      {
+        command: 'claude',
+        args: ['--dangerously-skip-permissions'],
+        shellCommand: 'claude --dangerously-skip-permissions',
+      },
+    ],
+    [
+      'codex',
+      {
+        command: 'codex',
+        args: ['--dangerously-bypass-approvals-and-sandbox'],
+        shellCommand: 'codex --dangerously-bypass-approvals-and-sandbox',
+        terminal: { ready: 'quiet' },
+      },
+    ],
+    [
+      'cursor',
+      {
+        command: 'cursor-agent',
+        args: ['--force', '--trust', '--approve-mcps'],
+        shellCommand: 'cursor-agent --force --trust --approve-mcps',
+        terminal: { ready: 'quiet' },
+      },
+    ],
+    [
+      'antigravity',
+      {
+        command: 'agy',
+        args: [
+          '--new-project',
+          '--mode',
+          'auto',
+          '--dangerously-skip-permissions',
+        ],
+        shellCommand:
+          'agy --new-project --mode auto --dangerously-skip-permissions',
+        terminal: { ready: 'quiet' },
+      },
+    ],
+    [
+      'opencode',
+      {
+        command: 'opencode',
+        args: [],
+        shellCommand: 'opencode',
+        terminal: { ready: 'quiet' },
+      },
+    ],
+    [
+      'copilot',
+      {
+        command: 'copilot',
+        args: ['--allow-all-tools', '--trust-folder'],
+        shellCommand: 'copilot --allow-all-tools --trust-folder',
+        terminal: { ready: 'quiet' },
+      },
+    ],
+  ])(
+    'builds default prompt-less interactive launch for %s',
+    (name, expected) => {
+      expect(catalog.interactiveLaunch(name)).toEqual(expected);
+      expect(catalog.interactiveLaunch(name, { permission: 'write' })).toEqual(
+        expected,
+      );
+    },
+  );
+
+  it.each([
+    [
+      'claude',
+      [
+        'claude',
+        '--dangerously-skip-permissions',
+        '--disallowedTools',
+        'Write,Edit,MultiEdit,NotebookEdit',
+        '--model',
+        'm1',
+      ],
+    ],
+    [
+      'codex',
+      [
+        'codex',
+        '--ask-for-approval',
+        'never',
+        '--sandbox',
+        'workspace-write',
+        '-c',
+        'sandbox_workspace_write.network_access=true',
+        '-m',
+        'm1',
+      ],
+    ],
+    [
+      'cursor',
+      [
+        'cursor-agent',
+        '--mode',
+        'plan',
+        '--force',
+        '--trust',
+        '--approve-mcps',
+        '--model',
+        'm1',
+      ],
+    ],
+    [
+      'antigravity',
+      [
+        'agy',
+        '--new-project',
+        '--mode',
+        'auto',
+        '--dangerously-skip-permissions',
+        '--model',
+        'm1',
+      ],
+    ],
+    ['opencode', ['opencode', '--agent', 'plan', '-m', 'm1']],
+    [
+      'copilot',
+      [
+        'copilot',
+        '--allow-all-tools',
+        '--trust-folder',
+        '--model',
+        'm1',
+        '--deny-tool',
+        'write',
+      ],
+    ],
+  ])('builds read-mode interactive launch with model for %s', (name, argv) => {
+    const launch = catalog.interactiveLaunch(name, {
+      permission: 'read',
+      model: 'm1',
+    });
+
+    expect(launch).toBeDefined();
+    expect([launch?.command, ...(launch?.args ?? [])]).toEqual(argv);
+    expect(launch?.shellCommand).not.toContain(PROMPT_FILE);
+    expect(launch?.args).not.toContain('-p');
+    expect(launch?.args).not.toContain('-i');
+    expect(launch?.args).not.toContain('exec');
+    expect(launch?.args).not.toContain('run');
+  });
+
+  it('keeps write-mode model flag without read restrictions', () => {
+    const launch = catalog.interactiveLaunch('claude', {
+      permission: 'write',
+      model: 'opus',
+    });
+
+    expect(launch).toEqual({
+      command: 'claude',
+      args: ['--dangerously-skip-permissions', '--model', 'opus'],
+      shellCommand: 'claude --dangerously-skip-permissions --model opus',
+    });
+  });
+
+  it.each([
+    ['model with spaces', 'gpt 5 turbo', "'gpt 5 turbo'"],
+    ['model with single quote', "o'reilly", "'o'\\''reilly'"],
+    [
+      'model with shell metacharacters',
+      '$foo;bar|baz&qux',
+      "'$foo;bar|baz&qux'",
+    ],
+    ['empty model string', '', "''"],
+    [
+      'parameterized cursor model',
+      'claude-opus-4-8[context=1m]',
+      "'claude-opus-4-8[context=1m]'",
+    ],
+  ])('quotes %s safely for sh', (_label, model, expectedToken) => {
+    const launch = catalog.interactiveLaunch('cursor', { model });
+
+    expect(launch?.shellCommand).toBe(
+      `cursor-agent --force --trust --approve-mcps --model ${expectedToken}`,
+    );
+  });
+
+  it('returns undefined for unknown runner or adapter without interactive launch', () => {
+    const headlessOnly: RunnerAdapter = {
+      name: 'headless-only',
+      binary: 'ho',
+      restrictsReadMode: false,
+      authEnv: [],
+      buildHeadlessCommand: (spec) => ['ho', spec.promptFile],
+    };
+    const customCatalog = createRunnerCatalog(async () => true, undefined, [
+      headlessOnly,
+    ]);
+
+    expect(catalog.interactiveLaunch('unknown')).toBeUndefined();
+    expect(customCatalog.interactiveLaunch('headless-only')).toBeUndefined();
+  });
+
+  it('exposes typed interactiveLaunch contract on RunnerCatalogPort', () => {
+    expectTypeOf<RunnerCatalogPort['interactiveLaunch']>().toEqualTypeOf<
+      (
+        name: string,
+        options?: InteractiveLaunchOptions,
+      ) => InteractiveLaunchSpec | undefined
+    >();
+    expectTypeOf<InteractiveLaunchSpec>().toEqualTypeOf<{
+      command: string;
+      args: readonly string[];
+      shellCommand: string;
+      terminal?: TerminalProfile;
+    }>();
+  });
 });

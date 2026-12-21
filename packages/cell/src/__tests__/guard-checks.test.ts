@@ -164,6 +164,7 @@ const makeJob = (opts: {
     restrictsReadMode: () => true,
     authEnv: () => ['OPENAI_API_KEY'],
     commandLine: () => ({ command: 'codex', args: ['run'] }),
+    interactiveLaunch: () => undefined,
     parseOutput: () => undefined,
   } as RunnerCatalogPort,
   operator:

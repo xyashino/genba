@@ -142,6 +142,7 @@ const createFixture = (options: FixtureOptions) => {
       restrictsReadMode: () => unused('catalog.restrictsReadMode'),
       authEnv: () => unused('catalog.authEnv'),
       commandLine: () => unused('catalog.commandLine'),
+      interactiveLaunch: () => unused('catalog.interactiveLaunch'),
       parseOutput: () => unused('catalog.parseOutput'),
     },
     operator: {
