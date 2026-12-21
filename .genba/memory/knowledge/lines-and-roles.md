@@ -9,6 +9,8 @@ paths:
   - packages/cell/src/runtime/**
   - packages/cell/src/domain/role.ts
   - packages/cell/src/domain/guidance.ts
+  - packages/cell/src/domain/herdr-template.ts
+  - packages/cell/src/probes.ts
   - apps/genba/src/builtin/**
   - apps/genba/src/cli/commands/clean.ts
   - apps/genba/src/cli/commands/config.ts
@@ -20,6 +22,8 @@ sources:
   - packages/line/src/line.ts
   - packages/cell/src/domain/role.ts
   - packages/cell/src/domain/guidance.ts
+  - packages/cell/src/domain/herdr-template.ts
+  - packages/cell/src/probes.ts
   - packages/cell/src/runtime/context.ts
   - packages/cell/src/runtime/guard-validator.ts
   - packages/cell/src/runtime/local-run.ts
@@ -65,7 +69,8 @@ sources:
   - .genba/memory/decisions/20261221-213500-genba-require-herdr-core.md
   - .genba/memory/decisions/20261221-213702-runners-add-blocked-agent-detection.md
   - .genba/memory/decisions/20261221-214205-runners-add-idle-nudge-and-warm-send.md
-verifiedAt: 0e00c27
+  - .genba/memory/decisions/20261221-220520-genba-add-herdr-template-compiler.md
+verifiedAt: 30bc41c
 ---
 # Lines, Roles, and Cell Runtime
 
@@ -117,6 +122,7 @@ Roles (`stage: runtime`) declare `rules`, `skills`, `input`, `outputs`, `guards`
 - **Memory check**: any change under `memory.dir` (when `memory.enabled`) triggers `memoryProblemsOf` live on `genba operator done` ([Memory and Kaizen](./memory-and-kaizen.md)).
 - **Runner quirks stay in adapters**: CLI differences live in `packages/runners/src/*.ts`, never in `ROLE.md`.
 - **Doctor rule**: audit role must report every blocking finding in one round and scan the rest of the diff for similar defects so retries are not wasted.
+- **`herdr-core` template compiler**: `packages/cell/src/domain/herdr-template.ts` (pure, zero IO) compiles a `RoleDefinition`, `InteractiveLaunchSpec`, and guidance paths into a deterministic `herdr-core` Markdown template (trailing `\n`) with literal single-line `---` header (no YAML quoting), optional `ready`/`submit`/`stop`/`paste_gap_ms`, and `generated_by`/`genba_project`/`genba_role`/`genba_line` markers; `sanitizeTemplateName` normalizes to `[a-z0-9-]` (64-char cap, throws if empty), `compileHerdrTemplate` keeps role prose intact while overriding `operatorCommand` and appending `## Ad-Hoc Mode` + `## Repo Guidance` (warning on leftover `{{...}}`), and `parseHerdrTemplateMeta` returns `null` without valid `---` fences (`{}` for empty header). Exported with `BUILTIN_ROLES`, `parseRole`, `guidanceOf`, and `resolveGuidance` via `@repo/cell/probes`.
 
 ## Worktrees, Checkpoints & Operator Verbs
 
