@@ -229,7 +229,6 @@ describe('herdr-core runner', () => {
         workspace: 'my repo / cell 1',
         tab: 'Build:Add_Very-Long-Order-Slug-Name-Here!!!',
         logsCommand: 'genba logs',
-        mode: 'core',
       },
     });
     const outcome = await runner.wait(handle);
@@ -315,7 +314,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const outcome = await runner.wait(handle);
@@ -371,7 +369,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const stopped = await runner.abort(handle);
@@ -418,7 +415,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'deliver',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     await runner.wait(handle);
@@ -453,7 +449,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const rejection = expect(startPromise).rejects.toThrow(
@@ -470,7 +465,7 @@ describe('herdr-core runner', () => {
     );
   });
 
-  it('routes headless, old pane, and core pane runs in createRoutingRunner', async () => {
+  it('routes headless and core pane runs in createRoutingRunner', async () => {
     const started: string[] = [];
     const make = (label: string): RunnerPort => ({
       start: async () => {
@@ -480,11 +475,7 @@ describe('herdr-core runner', () => {
       abort: async () => true,
       wait: async () => ({ exitCode: 0 }),
     });
-    const routed = createRoutingRunner(
-      make('headless'),
-      make('old'),
-      make('core'),
-    );
+    const routed = createRoutingRunner(make('headless'), make('core'));
     const base = {
       command: 'echo',
       args: [],
@@ -496,14 +487,10 @@ describe('herdr-core runner', () => {
     await routed.start(base);
     await routed.start({
       ...base,
-      pane: { workspace: 'ws', tab: 'a', logsCommand: 'logs', mode: 'old' },
-    });
-    await routed.start({
-      ...base,
-      pane: { workspace: 'ws', tab: 'b', logsCommand: 'logs', mode: 'core' },
+      pane: { workspace: 'ws', tab: 'b', logsCommand: 'logs' },
     });
 
-    expect(started).toEqual(['headless', 'old', 'core']);
+    expect(started).toEqual(['headless', 'core']);
   });
 
   it('sends feedback with hc send --json without --force', async () => {
@@ -538,7 +525,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const ok = await runner.send?.(handle, 'fix the failing test');
@@ -587,7 +573,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
 
@@ -643,7 +628,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
 
@@ -669,11 +653,6 @@ describe('herdr-core runner', () => {
       abort: async () => true,
       wait: async () => ({ exitCode: 0 }),
     };
-    const oldPane: RunnerPort = {
-      start: async () => ({ id: 'old-1' }),
-      abort: async () => true,
-      wait: async () => ({ exitCode: 0 }),
-    };
     const corePane: RunnerPort = {
       start: async () => ({ id: 'core-1' }),
       abort: async () => true,
@@ -687,7 +666,7 @@ describe('herdr-core runner', () => {
         return true;
       },
     };
-    const routed = createRoutingRunner(headless, oldPane, corePane);
+    const routed = createRoutingRunner(headless, corePane);
     const base = {
       command: 'echo',
       args: [],
@@ -697,19 +676,13 @@ describe('herdr-core runner', () => {
     };
 
     const headlessHandle = await routed.start(base);
-    const oldHandle = await routed.start({
-      ...base,
-      pane: { workspace: 'ws', tab: 'a', logsCommand: 'logs', mode: 'old' },
-    });
     const coreHandle = await routed.start({
       ...base,
-      pane: { workspace: 'ws', tab: 'b', logsCommand: 'logs', mode: 'core' },
+      pane: { workspace: 'ws', tab: 'b', logsCommand: 'logs' },
     });
 
     expect(await routed.send?.(coreHandle, 'fix lint')).toBe(true);
     expect(await routed.interrupt?.(coreHandle)).toBe(true);
-    expect(await routed.send?.(oldHandle, 'fix lint')).toBe(false);
-    expect(await routed.interrupt?.(oldHandle)).toBe(false);
     expect(await routed.send?.(headlessHandle, 'fix lint')).toBe(false);
     expect(await routed.interrupt?.(headlessHandle)).toBe(false);
     expect(sent).toEqual(['core-1:fix lint']);
@@ -743,7 +716,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const waitPromise = runner.wait(handle);
@@ -801,7 +773,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     events.emitEvent('created', 't7', 10, {
@@ -886,7 +857,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     events.emitLine(JSON.stringify({ seq: 20, terminals: [] }));
@@ -943,7 +913,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const waitPromise = runner.wait(handle);
@@ -985,7 +954,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     events.emitLine(JSON.stringify({ seq: 50, terminals: [] }));
@@ -1045,7 +1013,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const waitPromise = runner.wait(handle);
@@ -1088,7 +1055,6 @@ describe('herdr-core runner', () => {
           workspace: 'ws',
           tab: 'build',
           logsCommand: 'logs',
-          mode: 'core',
         },
       });
 
@@ -1146,7 +1112,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     const waitPromise = runner.wait(handle);
@@ -1194,7 +1159,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     expect(openCalls).toBe(1);
@@ -1224,7 +1188,6 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build-2',
         logsCommand: 'logs',
-        mode: 'core',
       },
     });
     await runner2.abort(handle2);
@@ -1277,7 +1240,6 @@ describe('herdr-core runner', () => {
         workspace: 'my repo / cell 1',
         tab: 'build-1',
         logsCommand: "'/tmp/it'\\''s genba' watch --full --clear --cell cell-1",
-        mode: 'core',
       },
     });
     const second = await runner.start({
@@ -1290,7 +1252,6 @@ describe('herdr-core runner', () => {
         workspace: 'my repo / cell 1',
         tab: 'build-2',
         logsCommand: "'/tmp/it'\\''s genba' watch --full --clear --cell cell-1",
-        mode: 'core',
       },
     });
 
@@ -1378,11 +1339,33 @@ describe('herdr-core runner', () => {
         workspace: 'ws',
         tab: 'build',
         logsCommand: 'genba watch --full --cell cell-1',
-        mode: 'core',
       },
     });
     await runner.abort(handle);
 
     expect(handle.id).toBe('hc-1');
+  });
+
+  it('forwards closeFinished through the routing runner', async () => {
+    const closeHeadless = vi.fn(async () => undefined);
+    const closeCore = vi.fn(async () => undefined);
+    const headless: RunnerPort = {
+      start: async () => ({ id: 'h-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      closeFinished: closeHeadless,
+    };
+    const core: RunnerPort = {
+      start: async () => ({ id: 'c-1' }),
+      abort: async () => true,
+      wait: async () => ({ exitCode: 0 }),
+      closeFinished: closeCore,
+    };
+    const routed = createRoutingRunner(headless, core);
+
+    await routed.closeFinished?.();
+
+    expect(closeHeadless).toHaveBeenCalledTimes(1);
+    expect(closeCore).toHaveBeenCalledTimes(1);
   });
 });

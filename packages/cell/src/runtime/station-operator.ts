@@ -515,7 +515,6 @@ export const runAgent = async (
             ),
             tab: `${stationId}:${job.assignment.order.slug}`,
             logsCommand: logsCommandOf(job.selfCommand, job.cellId),
-            mode: herdr,
           },
         });
       } catch (error) {
@@ -567,7 +566,6 @@ export const runAgent = async (
                     ),
                     tab: `${stationId}:${job.assignment.order.slug}`,
                     logsCommand: logsCommandOf(job.selfCommand, job.cellId),
-                    mode: herdr,
                   },
                 }
               : {}),

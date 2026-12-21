@@ -35,7 +35,6 @@ const forgeState = join(work, 'forge.json');
 const agentLog = join(work, 'agent.log');
 const agentFixed = join(work, 'agent.fixed');
 const hookLog = join(work, 'hooks.log');
-const herdrLog = join(work, 'herdr.log');
 let env: Record<string, string | undefined> = {};
 
 type LocalMetrics = {
@@ -186,7 +185,6 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     const stubs = [
       installStub('./fake-agent.ts', 'claude'),
       installStub('./fake-forge.ts', 'gh'),
-      installStub('./fake-herdr.ts', 'herdr'),
     ];
     env = {
       ...process.env,
@@ -196,7 +194,6 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       [FORGE_STATE_ENV]: forgeState,
       [AGENT_LOG_ENV]: agentLog,
       [AGENT_FIXED_ENV]: agentFixed,
-      FAKE_HERDR_LOG: herdrLog,
     };
   }, SETTLE_MS);
 
@@ -737,102 +734,6 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       genba('incident', 'resolve', second.id, 'cancel');
       genba('stop');
       writeFileSync(path, original);
-    },
-    SETTLE_MS,
-  );
-
-  it(
-    'runs agents in herdr panes when the config asks for it',
-    async () => {
-      const path = join(repo, '.genba', 'config.json');
-      const original = readFileSync(path, 'utf8');
-      writeFileSync(
-        path,
-        JSON.stringify({ ...JSON.parse(original), herdr: true }),
-      );
-      writeFileSync(agentLog, '');
-      genba('orders', 'import', addOrder('in-a-pane', 'Add a greeting.'));
-      genba('start', '1');
-
-      const { order } = await settled('in-a-pane');
-
-      expect(order.status).toBe('delivered');
-      const calls = readFileSync(herdrLog, 'utf8');
-      expect(calls).toContain('--label build:in-a-pane');
-      expect(calls).toContain('--label audit:in-a-pane');
-      expect(calls.match(/^tab close/gm)).toHaveLength(2);
-      expect(calls).toMatch(
-        /^workspace create --label genba:shop-\w{6}:cell-1 /m,
-      );
-      expect(calls).not.toContain('--label quality-gate:in-a-pane');
-      const starts = agentEvents().filter((e) => e['event'] === 'start');
-      expect(starts.map((e) => e['interactive'])).toEqual([true, true]);
-      expect(starts[0]!['genbaEnv']).toEqual([
-        'GENBA_CYCLE_TOKEN',
-        'GENBA_OPERATOR_URL',
-      ]);
-      genba('stop');
-      expect(readFileSync(herdrLog, 'utf8')).toMatch(/^workspace close /m);
-      writeFileSync(path, original);
-    },
-    SETTLE_MS,
-  );
-
-  it(
-    'runs one order without a daemon and closes its temporary workspace',
-    () => {
-      const config = join(repo, '.genba', 'config.json');
-      const original = readFileSync(config, 'utf8');
-      writeFileSync(
-        config,
-        JSON.stringify({ ...JSON.parse(original), herdr: true }),
-      );
-      writeFileSync(herdrLog, '');
-      const path = addOrder('solo', 'Add a greeting.');
-
-      const output = genba('run', path, '--once');
-
-      expect(output).toContain('solo: delivered https://');
-      expect(output).toContain('agent start');
-      expect(existsSync(join(repo, '.genba-local', 'daemon.pid'))).toBe(false);
-      expect(() => genba('queue')).toThrow();
-      const calls = readFileSync(herdrLog, 'utf8');
-      expect(calls).toMatch(
-        /^workspace create --label genba:shop-\w{6}:once-[0-9a-f]{8} /m,
-      );
-      expect(calls).toMatch(/^workspace close /m);
-      expect(readdirSync(join(repo, '.genba-local', 'cells'))).toEqual([]);
-      expect(() => genba('run', path, '--once')).toThrow(/earlier run/);
-      writeFileSync(config, original);
-    },
-    SETTLE_MS,
-  );
-
-  it(
-    'keeps the temporary workspace when a one-off order is blocked',
-    () => {
-      const config = join(repo, '.genba', 'config.json');
-      const original = readFileSync(config, 'utf8');
-      writeFileSync(
-        config,
-        JSON.stringify({ ...JSON.parse(original), herdr: true }),
-      );
-      const roleDir = join(repo, '.genba', 'roles');
-      const role = join(roleDir, 'builder.md');
-      mkdirSync(roleDir, { recursive: true });
-      writeFileSync(
-        role,
-        '---\nid: builder\nstage: runtime\nextends: builtin:builder\nrules: [ghost]\n---\n',
-      );
-      writeFileSync(herdrLog, '');
-
-      expect(() =>
-        genba('run', addOrder('stuck-solo', 'Add.', 'fast'), '--once'),
-      ).toThrow(/is kept so you can look/);
-
-      expect(readFileSync(herdrLog, 'utf8')).not.toMatch(/^workspace close /m);
-      rmSync(role);
-      writeFileSync(config, original);
     },
     SETTLE_MS,
   );

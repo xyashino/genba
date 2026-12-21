@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { createGitClient } from '@repo/forge/git';
 import { createForgeRouter } from '../adapters/forge/forge.ts';
 import { createFileLock } from '@repo/host/fs/lock';
@@ -9,11 +8,8 @@ import { createProcessAdapter } from '@repo/host/process/spawn';
 import { createSystemClock } from '@repo/host/process/system-clock';
 import { createRunnerCatalog } from '@repo/runners/catalog';
 import { createHeadlessRunner } from '@repo/runners/headless';
-import { createHerdrRunner } from '@repo/runners/herdr';
 import { createHerdrCoreRunner } from '@repo/runners/herdr-core';
-import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { createRoutingRunner } from '@repo/runners/routing';
-import { DATA_DIR } from '@repo/line/runtime-paths';
 import type { LoopDeps } from './loop.ts';
 
 export type CellWiring = Pick<
@@ -46,17 +42,6 @@ export const cellDepsOf = (wiring: CellWiring): LoopDeps => {
     clock: createSystemClock(),
     runner: createRoutingRunner(
       createHeadlessRunner(),
-      createHerdrRunner({
-        process: processes,
-        repoRoot: wiring.repoRoot,
-        execCommand: [...self, '__exec'],
-        workspaces: createHerdrWorkspaces({
-          process: processes,
-          fs: createNodeFs(),
-          lock: createFileLock('herdr.lock'),
-          dataDir: join(wiring.repoRoot, DATA_DIR),
-        }),
-      }),
       createHerdrCoreRunner({
         process: processes,
         repoRoot: wiring.repoRoot,

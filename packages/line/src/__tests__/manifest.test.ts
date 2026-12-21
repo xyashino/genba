@@ -327,20 +327,22 @@ describe('Repo manifest parser', () => {
     ).toThrow();
   });
 
-  it('parses herdr mode values and normalizes true to old', () => {
+  it('parses herdr mode values and rejects legacy true and old', () => {
     const omitted = parseRepoManifest({ project: 'demo' });
     const disabled = parseRepoManifest({ project: 'demo', herdr: false });
-    const legacyTrue = parseRepoManifest({ project: 'demo', herdr: true });
-    const oldMode = parseRepoManifest({ project: 'demo', herdr: 'old' });
     const coreMode = parseRepoManifest({ project: 'demo', herdr: 'core' });
 
     expect(omitted.herdr).toBe(false);
     expect(disabled.herdr).toBe(false);
-    expect(legacyTrue.herdr).toBe('old');
-    expect(oldMode.herdr).toBe('old');
     expect(coreMode.herdr).toBe('core');
     expectTypeOf<RepoManifest['herdr']>().toEqualTypeOf<HerdrMode>();
-    expectTypeOf<HerdrMode>().toEqualTypeOf<'old' | 'core' | false>();
+    expectTypeOf<HerdrMode>().toEqualTypeOf<'core' | false>();
+    expect(() => parseRepoManifest({ project: 'demo', herdr: true })).toThrow(
+      /runner was removed/,
+    );
+    expect(() => parseRepoManifest({ project: 'demo', herdr: 'old' })).toThrow(
+      /runner was removed/,
+    );
     expect(() =>
       parseRepoManifest({ project: 'demo', herdr: 'invalid' }),
     ).toThrow();

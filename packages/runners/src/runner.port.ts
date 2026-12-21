@@ -12,7 +12,6 @@ export type RunSpec = {
     workspace: string;
     tab: string;
     logsCommand: string;
-    mode?: 'old' | 'core';
   };
 };
 
