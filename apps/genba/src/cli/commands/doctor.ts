@@ -9,6 +9,7 @@ import { findDaemon } from '../daemon-link.ts';
 import {
   buildChecks,
   herdrCheck,
+  herdrTemplatesCheck,
   lineChecks,
   memoryCheck,
   templateCheck,
@@ -110,6 +111,7 @@ const checksOf = async (
     ...(await lineChecks(deps, root, manifest)),
     await memoryCheck(deps, root, manifest),
     await herdrCheck(deps, root),
+    await herdrTemplatesCheck(deps, root, manifest),
   ];
 };
 

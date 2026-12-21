@@ -31,6 +31,7 @@ import {
 } from './commands/orders.ts';
 import { runSync } from './commands/sync.ts';
 import { runStats } from './commands/stats.ts';
+import { runTemplatesList, runTemplatesSync } from './commands/templates.ts';
 import { runTestPr } from './commands/test.ts';
 import { REPO_ENV, runUpdate } from './commands/update.ts';
 import { runWatchFull } from './commands/watch-full.ts';
@@ -47,6 +48,10 @@ const USAGE = `usage: genba <command>
   config migrate [--dry-run] [--json]
                                migrate .genba/config.json to the latest configVersion
   doctor [--json]              check config, runners, forge login, daemon
+  templates sync [--line <name>] [--prefix <name>] [--dir <path>] [--prune] [--dry-run] [--json]
+                               export .genba operators and roles as herdr-core templates
+  templates ls [--line <name>] [--prefix <name>] [--dir <path>] [--json]
+                               compare synced herdr-core templates against .genba config
   test pr [--json]             open and update a real PR and issue (skips git hooks)
   start [cells]                start the daemon with N cells
   scale <cells>                change the number of cells
@@ -137,6 +142,46 @@ const COMMANDS: readonly CommandEntry[] = [
     (deps, { values, positionals }) =>
       positionals.length === 0
         ? runDoctor(deps, { json: Boolean(values.json) })
+        : null,
+  ),
+  defineCommand(
+    ['templates', 'sync'],
+    {
+      line: { type: 'string' },
+      prefix: { type: 'string' },
+      dir: { type: 'string' },
+      prune: { type: 'boolean', default: false },
+      'dry-run': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runTemplatesSync(deps, {
+            line: values.line as string | undefined,
+            prefix: values.prefix as string | undefined,
+            dir: values.dir as string | undefined,
+            prune: Boolean(values.prune),
+            dryRun: Boolean(values['dry-run']),
+            json: Boolean(values.json),
+          })
+        : null,
+  ),
+  defineCommand(
+    ['templates', 'ls'],
+    {
+      line: { type: 'string' },
+      prefix: { type: 'string' },
+      dir: { type: 'string' },
+      json: { type: 'boolean', default: false },
+    },
+    (deps, { values, positionals }) =>
+      positionals.length === 0
+        ? runTemplatesList(deps, {
+            line: values.line as string | undefined,
+            prefix: values.prefix as string | undefined,
+            dir: values.dir as string | undefined,
+            json: Boolean(values.json),
+          })
         : null,
   ),
   defineCommand(
