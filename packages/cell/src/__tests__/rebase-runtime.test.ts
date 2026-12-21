@@ -180,7 +180,7 @@ const manifestFields: Partial<RepoManifest> = {
   project: 'demo',
   rules: '.agents/rules',
   skills: '.agents/skills',
-  herdr: false,
+  herdr: 'core',
   envAllowlist: [],
   memory: { enabled: false, dir: '.genba/memory', autoUpdate: false },
   git: { provider: 'github', baseBranch: 'main' },
@@ -250,7 +250,7 @@ describe('Cell rebase runtime', () => {
     expect(passed).toEqual([]);
   });
 
-  it('runOperatorStation skips checkpoint commit for rebaser and honors herdr override', async () => {
+  it('runOperatorStation skips checkpoint commit for rebaser and runs via herdr-core', async () => {
     const workspace = {
       path: worktreePathOf(REPO, SLUG),
       branch: PR_BRANCH,
@@ -295,7 +295,6 @@ describe('Cell rebase runtime', () => {
 
     const job = jobOf('rebase', {
       fs,
-      herdr: true,
       git: fakeGit({ commitAll }),
       operator,
       catalog,

@@ -133,7 +133,7 @@ const manifestOf = (envAllowlist: string[] = ['CUSTOM_VAR']): RepoManifest =>
     rules: '.agents/rules',
     skills: '.agents/skills',
     envAllowlist,
-    herdr: false,
+    herdr: 'core',
     memory: {
       enabled: false,
       dir: '.genba/memory',

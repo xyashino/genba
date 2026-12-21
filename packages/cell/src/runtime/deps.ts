@@ -23,7 +23,6 @@ export type CellWiring = Pick<
       | 'baseRef'
       | 'branch'
       | 'skipOrderRemoval'
-      | 'herdr'
       | 'replacesSha'
       | 'fallbackLine'
     >

@@ -4,7 +4,6 @@ import { createPidFile } from '@repo/host/fs/pid-file';
 import { createHerdrWorkspaces } from '@repo/host/herdr-workspaces';
 import { orderBranchOf } from '@repo/line/branch';
 import { onceIdOf } from '@repo/line/cells';
-import type { HerdrMode } from '@repo/line/manifest';
 import { orderSlugOf } from '@repo/line/order';
 import type { ParsedOrder } from '@repo/line/order';
 import {
@@ -52,7 +51,6 @@ type RunOptions = {
   replacesSha?: string;
   skipOrderRemoval?: boolean;
   allowExistingBranch?: boolean;
-  herdr?: HerdrMode;
   fallbackLine?: { name: string; text: string };
 };
 
@@ -245,7 +243,6 @@ export const runOrderOnce = async (
           branch: options?.branch,
           replacesSha: options?.replacesSha,
           skipOrderRemoval: options?.skipOrderRemoval,
-          herdr: options?.herdr,
           fallbackLine: options?.fallbackLine,
           api: untilSettled(
             apiOf(factory.cellToken),

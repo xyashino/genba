@@ -5,7 +5,7 @@ import type { PrInfo } from '@repo/cell/ports/forge.port';
 import { checksOfLine, parseLine } from '@repo/line/line';
 import type { LineDefinition } from '@repo/line/line';
 import { DEFAULT_OPERATORS } from '@repo/line/manifest';
-import type { HerdrMode, RepoManifest } from '@repo/line/manifest';
+import type { RepoManifest } from '@repo/line/manifest';
 import type { ParsedOrder } from '@repo/line/order';
 import {
   WORKTREES_DIR,
@@ -67,8 +67,7 @@ type ResolvedLine = {
 
 type HerdrState = {
   checked: boolean;
-  mode: HerdrMode;
-  noted: boolean;
+  ok: boolean;
 };
 
 type LineTemplate = {
@@ -266,23 +265,17 @@ const conflictOrderOf = (
   status: 'queued',
 });
 
-const resolveHerdr = async (
+const ensureHerdrRunning = async (
   deps: CliDeps,
   root: string,
-  configured: HerdrMode,
   state: HerdrState,
-): Promise<HerdrMode> => {
-  if (!configured) return false;
+): Promise<boolean> => {
   if (!state.checked) {
     const check = await herdrCheck(deps, root);
     state.checked = true;
-    state.mode = check.level === 'ok' ? configured : false;
+    state.ok = check.level === 'ok';
   }
-  if (!state.mode && !state.noted) {
-    state.noted = true;
-    deps.err('herdr server is not running; running rebase in headless mode');
-  }
-  return state.mode;
+  return state.ok;
 };
 
 const linesFrom = (stdout: string): string[] =>
@@ -295,7 +288,6 @@ const rebaseTarget = async (
   deps: CliDeps,
   root: string,
   resolved: ResolvedLine,
-  configuredHerdr: HerdrMode,
   { slug, info }: TargetPr,
   explicit: boolean,
   herdrState: HerdrState,
@@ -427,7 +419,13 @@ const rebaseTarget = async (
     linesFrom(conflictOut.stdout),
     linesFrom(logOut.stdout),
   );
-  const herdr = await resolveHerdr(deps, root, configuredHerdr, herdrState);
+  if (!(await ensureHerdrRunning(deps, root, herdrState))) {
+    return {
+      ...base,
+      status: 'failed',
+      reason: 'herdr-core server is not running (run `hc server start`)',
+    };
+  }
   const code = await runOrderOnce(deps, order, {
     deliver: true,
     baseRef: info.baseBranch,
@@ -435,7 +433,6 @@ const rebaseTarget = async (
     replacesSha,
     skipOrderRemoval: true,
     allowExistingBranch: true,
-    herdr,
     fallbackLine: resolved.fallbackLine,
   });
   return code === EXIT.ok
@@ -491,21 +488,12 @@ export const runRebase = async (
 
   const herdrState: HerdrState = {
     checked: false,
-    mode: false,
-    noted: false,
+    ok: false,
   };
   const entries: RebaseEntry[] = [];
   for (const item of targets) {
     entries.push(
-      await rebaseTarget(
-        deps,
-        root,
-        resolved,
-        manifest.herdr,
-        item,
-        explicit,
-        herdrState,
-      ),
+      await rebaseTarget(deps, root, resolved, item, explicit, herdrState),
     );
   }
   emitReport(deps, { dryRun: false, entries }, options.json);

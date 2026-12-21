@@ -228,7 +228,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       join(repo, '.genba', 'config.json'),
       JSON.stringify({
         ...config,
-        herdr: false,
+        herdr: 'core',
         envAllowlist: [AGENT_LOG_ENV, AGENT_FIXED_ENV],
       }),
     );
