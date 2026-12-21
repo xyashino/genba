@@ -190,7 +190,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       ...process.env,
       PATH: [...stubs, process.env[PATH_ENV]].join(delimiter),
       GENBA_PORT: String(await freePort()),
-      XDG_RUNTIME_DIR: runtime,
+      XDG_STATE_HOME: runtime,
       [FORGE_STATE_ENV]: forgeState,
       [AGENT_LOG_ENV]: agentLog,
       [AGENT_FIXED_ENV]: agentFixed,

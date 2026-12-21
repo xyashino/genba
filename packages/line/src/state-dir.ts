@@ -8,9 +8,9 @@ const HASH_LENGTH = 16;
 type Env = Readonly<Record<string, string | undefined>>;
 
 const baseDirOf = (env: Env, home: string): string => {
-  const runtime = env['XDG_RUNTIME_DIR'];
-  return runtime !== undefined && isAbsolute(runtime)
-    ? runtime
+  const stateHome = env['XDG_STATE_HOME'];
+  return stateHome !== undefined && isAbsolute(stateHome)
+    ? stateHome
     : join(home, '.local', 'state');
 };
 

@@ -91,6 +91,17 @@ describe('pid file', () => {
     expect(await pidFile.read(dir)).toBe(444);
   });
 
+  it('takes over a slot when an async liveness check rejects a recycled pid', async () => {
+    const dir = tempDir('pid');
+    const pidFile = createPidFile('cell.pid', async () => false);
+    await pidFile.write(dir, 333);
+
+    const claimed = await pidFile.acquire(dir, 444);
+
+    expect(claimed).toBe(true);
+    expect(await pidFile.read(dir)).toBe(444);
+  });
+
   it('frees the slot once removed', async () => {
     const dir = tempDir('pid');
     const pidFile = createPidFile('cell.pid', onlyAlive(111));

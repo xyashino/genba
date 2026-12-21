@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -18,6 +18,7 @@ import { createProcessAdapter } from '@repo/host/process/spawn';
 import {
   ADDR_FILE,
   CLI_TOKEN_FILE,
+  DATA_DIR,
   PORT_ENV,
   daemonUrlOf,
 } from '@repo/line/runtime-paths';
@@ -274,5 +275,44 @@ describe('factory auto-port startup and shutdown', () => {
       if (savedPort === undefined) delete process.env[PORT_ENV];
       else process.env[PORT_ENV] = savedPort;
     }
+  });
+
+  it('reclaims a stale daemon.pid held by an unrelated live process', async () => {
+    const repo = makeGitRepo();
+    const stateDir = stateDirOf(repo);
+    const dataDir = join(repo, DATA_DIR);
+    const unrelated = spawn(
+      process.execPath,
+      ['-e', 'setInterval(() => {}, 1000)'],
+      {
+        stdio: 'ignore',
+      },
+    );
+    activeStops.push(async () => {
+      unrelated.kill('SIGKILL');
+    });
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(dataDir, 'daemon.pid'), `${unrelated.pid}\n`);
+
+    const done = startFactory({
+      repoRoot: repo,
+      selfCommand: ['bun', '--version'],
+      cellVerb: '__cell',
+    });
+    await waitForFile(join(stateDir, ADDR_FILE));
+
+    const url = readFileSync(join(stateDir, ADDR_FILE), 'utf8').trim();
+    const token = readFileSync(join(stateDir, CLI_TOKEN_FILE), 'utf8').trim();
+    activeStops.push(async () => {
+      if (existsSync(join(stateDir, ADDR_FILE)))
+        await stopFactoryAt(url, token);
+      await done;
+    });
+
+    const link = await findDaemon(makeDeps(repo));
+    expect(link?.url).toBe(url);
+
+    await stopFactoryAt(url, token);
+    expect(await done).toBe(0);
   });
 });
