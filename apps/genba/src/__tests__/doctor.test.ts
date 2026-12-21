@@ -412,4 +412,72 @@ describe('doctor memory checks', () => {
       detail: 'herdr-core server is not running (run `hc server start`)',
     });
   });
+
+  it('warns with loginctl command when hc stops on logout', async () => {
+    const dir = memoryRepo();
+    writeFile(
+      dir,
+      '.genba/config.json',
+      JSON.stringify({ configVersion: 1, project: 'demo' }),
+    );
+    const baseProcess = createProcessAdapter();
+    const runWith = (payload: Record<string, unknown>) =>
+      doctorChecksOf(dir, {
+        process: {
+          ...baseProcess,
+          run: async (command, args, cwd, env) =>
+            command === 'hc' && args[0] === 'server'
+              ? { exitCode: 0, stdout: JSON.stringify(payload), stderr: '' }
+              : baseProcess.run(command, args, cwd, env),
+        },
+      });
+
+    const withUser = await runWith({
+      core: { id: 'core-1', name: 'local' },
+      pid: 1234,
+      keeps_running_after_logout: false,
+      logout_linger_user: 'alice',
+    });
+    const withoutUser = await runWith({
+      core: { id: 'core-1', name: 'local' },
+      pid: 1234,
+      keeps_running_after_logout: false,
+      logout_linger_user: null,
+    });
+    const lingerOn = await runWith({
+      core: { id: 'core-1', name: 'local' },
+      pid: 1234,
+      keeps_running_after_logout: true,
+      logout_linger_user: 'alice',
+    });
+    const lingerNull = await runWith({
+      core: { id: 'core-1', name: 'local' },
+      pid: 1234,
+      keeps_running_after_logout: null,
+      logout_linger_user: null,
+    });
+
+    expect(checkOf(withUser, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'warn',
+      detail:
+        'server running, but stops on logout (run `sudo loginctl enable-linger -- alice`)',
+    });
+    expect(checkOf(withoutUser, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'warn',
+      detail:
+        'server running, but stops on logout (run `sudo loginctl enable-linger -- <user>`)',
+    });
+    expect(checkOf(lingerOn, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'ok',
+      detail: 'server running',
+    });
+    expect(checkOf(lingerNull, 'herdr')).toEqual({
+      name: 'herdr',
+      level: 'ok',
+      detail: 'server running',
+    });
+  });
 });

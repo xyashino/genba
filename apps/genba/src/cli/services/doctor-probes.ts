@@ -221,26 +221,49 @@ export const herdrCheck = async (
     root,
   );
   let running = false;
+  let lingerOff = false;
+  let lingerUser: string | null = null;
   if (status.exitCode === 0) {
     try {
       const parsed = JSON.parse(status.stdout) as {
         core?: { id?: unknown };
         pid?: unknown;
+        keeps_running_after_logout?: unknown;
+        logout_linger_user?: unknown;
       };
       running =
         typeof parsed.core?.id === 'string' &&
         parsed.core.id.length > 0 &&
         typeof parsed.pid === 'number';
+      lingerOff = parsed.keeps_running_after_logout === false;
+      lingerUser =
+        typeof parsed.logout_linger_user === 'string' &&
+        parsed.logout_linger_user.length > 0
+          ? parsed.logout_linger_user
+          : null;
     } catch {
       running = false;
     }
   }
+  if (!running) {
+    return {
+      level: 'fail',
+      name: 'herdr',
+      detail: 'herdr-core server is not running (run `hc server start`)',
+    };
+  }
+  if (lingerOff) {
+    const user = lingerUser ?? '<user>';
+    return {
+      level: 'warn',
+      name: 'herdr',
+      detail: `server running, but stops on logout (run \`sudo loginctl enable-linger -- ${user}\`)`,
+    };
+  }
   return {
-    level: running ? 'ok' : 'fail',
+    level: 'ok',
     name: 'herdr',
-    detail: running
-      ? 'server running'
-      : 'herdr-core server is not running (run `hc server start`)',
+    detail: 'server running',
   };
 };
 
