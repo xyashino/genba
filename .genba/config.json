@@ -8,7 +8,7 @@
     "dir": ".genba/memory",
     "autoUpdate": true
   },
-  "herdr": true,
+  "herdr": "core",
   "git": {
     "provider": "github",
     "baseBranch": "main"
