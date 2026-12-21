@@ -44,7 +44,9 @@ sources:
   - packages/factory/src/db/schema.ts
   - packages/factory/src/adapters/eda/event-bus.adapter.ts
   - packages/factory/src/adapters/hono/routes/events.route.ts
-verifiedAt: bb2527e
+  - packages/factory/src/application/procedures/cells/record-cell-event.procedure.ts
+  - .genba/memory/decisions/20261221-215008-genba-add-herdr-events-bridge.md
+verifiedAt: e47a65b
 ---
 # Order Lifecycle and Factory
 
@@ -94,3 +96,4 @@ See [Index](./index.md), [Lines, Roles, and Cell Runtime](./lines-and-roles.md),
 - `createEdaEventBus` (`packages/factory/src/adapters/eda/event-bus.adapter.ts`) backs `EventBus` via `@repo/eda/eda` and `rxjs`: persists each event before emitting with its `seq`, and isolates throwing subscribers through `onError(error, streamIndex)` (default `console.error`).
 - `GET /events` emits `id: <seq>` on each frame, prefers valid `Last-Event-ID` over `?since=<seq>` (invalid `?since=` returns `400`; malformed `Last-Event-ID` falls back to live-only), and logs write errors via `onStreamError`.
 - Reconnect handoff subscribes before replay or `: connected\n\n`, buffers live events during `SSE_REPLAY_LIMIT` (`500`) chunked reads, and deduplicates with `seq > lastSeq`.
+- `POST /cells/events` (`recordCellEventContract`, cell-authenticated `recordCellEventProcedure`) ingests runner-agnostic agent telemetry (`orderId?`, `stationId?`, `kind`: `status | turn | foreground | finished | lost | restarted`, `state?`, `turn?`, `detail?`) and publishes `FactoryEvent` (`type: 'agent'`, `status: state ?? kind`, `detail` joining `kind`, optional `turn=<n>`, and optional `detail`) to the outbox and `GET /events` SSE ([herdr-core event stream](../notes/runners/herdr-core-event-stream.md)).

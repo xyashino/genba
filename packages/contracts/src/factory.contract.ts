@@ -6,6 +6,24 @@ import { tokenUsageSchema } from './jobs.contract.ts';
 
 const countSchema = z.number().int().min(0);
 
+const cellEventKindSchema = z.enum([
+  'status',
+  'turn',
+  'foreground',
+  'finished',
+  'lost',
+  'restarted',
+]);
+
+const cellEventBodySchema = z.object({
+  orderId: z.string().min(1).optional(),
+  stationId: z.string().min(1).optional(),
+  kind: cellEventKindSchema,
+  state: z.string().min(1).optional(),
+  turn: z.number().int().min(0).optional(),
+  detail: z.string().optional(),
+});
+
 const cellViewSchema = z.object({
   cellId: z.string().min(1),
   pid: z.number().int().positive(),
@@ -125,6 +143,11 @@ export const trackRunnerContract = {
   out: { 200: z.object({ code: z.literal(200) }) },
 } satisfies ZodContract;
 
+export const recordCellEventContract = {
+  in: { body: cellEventBodySchema },
+  out: { 200: z.object({ code: z.literal(200) }) },
+} satisfies ZodContract;
+
 export const shutdownContract = {
   out: { 200: z.object({ code: z.literal(200) }) },
 } satisfies ZodContract;
@@ -160,3 +183,5 @@ export type StatsTotals = z.infer<typeof statsTotalsSchema>;
 export type LineStats = z.infer<typeof lineStatsSchema>;
 export type RunnerModelStats = z.infer<typeof runnerModelStatsSchema>;
 export type TopOrderStats = z.infer<typeof topOrderStatsSchema>;
+export type CellEventKind = z.infer<typeof cellEventKindSchema>;
+export type CellEventBody = z.infer<typeof cellEventBodySchema>;

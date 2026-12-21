@@ -392,6 +392,7 @@ const runJob = async (
     ) {
       await deps.warmSession?.teardown();
     }
+    deps.activeTarget?.set({ orderId: order.slug, stationId: job.stationId });
     run = await runStation({
       ...deps,
       note,
@@ -414,6 +415,8 @@ const runJob = async (
         detail: error instanceof Error ? error.message : String(error),
       },
     };
+  } finally {
+    deps.activeTarget?.set(undefined);
   }
   deps.log(`${order.slug} ${job.stationId} -> ${run.outcome.kind}`);
   const seconds = Math.round(Math.max(deps.clock.now() - started, 0) / 1000);

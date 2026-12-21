@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { ProcessPort } from '@repo/host/ports/process.port';
 import type {
   AgentStatus,
@@ -30,10 +30,12 @@ const LOGS_TAB = 'logs';
 const LOST_EXIT = -1;
 const MAX_NAME_LEN = 32;
 const MAX_LABEL_LEN = 64;
+const MAX_FOREGROUND_LEN = 64;
 const EVENT_KINDS = new Set<string>([
   'created',
   'status',
   'turn',
+  'foreground',
   'finished',
   'lost',
   'restarted',
@@ -49,7 +51,14 @@ const AGENT_STATUSES = new Set<string>([
 ]);
 
 export type HerdrCoreFactKind =
-  'created' | 'status' | 'turn' | 'finished' | 'lost' | 'restarted' | 'removed';
+  | 'created'
+  | 'status'
+  | 'turn'
+  | 'foreground'
+  | 'finished'
+  | 'lost'
+  | 'restarted'
+  | 'removed';
 
 export type HerdrCoreFactStatus = {
   state: string;
@@ -67,6 +76,7 @@ export type HerdrCoreFactPayload = {
   reason?: string | null;
   status?: HerdrCoreFactStatus;
   turn?: number;
+  foreground?: string;
   seq?: number;
 };
 
@@ -211,6 +221,19 @@ const statusOf = (value: unknown): HerdrCoreFactStatus | undefined => {
   return status;
 };
 
+const conciseForegroundOf = (
+  data: Record<string, unknown>,
+): string | undefined => {
+  const raw = data['foreground'] ?? data['command'] ?? data['name'];
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const first = splitCommand(trimmed)[0];
+  if (first === undefined || first.length === 0) return undefined;
+  const name = basename(first).trim().slice(0, MAX_FOREGROUND_LEN);
+  return name.length > 0 ? name : undefined;
+};
+
 const factPayloadOf = (
   kind: HerdrCoreFactKind,
   address: string,
@@ -233,6 +256,10 @@ const factPayloadOf = (
   if (status !== undefined) payload.status = status;
   if (typeof data['turn'] === 'number' && Number.isFinite(data['turn'])) {
     payload.turn = data['turn'];
+  }
+  if (kind === 'foreground') {
+    const foreground = conciseForegroundOf(data);
+    if (foreground !== undefined) payload.foreground = foreground;
   }
   return payload;
 };
