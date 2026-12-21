@@ -23,8 +23,24 @@ const gitRepo = (): string => {
   return repo;
 };
 
-const depsOf = (repo: string, installed: string[]): CliDeps => {
-  const processPort = createProcessAdapter();
+const depsOf = (repo: string, installed: string[], hasHc = false): CliDeps => {
+  const baseProcess = createProcessAdapter();
+  const processPort = {
+    ...baseProcess,
+    run: async (
+      command: string,
+      args: readonly string[],
+      cwd: string,
+      env?: Readonly<Record<string, string>>,
+    ) =>
+      command === 'hc'
+        ? {
+            exitCode: hasHc ? 0 : 127,
+            stdout: hasHc ? 'hc 0.1.0\n' : '',
+            stderr: hasHc ? '' : 'not found',
+          }
+        : baseProcess.run(command, args, cwd, env),
+  };
   return {
     cwd: repo,
     port: 7072,
@@ -58,19 +74,21 @@ const depsOf = (repo: string, installed: string[]): CliDeps => {
   };
 };
 
-const initRepo = async (installed: string[]) => {
+const initRepo = async (installed: string[], hasHc = false) => {
   const repo = gitRepo();
-  await runInit(depsOf(repo, installed), { force: false });
+  await runInit(depsOf(repo, installed, hasHc), { force: false });
   const config = JSON.parse(
     readFileSync(join(repo, '.genba/config.json'), 'utf8'),
   ) as {
     configVersion: number;
+    herdr: boolean;
     mechanic: Record<string, unknown>;
     operators: Record<string, Record<string, unknown>>;
   };
   return {
     repo,
     configVersion: config.configVersion,
+    herdr: config.herdr,
     mechanic: config.mechanic,
     operators: config.operators,
   };
@@ -127,5 +145,13 @@ describe('init mechanic and operators', () => {
     expect(standard).not.toContain('operators:');
     const rebase = readFileSync(join(repo, '.genba/lines/rebase.yml'), 'utf8');
     expect(rebase).toContain('to: branch');
+  });
+
+  it('sets herdr based on whether hc is installed', async () => {
+    const withHc = await initRepo(['claude'], true);
+    const withoutHc = await initRepo(['claude'], false);
+
+    expect(withHc.herdr).toBe(true);
+    expect(withoutHc.herdr).toBe(false);
   });
 });

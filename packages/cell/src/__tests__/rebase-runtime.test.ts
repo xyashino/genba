@@ -295,7 +295,7 @@ describe('Cell rebase runtime', () => {
 
     const job = jobOf('rebase', {
       fs,
-      herdr: 'core',
+      herdr: true,
       git: fakeGit({ commitAll }),
       operator,
       catalog,

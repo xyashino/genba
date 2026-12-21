@@ -272,13 +272,13 @@ const resolveHerdr = async (
   configured: HerdrMode,
   state: HerdrState,
 ): Promise<HerdrMode> => {
-  if (configured === false) return false;
+  if (!configured) return false;
   if (!state.checked) {
     const check = await herdrCheck(deps, root);
     state.checked = true;
     state.mode = check.level === 'ok' ? configured : false;
   }
-  if (state.mode === false && !state.noted) {
+  if (!state.mode && !state.noted) {
     state.noted = true;
     deps.err('herdr server is not running; running rebase in headless mode');
   }
