@@ -223,6 +223,7 @@ describe('standalone genba on a fresh non-Bun repo', () => {
       join(repo, '.genba', 'config.json'),
       JSON.stringify({
         ...config,
+        herdr: false,
         envAllowlist: [AGENT_LOG_ENV, AGENT_FIXED_ENV],
       }),
     );
@@ -1130,14 +1131,22 @@ describe('standalone genba on a fresh non-Bun repo', () => {
     });
 
     it('keeps an edited template on init and replaces it with --force', () => {
-      rmSync(join(repo, '.genba', 'config.json'));
+      const configPath = join(repo, '.genba', 'config.json');
+      const savedConfig = readFileSync(configPath, 'utf8');
+      rmSync(configPath);
       writeFileSync(template, '# Edited\n\n{{summary}}\n');
 
-      genba('init');
-      expect(readFileSync(template, 'utf8')).toBe('# Edited\n\n{{summary}}\n');
+      try {
+        genba('init');
+        expect(readFileSync(template, 'utf8')).toBe(
+          '# Edited\n\n{{summary}}\n',
+        );
 
-      genba('init', '--force');
-      expect(readFileSync(template, 'utf8')).toBe(DEFAULT_PR_TEMPLATE);
+        genba('init', '--force');
+        expect(readFileSync(template, 'utf8')).toBe(DEFAULT_PR_TEMPLATE);
+      } finally {
+        writeFileSync(configPath, savedConfig);
+      }
     });
 
     it('reports the built-in default when the repo has no template', () => {

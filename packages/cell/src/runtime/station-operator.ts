@@ -397,11 +397,9 @@ export const runAgent = async (
   // Each attempt is archived on its own, so its log starts empty.
   await job.fs.remove(logPath);
   const herdr = herdrOf(job);
-  const interactive = herdr !== false;
+  const interactive = herdr;
   const canWarm =
-    herdr === 'core' &&
-    job.runner.send !== undefined &&
-    job.warmSession !== undefined;
+    herdr && job.runner.send !== undefined && job.warmSession !== undefined;
   let end: ProcessEnd | undefined;
   let activeWarm:
     | {

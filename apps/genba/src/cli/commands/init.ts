@@ -74,6 +74,9 @@ const baseBranchOf = async (deps: CliDeps, root: string): Promise<string> => {
   return current.exitCode === 0 ? current.stdout.trim() : 'main';
 };
 
+const isHcInstalled = async (deps: CliDeps, root: string): Promise<boolean> =>
+  (await deps.process.run('hc', ['--version'], root)).exitCode === 0;
+
 export const runInit = async (
   deps: CliDeps,
   { force }: { force: boolean },
@@ -111,7 +114,7 @@ export const runInit = async (
       dir: MEMORY_DIR,
       autoUpdate: false,
     },
-    herdr: false,
+    herdr: await isHcInstalled(deps, root),
     git: {
       provider: remote?.provider ?? 'github',
       baseBranch: await baseBranchOf(deps, root),

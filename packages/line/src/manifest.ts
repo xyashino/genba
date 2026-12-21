@@ -100,9 +100,11 @@ const memoryConfigSchema = z
   ])
   .default({ enabled: true, dir: MEMORY_DIR, autoUpdate: false });
 
-export const herdrModeSchema = z.union([z.literal(false), z.literal('core')], {
-  error: 'use false or "core" (legacy "old"/true runner was removed)',
-});
+export const herdrModeSchema = z
+  .union([z.boolean(), z.literal('core')], {
+    error: 'use true, false, or "core"',
+  })
+  .transform((value): boolean => value !== false);
 
 export const repoManifestSchema = z
   .object({
@@ -117,7 +119,7 @@ export const repoManifestSchema = z
     memory: memoryConfigSchema,
     // Unknown keys are ignored, so an old custom folder would be dropped silently.
     wiki: z.undefined({ error: 'renamed to "memory"' }).optional(),
-    /** run agents in herdr-core terminals ("core" for hc) or headless (false) */
+    /** run agents in herdr-core terminals (true or "core") or headless (false) */
     herdr: herdrModeSchema.default(false),
     /** parent variables passed to agents and checks, on top of the base and runner auth lists */
     envAllowlist: z.array(envName).default([]),
