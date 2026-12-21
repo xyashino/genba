@@ -22,6 +22,7 @@ All detailed architecture, runtime boundaries, lines/roles, delivery, and memory
 - **Repo memory**: `.genba/memory/` holds committed knowledge pages, notes, and decision records. When `memory.autoUpdate` is enabled, `kaizen` updates memory inside the order MR before delivery.
 - **Lower token waste**: Surgical role context, live `genba operator done` guards.
 - **Forge-native**: Opens PR/MR on delivery; pushes WIP Draft PR + `genba:andon` Issue on escalation (`gh` / `glab`).
+- **herdr-core backend**: `"herdr": "core"` runs agent terminals in `herdr-core` (`hc`).
 
 ## Glossary
 
